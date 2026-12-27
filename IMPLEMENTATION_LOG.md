@@ -11,40 +11,39 @@
 
 Why: the product needed planning, reminders, shopping lists, notifications, search, and an honest assistant layer without resetting user data.
 
-Files added or changed include:
+Files added or changed include IndexedDB version 3 stores, events, reminders, tasks, shopping lists, notifications, rules, assistant modules, and new views.
 
-- `src/core/db/client.js` version 3 stores
-- `src/core/events.js`, `src/core/locale.js`
-- `src/reminders/reminders.js`, `src/tasks/tasks.js`, `src/shopping/lists.js`
-- `src/notifications/center.js`, `src/rules/engine.js`
-- `src/ai/*`, `src/commands/registry.js`, `src/ui/shell.js`, `src/ui/assistant.js`
-- New views for reminders, planning, and shopping
-- Shell, dashboard, weekly review, calendar, journal, settings, backup validation
+## 2026-12-27 — Version 5.0 validation
+
+- Repaired reminder edits, empty API-key saves, RON debt opening currency, stray `null` text, and shopping list focus
+- Cache bumped to `my-assistant-v5.0.1`
+- Validation commit: `669fb70`
+
+## 2026-12-27 — Version 5.1 evolution
+
+Why: V5.0 still had long-form Save placement, Goal Center reloads, immediate shopping-list creation from Search, EUR-only checkout UI, a fixed assistant context, missing finance events, and no deterministic daily plan.
+
+Implemented:
+
+- Sticky form sheets in `src/ui/components/forms.js` and `src/styles/components.css`
+- Goal Center in-place refresh
+- Named shopping-list form from Search and Quick add
+- Checkout uses every account and the selected account currency
+- `src/planning/daily.js` and Planning/Dashboard daily-plan summaries
+- `src/ai/retrieval.js` query-aware local matches
+- Provider timeout, retry, rate-limit handling, Test connection, Clear saved key, optional proxy URL
+- `tools/ai-proxy.ps1` for a local key-hiding proxy
+- Finance service emits after successful writes
+- Dashboard event refresh and interval cleanup
+- Task-due and Sunday weekly-review notifications
+- Extra assistant tools: budgets, daily plan, weekly review, goal update
+- Cache bumped to `my-assistant-v5.1`
+
+Validation used isolated Cursor-browser records, then restored the previous isolated baseline: account `Keep EUR`, weight `81 kg` on `2026-12-27`, default shopping list.
 
 Known limitations:
 
-- Assistant replies require a configured provider
-- Browser notifications are not guaranteed in the background
-- Shopping finance checkout remains EUR-only, matching the previous V4 checkout
-
-## 2026-12-27 — Browser verification
-
-- Dashboard, reminders, planning, shopping, timeline, calendar, notifications, search, assistant unavailable state, weekly review, finance, health, goals, and settings were exercised in the Cursor browser.
-- Temporary test records were created, confirmed after reload, then deleted.
-- Existing 81 kg weight record and account were preserved.
-
-## 2026-12-27 — Stability and validation
-
-Why: V5.0 needed a full reliability pass before daily use.
-
-Repairs:
-
-- Reminder edits now keep `createdAt` and completion state
-- Saving Settings with an empty API key no longer wipes a stored key
-- New RON debts store `RON` on the opening entry
-- Reminders and Planning no longer render a stray `null` label
-- Creating a shopping list now opens that list
-
-Validation used isolated `V5VAL` records, then restored the original isolated-browser data. `main` was not modified.
-
-
+- No AI provider is configured
+- Direct browser calls to many model APIs fail without a proxy
+- Background push is not implemented
+- Native Android packaging is not built

@@ -19,7 +19,11 @@ export async function retrieveContext({ route, query } = {}) {
   const [reminders, tasks, meta, journal, shopItems, plan, fin] = await Promise.all([
     listReminders(), listTasks(), all("meta"), loadJournalData(), all("shopping_items"), buildDailyPlan(), load()
   ]);
-  const hit = (text) => String(text || "").toLowerCase().includes(q);
+  const tokens = q.split(/[^a-z0-9]+/i).filter((token) => token.length > 2);
+  const hit = (text) => {
+    const value = String(text || "").toLowerCase();
+    return value.includes(q) || tokens.some((token) => value.includes(token));
+  };
   extra.push(...take(reminders.filter((r) => hit(`${r.title} ${r.description} ${r.category}`)).map((r) => `Reminder: ${r.title} (${r.date}${r.time ? ` ${r.time}` : ""})`)));
   extra.push(...take(tasks.filter((t) => hit(`${t.title} ${t.notes}`)).map((t) => `Task: ${t.title}${t.dueDate ? ` due ${t.dueDate}` : ""}`)));
   extra.push(...take(meta.filter((m) => m.id.startsWith("goal:") && hit(`${m.name} ${m.description}`)).map((g) => `Goal: ${g.name}${g.deadline ? ` deadline ${g.deadline}` : ""}`)));

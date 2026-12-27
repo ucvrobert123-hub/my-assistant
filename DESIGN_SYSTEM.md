@@ -24,18 +24,22 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Display: Manrope
 - Interface: Inter
 - Figures use tabular numerals
+- KPI values stay on one line so currency labels such as `lei` do not wrap away from the amount
 
-## Shell additions in v5.0
+## Shell
 
 - Search, Quick add, and Notifications controls
-- Floating gold assistant button
-- Assistant conversation panel
-- Unread notification count
+- Floating assistant button
+- Desktop sidebar and mobile bottom navigation
+- Version label `v5.1 EUR/RON`
+
+## Overlays
+
+- Bottom sheets on small screens, centred dialogs from 768px
+- Form sheets keep Save in a sticky action row while fields scroll
+- Confirmation dialogs for destructive or financial actions
+- Toasts for save and error feedback
 
 ## Motion
 
-Existing reduced-motion rules in `src/styles/base.css` still apply.
-
-## Validation notes
-
-The Obsidian identity was kept. Validation repairs changed behaviour and stray `null` text only. No redesign was introduced. Long dialogs keep `max-height: 92dvh` and scroll so actions remain reachable.
+Sheet and modal entrance remain short. Closing uses a brief fade and translate. Reduced-motion preferences are respected by the existing stylesheet.

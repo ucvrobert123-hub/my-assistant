@@ -5,7 +5,7 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.0.1`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.1`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
@@ -21,21 +21,37 @@ Database name: `my-assistant-db`
 Current version: `3`  
 All stores use `keyPath: "id"`.
 
-Version 3 only creates missing stores. It does not delete existing records.
+Version 3 only creates missing stores. It does not delete existing records. V5.1 did not bump the schema. New settings live in `meta`.
 
 ## Cross-module flow
 
-`src/core/events.js` is an in-memory event bus. Domain modules emit events after successful writes. The shell refreshes the notification badge from those events. Views still reload their own data after local saves.
+`src/core/events.js` is an in-memory event bus with duplicate-id protection and a depth guard.
+
+- Reminders, tasks, shopping lists, and notifications emit after writes
+- Finance service emits after successful post, reverse, debt, transfer, savings, budget, checkout, and distribute writes
+- Dashboard listens for non-notification events and reloads its cards
+- The shell refreshes the notification badge from events
+- Rules evaluate reminder, budget, goal, task, and Sunday review conditions
+
+## Planning
+
+`src/planning/daily.js` builds a deterministic daily plan from open reminders, tasks, and goal deadlines. Planning and Dashboard use that plan when AI is unavailable.
 
 ## Assistant
 
 - Provider config: `src/ai/provider.js`
-- Context: `src/ai/context.js`
+- Base context: `src/ai/context.js`
+- Query retrieval: `src/ai/retrieval.js`
 - Tools: `src/ai/tools.js`
 - UI: `src/ui/assistant.js`
+- Optional local proxy: `tools/ai-proxy.ps1`
 
-The assistant never receives unrestricted IndexedDB access. Tools call existing application services. Sensitive tools require confirmation. If no endpoint is configured, the UI shows an unavailable state.
+The assistant never receives unrestricted IndexedDB access. Tools call existing application services. Required tool arguments are validated. Non-read actions ask for confirmation in the assistant UI. Sensitive tools also refuse execution without confirmation. If no endpoint or proxy is configured, the UI shows an unavailable state.
 
 ## Backup
 
-`src/core/backup/validation.js` accepts legacy `dbVersion: 1` backups and current `dbVersion: 3` backups. Restore still requires a safety export and explicit confirmation. A failed restore aborts the IndexedDB transaction, so a rejected import does not leave a partial write.
+`src/core/backup/backup.js` exports format 1. Restore validates first, then replaces stores in one transaction. A failed restore aborts and leaves the previous records.
+
+## PWA
+
+Manifest, icons, and the service worker are present. Offline use depends on the cached shell. This is a browser PWA, not a native Android package.

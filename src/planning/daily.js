@@ -30,7 +30,7 @@ export async function buildDailyPlan(today = todayIso()) {
     laterTasks: laterTasks.slice(0, 8),
     goals,
     summary: [
-      openReminders.length ? `${openReminders.length} reminder${openReminders.length === 1 ? "" : "s"} need attention` : "No reminders due today",
+      openReminders.length ? `${openReminders.length} reminder${openReminders.length === 1 ? "" : "s"} ${openReminders.length === 1 ? "needs" : "need"} attention` : "No reminders due today",
       overdueTasks.length ? `${overdueTasks.length} overdue task${overdueTasks.length === 1 ? "" : "s"}` : null,
       todayTasks.length ? `${todayTasks.length} task${todayTasks.length === 1 ? "" : "s"} for today` : "No tasks dated today",
       goals.length ? `${goals.length} goal deadline${goals.length === 1 ? "" : "s"} this week` : null

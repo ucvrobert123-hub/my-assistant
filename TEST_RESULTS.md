@@ -3,133 +3,85 @@
 Date: 2026-12-27  
 Environment: `http://127.0.0.1:8765/` in the Cursor browser  
 Branch: `feature/omega-os`  
+Starting commit: `669fb706a724b5248f8ae195b4b205693f7d0848`  
 Database: isolated Cursor-browser IndexedDB, version 3
 
 Only tests that were actually executed are listed as passed or failed.
 
 ## Responsive layout
 
-Each major module was opened at every required viewport. Horizontal overflow was measured with `document.documentElement.scrollWidth` against `clientWidth`.
+Dashboard screenshots were captured at every required viewport. Each major module was then opened at every required viewport. Horizontal overflow was measured with `document.documentElement.scrollWidth` against the viewport width.
 
 Modules: Dashboard, Finance, Health, Goal Center, Shopping, Reminders, Planning, Weekly Review, Activity Calendar, Timeline & Journal, Settings.
 
 | Viewport | Result | Evidence |
 | --- | --- | --- |
-| 320 × 720 | Passed | All 11 modules: no overflow. Settings checkboxes are 13×13, but their labels provide a larger hit area. |
-| 360 × 800 | Passed | All 11 modules: no overflow |
-| 390 × 844 | Passed | All 11 modules: no overflow. Assistant button sat above the bottom navigation. |
-| 430 × 932 | Passed | All 11 modules: no overflow |
+| 320 × 720 | Passed | All 11 modules: no overflow. Dashboard screenshot captured. Header controls stayed inside 320px. |
+| 360 × 800 | Passed | All 11 modules: no overflow. Dashboard screenshot captured. |
+| 390 × 844 | Passed | All 11 modules: no overflow. Add item Save stayed visible (`bottom` 819 of 844). |
+| 430 × 932 | Passed | All 11 modules: no overflow. Dashboard screenshot captured. |
 | 768 × 1024 | Passed | All 11 modules: no overflow. Desktop sidebar displayed. |
-| 1024 × 768 | Passed | All 11 modules: no overflow |
-| 1280 × 800 | Passed | All 11 modules: no overflow |
-| 1440 × 900 | Passed | All 11 modules: no overflow |
-| 1920 × 1080 | Passed | All 11 modules: no overflow |
+| 1024 × 768 | Passed | All 11 modules: no overflow. |
+| 1280 × 800 | Passed | All 11 modules: no overflow. Checkout Save stayed visible while fields scrolled. |
+| 1440 × 900 | Passed | All 11 modules: no overflow. |
+| 1920 × 1080 | Passed | All 11 modules: no overflow. |
 
-Additional layout checks:
+Skip-to-content is visually hidden until focused, so it can report as off-screen. That is expected.
 
-- Reminder form Save can sit below the first view of a long dialog at 1280 × 800. The dialog scrolls, and Save became fully visible after scrolling.
-- Visual screenshot capture was not used. Layout was checked by accessibility snapshot and overflow measurements.
-
-## Backup and restore
+## Functional and integration
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Export current version 3 data | Passed | Backup used `app: my-assistant`, `format: 1`, `dbVersion: 3`, and a SHA-256 checksum |
-| Accept valid version 3 backup | Passed | Validation returned all 24 stores |
-| Accept valid version 1 backup | Passed | Missing extra stores were filled with `[]` |
-| Reject bad checksum | Passed | Validation threw |
-| Reject wrong app name | Passed | Validation threw |
-| Reject null file | Passed | Validation threw |
-| Reject malformed conversations record | Passed | Record without `id` was rejected after checksum recomputation |
-| Reject non-JSON text | Passed | `JSON.parse` failed on `{not json` |
-| Restore version 3 after inserting a marker reminder | Passed | Marker disappeared; `acct-keep`, weight `81`, `legacy-keep`, and `list:default` returned |
-| Restore version 1 over a marker reminder | Passed | Marker disappeared; original account and weight remained |
-| Failed restore of a record missing `id` | Passed | Restore aborted; account and 81 kg weight remained |
-| No duplicate accounts after restore | Passed | Account list remained `["acct-keep"]` |
+| Search create shopping list | Passed | Form opened. Empty save showed `Enter a list name.` Saved `V51 Test List` and opened Shopping with that list selected. |
+| Add shopping item | Passed | `V51 Milk` stored on the isolated list. |
+| RON checkout | Passed | Seven items at `1.50` created one RON expense of `1050` minor units. EUR balance stayed `0`. History showed `2026-12-27: 10.50 lei`. |
+| Dashboard after checkout | Passed | Dashboard showed `RON: -10.50 lei` and `Expenses · RON 10.50 lei`. |
+| Goal Center save | Passed | `V51 Goal` appeared without `location.reload()`. Navigation type stayed `reload` from the earlier page load; in-page load counter stayed `1`. |
+| Daily plan | Passed | Planning showed `1 reminder needs attention · 1 task for today · 1 goal deadline this week`. |
+| Notifications | Passed | Centre listed task, goal, reminder, and Sunday review notices. Badge count was 4. |
+| Settings V5.1 | Passed | Version text, proxy URL, Test connection, Clear saved key, task and weekly-review toggles present. |
 
-## Reminders and notifications
+## AI
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Create reminder | Passed | UI created `V5VAL UI reminder` |
-| Edit reminder | Passed | UI edit saved `V5VAL UI reminder edited`; `createdAt` was preserved |
-| Delete reminder | Passed | Isolated reminder `v5val-rem` was removed |
-| Overdue state | Passed | Date `2026-12-20` reported `overdue` |
-| Due/today state | Passed | Same-day reminder reported a due, today, or overdue state |
-| Daily recurrence | Passed | Completing a daily reminder advanced the date from `2026-12-27` to `2026-12-28` and left it open |
-| One-time completion | Passed | Completing a one-time reminder set `completed: true` |
-| Notification generation | Passed | Rules created a reminder notification |
-| Notification history | Passed | Overlay listed `Reminder: V5VAL UI reminder edited` |
-| Mark all read | Passed | Unread count became `0`; badge hid |
-| Persistence after reload | Passed | Edited reminder remained on Dashboard after reload |
-| Calendar / planning interaction | Passed | Calendar and Planning opened without storage errors while reminder records existed |
+| Provider readiness | Passed | `providerReady` false, mode `unavailable` |
+| Test connection | Passed | Settings status: `AI provider is not configured.` |
+| Unavailable prompt | Passed | Assistant stored the user prompt and replied `AI provider is not configured. Open Settings to add an endpoint, or use Search for local commands.` |
+| Tool validation | Passed | `tasks.create` with `{}` threw `title is required.` |
+| Sensitive confirmation | Passed | `finance.record_expense` without confirmation returned `CONFIRM` |
+| Retrieval | Passed | Query `V51 Task expenses` returned the isolated task, reminder, goal, shopping items, and `RON this month: ... expenses 10.50 lei` |
+| Real provider call | Not executed | No endpoint, model, or key was configured. No fake provider response was used. |
 
-Browser notification permission was not requested. Closed-app delivery was not tested and is not guaranteed.
-
-## Shopping
+## Database, backup, restore
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Multiple lists | Passed | UI created `V5VAL UI list` and `V5VAL UI list 2` |
-| Switch to a newly created list | Passed | After the repair, Shopping selected `V5VAL UI list 2` |
-| Create item with quantity and category | Passed | `V5VAL UI bread`, quantity `1`, category `Bakery` |
-| Edit item | Passed | Isolated item quantity changed from `2` to `3` |
-| Mark purchased | Passed | Bought checkbox enabled Finance recording |
-| Checkout confirmation | Passed | Confirm dialog appeared before the expense was written |
-| Price calculation | Passed | Checkout total `240` minor units for `2.40` EUR |
-| Finance integration | Passed | One expense was created; Dashboard showed `-€2.40` and `€2.40` expenses |
-| Duplicate checkout blocked | Passed | Second checkout of an already linked item failed; no second expense was written |
-| Persistence after reload | Passed | Checkout, expense, and purchased item remained after reload |
+| Isolated writes | Passed | Test account, list, items, checkout, goal, task, and reminder were created in the Cursor browser only |
+| Invalid backup | Passed | `Backup rejected: unsupported file or version.` |
+| Restore | Passed | After adding `acct-temp`, restore returned accounts to `acct-keep` and `acct-v51-ron` and kept weight `81 kg` |
+| Failed restore rollback | Passed | Restore with an account missing `id` threw and left the same two accounts |
+| Baseline restore | Passed | After testing, isolated DB was restored to Keep EUR, weight 81 kg, default shopping list, no leftover V51 tasks/items/checkouts |
 
-## Database and financial integrity
+Reload persistence was confirmed by reopening Shopping and Dashboard after writes. The user's Brave/GitHub Pages database was not used.
 
-| Test | Result | Evidence |
-| --- | --- | --- |
-| Existing account preserved | Passed | `acct-keep` / Keep EUR remained |
-| Existing weight preserved | Passed | `81 kg` on `2026-12-27` remained |
-| Legacy meta preserved | Passed | `legacy-keep` remained |
-| Income | Passed | Isolated income of `5.00` posted |
-| Transfer | Passed | Keep EUR ended at `300` minor units; second account ended at `1200`; transfer was not counted as expense |
-| Budget create and duplicate rejection | Passed | Second budget for the same month/category/currency was rejected |
-| RON debt opening currency | Passed | After the repair, the opening debt entry stored `RON` |
-| Savings allocation | Passed | Goal total became `300` minor units after allocating `3.00` |
-| Temporary weight and nutrition writes | Passed | Temporary `80.5 kg` and a meal log were written, then removed by restore |
-| Personal goal and task writes | Passed | Isolated goal and task records were created |
-| Restore after those writes | Passed | Original empty finance history, account, and 81 kg weight returned |
+## Accessibility and reliability
 
-## Assistant
+- Overlay close buttons, form labels, and dialog titles were present in snapshots
+- Empty shopping-list save marked the field invalid and kept the form open
+- Duplicate checkout protection remains in the shopping service; a second checkout was not re-run after items were linked
+- Assistant Retry appeared after the unavailable error
+- Keyboard Escape closed overlays during testing
 
-| Test | Result | Evidence |
-| --- | --- | --- |
-| Unavailable state | Passed | Panel title `Assistant unavailable`; no invented reply |
-| Unconfigured provider | Passed | `completeChat` threw `PROVIDER_UNAVAILABLE` |
-| Sensitive expense without confirmation | Passed | Tool returned `CONFIRM` |
-| Empty weight rejected | Passed | Tool rejected a missing weight |
-| Empty API key does not wipe a saved key | Passed | After saving a test key, a later save with an empty key left the test key in place |
-| Test key removed afterwards | Passed | Restore removed the temporary `ai:secret` record |
+## Defects found and handled
 
-No real model endpoint was configured. No provider reply was simulated.
-
-## Daily-use regression
-
-| Test | Result | Evidence |
-| --- | --- | --- |
-| All major modules open | Passed | Each route rendered its title and no storage error |
-| Search finds a reminder | Passed | Query `V5VAL UI reminder` returned the edited reminder |
-| Quick add opens | Passed | Expense, Income, Weight, Meal, Workout, Goal, Reminder, Shopping list, Journal, Task were listed |
-| Existing records survive reload | Passed | After restore, Dashboard showed weight `81 kg` and EUR `€0.00` |
-| Service worker cache | Passed | Active cache was `my-assistant-v5.0.1`; `index.html` and `src/main.js` were cached |
-| Unsafe DOM APIs | Passed | No `innerHTML`, `eval`, or `document.write` in `src` |
-| Failed module loads | Passed | No failed `/src/` resource entries were recorded |
-
-## Cleanup
-
-Isolated `V5VAL` records were removed by restoring the pre-test backup. After restore, Dashboard showed no due reminders, no shopping remainder, EUR `€0.00`, and the original 81 kg weight.
+- Retrieval originally required the full query string. Token matching was added and retested.
+- Daily plan said `1 reminder need attention`. Copy was corrected and retested.
+- RON KPI values could wrap `lei` onto a second line. `white-space: nowrap` was added to `.kpi-value`.
 
 ## Not executed
 
-- Real AI provider replies
+- Real AI provider request
 - Browser notification permission prompt
-- Closed-app or background push delivery
-- Full offline use with the local server stopped
-- Native Android packaging
+- Native Android install
+- User Brave profile / GitHub Pages origin
