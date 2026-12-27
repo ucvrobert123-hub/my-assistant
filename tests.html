@@ -11,10 +11,12 @@
     import { parseAmount, formatAmount, isCurrency } from "./src/finance/money.js";
     import { between, debtPrincipal, debtPaid, remaining, balance } from "./src/finance/service.js";
     import { COMMANDS } from "./src/commands/registry.js";
+    import { encryptBackup, decryptBackup } from "./src/core/backup/backup.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
     const throws = (fn) => { try { fn(); return false; } catch { return true; } };
+    const throwsAsync = async (fn) => { try { await fn(); return false; } catch { return true; } };
 
     try {
       check("parse 12.50", parseAmount("12.50") === 1250);
@@ -69,6 +71,13 @@
       const validDeadline = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00`).toLocaleDateString("en-CA") === value;
       check("personal goal rejects invalid date", !validDeadline("not-a-date") && validDeadline("2026-12-27"));
       check("no assistant command", !COMMANDS.some((c) => c.id === "open.assistant" || /assistant/i.test(`${c.label} ${c.keywords}`)));
+
+      const sample = { app: "my-assistant", format: 1, dbVersion: 3, exportedAt: "2026-12-27T00:00:00.000Z", data: { meta: [{ id: "legacy-keep" }] }, checksum: "sample" };
+      const locked = await encryptBackup(sample, "correct-horse");
+      const opened = await decryptBackup(locked, "correct-horse");
+      check("encrypted backup roundtrip", locked.format === 2 && opened.data.meta[0].id === "legacy-keep");
+      check("wrong backup password rejected", await throwsAsync(() => decryptBackup(locked, "wrong-password")));
+      check("short backup password rejected", await throwsAsync(() => encryptBackup(sample, "short")));
     } catch (error) {
       check("suite crashed", false, error.message);
     }

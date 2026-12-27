@@ -1,11 +1,12 @@
 import { h, view } from "./shared.js";
-import { exportBackup, restore, validate } from "../../core/backup/backup.js";
+import { exportBackup, restore, validate, decryptBackup } from "../../core/backup/backup.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { requestBrowserPermission } from "../../notifications/center.js";
 import { loadRules } from "../../rules/engine.js";
 import { all, save } from "../../health/records.js";
 import { LANGUAGE, LOCALE } from "../../core/locale.js";
 import { readThemePreference, setThemePreference } from "../../core/theme.js";
+import { askBackupPassword } from "../backupPrompt.js";
 
 export const settingsView = {
   id: "settings", label: "Settings", title: "Settings — My Assistant",
@@ -14,17 +15,39 @@ export const settingsView = {
     const backupNote = h("p", { className: "kpi-sub", textContent: "Checking last backup…" });
     all("meta").then((meta) => {
       const last = meta.find((m) => m.id === "backup:last");
-      backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}.` : "No backup recorded on this device yet.";
+      backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}${last.encrypted ? " · password protected" : ""}.` : "No backup recorded on this device yet.";
     }).catch((e) => { backupNote.textContent = e.message; });
     const guard = (work) => async () => { try { await work(); } catch (e) { status.textContent = e.message; } };
     const file = h("input", { type: "file", accept: ".json,application/json", className: "field", ariaLabel: "Backup file" });
     const saveBackup = h("button", { className: "btn", textContent: "Export backup", onclick: guard(async () => {
-      await exportBackup(); toast("Backup download started.");
+      const password = await askBackupPassword({ title: "Protect this backup" });
+      if (!password) return;
+      await exportBackup(password);
+      toast("Backup download started.");
+      backupNote.textContent = `Last export ${new Date().toLocaleDateString("en-CA")} · password protected.`;
     }) });
     const load = h("button", { className: "btn", textContent: "Restore backup", onclick: guard(async () => {
       if (!file.files[0]) throw new Error("Choose a backup file first.");
-      const data = await validate(JSON.parse(await file.files[0].text()));
-      await exportBackup();
+      const raw = JSON.parse(await file.files[0].text());
+      let backup = raw;
+      if (raw?.format === 2 && raw.encrypted) {
+        const password = await askBackupPassword({
+          title: "Unlock this backup",
+          confirm: false,
+          hint: "Enter the password used when this file was exported."
+        });
+        if (!password) return;
+        backup = await decryptBackup(raw, password);
+      } else if (raw?.format === 1) {
+        if (!(await confirmAction("Unencrypted backup", "This older file is not password protected. Restore it only if you trust the source.", "Continue"))) return;
+      }
+      const data = await validate(backup);
+      const safety = await askBackupPassword({
+        title: "Protect the safety copy",
+        hint: "A password-protected copy of the current data will download before restore."
+      });
+      if (!safety) return;
+      await exportBackup(safety);
       if (!(await confirmAction("Replace all data", "A safety copy of the current data was downloaded. Check that you have it. Restore replaces stored records.", "Replace"))) return;
       await restore(data);
       toast("Restore completed. Reload other open tabs.");
@@ -82,9 +105,9 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.5. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: "My Assistant v5.6. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
-        h("p", { className: "kpi-sub", textContent: "Backup files are not encrypted and may contain sensitive personal information. Export and restore stay on this device." }),
+        h("p", { className: "kpi-sub", textContent: "New backup files are password protected. Older unencrypted files can still be restored. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),

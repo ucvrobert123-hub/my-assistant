@@ -9,9 +9,17 @@
 
 - Historical RON records, if present in an older database, are preserved and shown with their original currency. They are not converted. New writes use EUR only.
 - Existing RON debts created before the V5.0 repair may still have opening entries stored with currency `EUR`. Those original records are left unchanged.
-- Backup JSON is not encrypted. Anyone with the file can read it.
+- Older backup files exported before v5.6 remain unencrypted. New exports ask for a password.
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
+
+## Resolved in V5.6
+
+- Dashboard first screen was crowded with secondary cards
+- Finance used treasury wording and kept Goals, Debts, and Reports closed
+- Wrong income or expense entries could only be reversed
+- New backups were plaintext JSON
+- Phone navigation hid Shopping, Reminders, and Journal behind More, and Planning was not on the bottom bar
 
 ## Resolved in V5.4
 

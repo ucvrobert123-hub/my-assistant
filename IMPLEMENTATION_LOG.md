@@ -72,3 +72,12 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Added Light, Dark, and System appearance
 - Dark mode uses the Ink palette
 - Cache bumped to `my-assistant-v5.5`
+
+## 2026-12-27 — Version 5.6
+
+- Shortened Dashboard so Today, due items, backup, and daily shortcuts sit first
+- Opened Finance Goals, Debts, and Reports and replaced treasury wording
+- Added Correct for income and expenses; Reverse still keeps history
+- Password-protected backup export with restore of older format-1 files
+- Phone bottom bar includes Planning; More lists Shopping, Reminders, and Journal first
+- Cache bumped to `my-assistant-v5.6`

@@ -7,7 +7,7 @@ import { debtSection } from "./debtSection.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { present } from "../components/presentation.js";
 import { debtSlides, emergencyFundSlides, savingsSlides, budgetSlides, financeOverviewSlides } from "./financeSlides.js";
-import { load, openAccount, post, reverse, balance, move, adjust, addCategory, monthly, updateAccount, archiveAccount, activeAccounts } from "../../finance/service.js";
+import { load, openAccount, post, reverse, correct, balance, move, adjust, addCategory, monthly, updateAccount, archiveAccount, activeAccounts } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { heroCard } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
@@ -27,7 +27,7 @@ function operationAmount(data, op) {
 export const financeView = {
   id: "finance", label: "Finance", title: "Finance — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading financial center…" }));
+    const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading money…" }));
     async function refresh() {
       const data = await load();
       const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
@@ -49,7 +49,7 @@ export const financeView = {
 
       const hero = heroCard({
         eyebrow: `This month · ${month}`,
-        title: "Private treasury",
+        title: "Money",
         value: eurAccounts.length ? formatAmount(total, BASE_CURRENCY) : "No balance yet",
         subtitle: eurAccounts.length
           ? `EUR available ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)}`
@@ -61,9 +61,9 @@ export const financeView = {
           ["Net cash flow", formatAmount(flow.flow, BASE_CURRENCY)]
         ],
         actions: [
-          button("Finance Presentation", () => present("Finance Presentation", financeOverviewSlides(data)), "btn btn--primary"),
+          button("Month overview", () => present("Month overview", financeOverviewSlides(data)), "btn btn--primary"),
           button("Finance actions", () => openMenu("Finance actions", [
-            ["Open finance presentation", () => present("Finance Presentation", financeOverviewSlides(data))],
+            ["Open month overview", () => present("Month overview", financeOverviewSlides(data))],
             ["Add account", addAccount],
             ["Add category", addCategoryForm]
           ]))
@@ -180,10 +180,29 @@ export const financeView = {
             h("div", { className: "stack-xs" },
               money ? h("span", { className: `txn__amount ${amountClass}`, textContent: formatAmount(money.total, money.currency) }) : h("span"),
               o.type !== "reversal" && o.type !== "opening_cash" && o.type !== "opening_debt" && !data.operations.some((r) => r.reversesOperationId === o.id)
-                ? button("Reverse", async () => {
-                  if (!(await confirmAction("Reverse entry", "This adds a reversing entry and keeps history intact.", "Reverse"))) return;
-                  try { await reverse(o.id); toast("Reversed."); await refresh(); } catch (e) { toast(e.message, "error"); }
-                })
+                ? h("div", { className: "row" },
+                  (o.type === "income" || o.type === "expense") && o.description !== "Shopping" ? button("Correct", () => {
+                    const abs = money ? (money.total < 0n ? -money.total : money.total) : 0n;
+                    const amount = input("amount", "Amount in EUR", "decimal");
+                    amount.value = `${abs / 100n}.${String(abs % 100n).padStart(2, "0")}`;
+                    const kind = select("kind", "Type", [["expense", "Expense"], ["income", "Income"]]);
+                    kind.value = o.type;
+                    const categoryId = select("categoryId", "Category", [["", "Uncategorized"], ...data.categories.map((c) => [c.id, `${c.name} (${c.kind || "unset"})`])]);
+                    if (o.categoryId) categoryId.value = o.categoryId;
+                    kind.onchange = () => {
+                      const cat = data.categories.find((c) => c.id === categoryId.value);
+                      if (cat && cat.kind && cat.kind !== kind.value) categoryId.value = "";
+                    };
+                    const description = input("description", "Note, optional");
+                    description.value = o.description || "";
+                    const occurredOn = h("input", { type: "date", name: "occurredOn", className: "field", ariaLabel: "Date", value: o.occurredOn });
+                    formSheet("Correct entry", [kind, amount, categoryId, description, occurredOn], (_, d) => correct(o.id, d), refresh);
+                  }) : null,
+                  button("Reverse", async () => {
+                    if (!(await confirmAction("Reverse entry", "This adds a reversing entry and keeps history intact.", "Reverse"))) return;
+                    try { await reverse(o.id); toast("Reversed."); await refresh(); } catch (e) { toast(e.message, "error"); }
+                  })
+                )
                 : h("span")
             )
           );
@@ -200,7 +219,7 @@ export const financeView = {
         ["Debts", debtSection(data, refresh)],
         ["Reports", reportSection(data)],
         ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list)]
-      ].map(([title, el]) => h("details", { className: "card", "data-finance-section": title, open: title === "Accounts & Balances" || title === "Activity Log" },
+      ].map(([title, el]) => h("details", { className: "card", "data-finance-section": title, open: true },
         h("summary", { className: "row" }, h("strong", { textContent: title })), h("div", { className: "stack", style: "padding-bottom:16px" }, el)));
 
       const notes = historical.length

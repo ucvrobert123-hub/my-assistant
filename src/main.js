@@ -11,7 +11,8 @@ import { activityCalendarView } from "./ui/views/activityCalendarView.js";
 import { remindersView } from "./ui/views/remindersView.js";
 import { planningView } from "./ui/views/planningView.js";
 import { shoppingRouteView } from "./ui/views/shoppingView.js";
-import { openMenu } from "./ui/components/overlay.js";
+import { openOverlay } from "./ui/components/overlay.js";
+import { h } from "./ui/views/shared.js";
 import { mountShell } from "./ui/shell.js";
 import { retireObsoleteAiData } from "./core/ai-retire.js";
 import { resolvedTheme, setThemePreference, startTheme } from "./core/theme.js";
@@ -31,7 +32,7 @@ const routes = Object.freeze({
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
-const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "planning", "shopping"]);
+const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "shopping"]);
 
 function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
   for (const link of navLinks) {
@@ -79,20 +80,28 @@ function initApp() {
   const navLinks = Array.from(document.querySelectorAll(".nav-link[data-route]"));
   if (!contentContainer) throw new Error("Missing #app-content mount element.");
   document.getElementById("nav-more")?.addEventListener("click", () => {
-    openMenu("More", [
-      ["Goal Center", () => { location.hash = "#/goals"; }],
-      ["Shopping", () => { location.hash = "#/shopping"; }],
-      ["Reminders", () => { location.hash = "#/reminders"; }],
-      ["Planning", () => { location.hash = "#/planning"; }],
-      ["Weekly Review", () => { location.hash = "#/review"; }],
-      ["Activity Calendar", () => { location.hash = "#/calendar"; }],
-      ["Timeline & Journal", () => { location.hash = "#/journal"; }],
-      ["Settings & Backup", () => { location.hash = "#/settings"; }],
-      [resolvedTheme() === "dark" ? "Use light mode" : "Use dark mode", () => {
-        setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
-        syncThemeControls();
-      }]
-    ]);
+    const destinations = [
+      ["Shopping", "#/shopping"],
+      ["Reminders", "#/reminders"],
+      ["Journal", "#/journal"],
+      ["Goals", "#/goals"],
+      ["Calendar", "#/calendar"],
+      ["Weekly Review", "#/review"],
+      ["Settings", "#/settings"]
+    ];
+    openOverlay("More", h("div", { className: "stack" },
+      h("div", { className: "shortcut-grid" }, ...destinations.map(([label, href]) =>
+        h("a", { className: "ghost-link", href, textContent: label })
+      )),
+      h("button", {
+        type: "button", className: "btn",
+        textContent: resolvedTheme() === "dark" ? "Use light mode" : "Use dark mode",
+        onclick: () => {
+          setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
+          syncThemeControls();
+        }
+      })
+    ));
   });
   let currentRoute = DEFAULT_ROUTE;
   const router = createRouter({

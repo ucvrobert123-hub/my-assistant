@@ -16,6 +16,7 @@ import { ensureDefaultList } from "../../shopping/lists.js";
 import { bindLive } from "../../core/live.js";
 import { buildDailyPlan } from "../../planning/daily.js";
 import { exportBackup } from "../../core/backup/backup.js";
+import { askBackupPassword } from "../backupPrompt.js";
 
 function dailySlides({ fin, food, meta, sessions, programs, today }) {
   const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
@@ -41,6 +42,13 @@ const DOMAIN_HREF = {
   Finance: "#/finance", Shopping: "#/shopping", Journal: "#/journal", Goals: "#/goals",
   Health: "#/health", Food: "#/health", Workouts: "#/health", Reminders: "#/reminders", Planning: "#/planning"
 };
+
+async function exportProtectedBackup() {
+  const password = await askBackupPassword({ title: "Protect this backup" });
+  if (!password) return false;
+  await exportBackup(password);
+  return true;
+}
 
 export const dashboardView = {
   id: "dashboard", label: "Dashboard", title: "Dashboard — My Assistant",
@@ -74,7 +82,7 @@ export const dashboardView = {
         const goals = fin.savings_goals.filter((g) => !g.archived);
         const debts = fin.debts.filter((d) => !d.archived);
         const personalGoals = meta.filter((m) => m.id.startsWith("goal:"));
-        const recentEvents = events(jData).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+        const recentEvents = events(jData).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
         const openDaily = () => present("Daily overview", dailySlides({ fin, food, meta, sessions, programs, today }));
         const debtLeft = debts.filter((d) => d.currency === BASE_CURRENCY).reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
         const saved = fin.savings_allocations.filter((a) => a.currency === BASE_CURRENCY).reduce((s, a) => s + BigInt(a.amountMinor), 0n);
@@ -84,13 +92,13 @@ export const dashboardView = {
           title: "Today",
           value: accounts.length ? formatAmount(total, BASE_CURRENCY) : "No balance yet",
           subtitle: accounts.length
-            ? `Available ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · net cash flow ${formatAmount(mFlow.flow, BASE_CURRENCY)}`
-            : "Add a EUR account in Finance to activate live treasury tracking.",
+            ? `Income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · net ${formatAmount(mFlow.flow, BASE_CURRENCY)}`
+            : "Add a EUR account in Finance to start tracking money.",
           meta: [
-            ["Savings allocated", formatAmount(saved, BASE_CURRENCY)],
-            ["Debts remaining", formatAmount(debtLeft, BASE_CURRENCY)],
+            ["Weight", weights.length ? `${weights.at(-1).kg} kg` : "—"],
             ["Calories today", `${kcal} kcal`],
-            ["Workouts", String(doneSessions.length)]
+            ["Debts remaining", formatAmount(debtLeft, BASE_CURRENCY)],
+            ["Savings allocated", formatAmount(saved, BASE_CURRENCY)]
           ],
           actions: [
             h("button", { type: "button", className: "btn btn--primary", textContent: "Daily overview", onclick: openDaily }),
@@ -99,67 +107,68 @@ export const dashboardView = {
               ["Record weight", () => { location.hash = "#/health"; }],
               ["Add income or expense", () => { location.hash = "#/finance"; }],
               ["Write journal", () => { location.hash = "#/journal"; }],
-              ["Open goals", () => { location.hash = "#/goals"; }],
               ["Add reminder", () => { location.hash = "#/reminders"; }],
               ["Open shopping", () => { location.hash = "#/shopping"; }],
               ["Open planning", () => { location.hash = "#/planning"; }]
             ]) }),
-            h("button", { type: "button", className: "btn", textContent: "Financial Briefing", onclick: () => present("Financial Briefing", financeOverviewSlides(fin)) }),
             h("a", { className: "ghost-link", href: "#/finance", textContent: "Open Finance" }),
             h("a", { className: "ghost-link", href: "#/health", textContent: "Open Health" })
           ]
         });
 
-        const bento = h("div", { className: "bento-grid bento-grid--command" },
-          h("button", {
-            type: "button", className: "panel panel--interactive panel--span-2",
-            onclick: () => { location.hash = "#/finance"; }
-          },
-            h("div", { className: "row" }, h("span", { className: "section-heading", textContent: "This month" }), h("span", { className: "badge-domain", textContent: "Finance" })),
-            h("div", { className: "kpi-value", textContent: formatAmount(mFlow.flow, BASE_CURRENCY) }),
-            h("p", { className: "kpi-sub", textContent: `Net cash flow · income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · debt repayments ${formatAmount(mFlow.debtPaid, BASE_CURRENCY)}` })
-          ),
-          h("button", {
-            type: "button", className: "panel panel--interactive",
-            onclick: () => present("Health overview", healthOverviewSlides({ profile, weights, mealLogs: food.meal_logs, targets, programs, sessions, goals: personalGoals.filter((g) => ["health", "weight", "nutrition", "fitness"].includes(g.category)) }))
-          },
-            h("span", { className: "section-heading", textContent: "Nutrition Today" }),
-            h("div", { className: "kpi-value", textContent: `${kcal} kcal` }),
-            h("p", { className: "kpi-sub", textContent: `Protein ${protein} g · ${food.meal_logs.filter((l) => l.date === today).length} entries` })
-          ),
-          h("button", {
-            type: "button", className: "panel panel--interactive",
-            onclick: () => { location.hash = "#/health"; }
-          },
-            h("span", { className: "section-heading", textContent: "Weight" }),
-            h("div", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }),
-            h("p", { className: "kpi-sub", textContent: weights.length ? `Recorded ${weights.at(-1).date}` : "No weight logs yet" })
-          ),
-          h("button", {
-            type: "button", className: "panel panel--interactive",
-            onclick: () => present("Health and Fitness", healthOverviewSlides({ profile, weights, mealLogs: food.meal_logs, targets, programs, sessions, goals: personalGoals }))
-          },
-            h("span", { className: "section-heading", textContent: "Fitness" }),
-            h("div", { className: "kpi-value", textContent: String(doneSessions.length) }),
-            h("p", { className: "kpi-sub", textContent: `${programs.length} programs configured` })
+        const dueReminders = reminders.filter((r) => !r.completed && ["overdue", "due", "today"].includes(dueState(r, today)));
+        const openTasks = tasks.filter((t) => !t.completed);
+        const openShop = shopItems.filter((i) => !i.purchased && !i.linkedTransactionId);
+        const plan = await buildDailyPlan(today);
+        const planCard = h("section", { className: "panel" },
+          h("h2", { className: "section-heading", textContent: "Due today" }),
+          h("p", { className: "kpi-sub", textContent: plan.summary.join(" · ") }),
+          h("div", { className: "stat-grid" },
+            h("a", { className: "stat-card", href: "#/reminders" }, h("span", { className: "kpi-sub", textContent: "Reminders due" }), h("strong", { className: "kpi-value", textContent: String(dueReminders.length) }), h("span", { className: "kpi-sub", textContent: dueReminders[0]?.title || "None due" })),
+            h("a", { className: "stat-card", href: "#/planning" }, h("span", { className: "kpi-sub", textContent: "Open tasks" }), h("strong", { className: "kpi-value", textContent: String(openTasks.length) }), h("span", { className: "kpi-sub", textContent: openTasks[0]?.title || "No open tasks" })),
+            h("a", { className: "stat-card", href: "#/shopping" }, h("span", { className: "kpi-sub", textContent: "Shopping remaining" }), h("strong", { className: "kpi-value", textContent: String(openShop.length) }), h("span", { className: "kpi-sub", textContent: openShop[0]?.name || "List is clear" }))
           )
         );
 
-        const financeCards = h("section", { className: "stack" },
-          h("h2", { className: "section-heading", textContent: "Financial overview" }),
-          accounts.length
-            ? h("div", { className: "stat-grid" }, ...[
-              ["Available", formatAmount(total, BASE_CURRENCY), `${accounts.length} accounts`, "#/finance"],
-              ["Income", formatAmount(mFlow.income, BASE_CURRENCY), "This month", "#/finance"],
-              ["Expenses", formatAmount(mFlow.expense, BASE_CURRENCY), "Operating expenses this month", "#/finance"],
-              ["Debt repayments", formatAmount(mFlow.debtPaid, BASE_CURRENCY), "This month", "#/finance"],
-              ["Net cash flow", formatAmount(mFlow.flow, BASE_CURRENCY), "Income, expenses, repayments, adjustments", "#/finance"],
-              ["Debt", formatAmount(debtLeft, BASE_CURRENCY), "Remaining", "#/finance"],
-              ["Savings", formatAmount(saved, BASE_CURRENCY), "Allocated", "#/finance"]
-            ].map(([label, value, detail, href]) => h("a", {
-              className: "stat-card panel--interactive", href
-            }, h("span", { className: "section-heading", textContent: label }), h("strong", { className: "kpi-value", textContent: value }), h("span", { className: "kpi-sub", textContent: detail }))))
-            : emptyState({ title: "No accounts yet", description: "Add a EUR account to activate live treasury tracking.", actionLabel: "Open Finance", onAction: () => { location.hash = "#/finance"; } })
+        const lastBackup = meta.find((m) => m.id === "backup:last");
+        const backupAge = lastBackup?.exportedAt ? Math.floor((Date.now() - Date.parse(lastBackup.exportedAt)) / 86400000) : null;
+        const backupCard = h("section", { className: `panel backup-strip${backupAge == null || backupAge >= 7 ? " backup-strip--due" : ""}` },
+          h("div", { className: "row" },
+            h("div", { className: "stack-xs" },
+              h("h2", { className: "section-heading", textContent: "Backup" }),
+              h("p", { textContent: lastBackup?.exportedAt ? `Last export ${lastBackup.exportedAt.slice(0, 10)}` : "No backup recorded on this device yet." }),
+              h("p", { className: "kpi-sub", textContent: backupAge == null || backupAge >= 7 ? "Export a password-protected copy so these records are not only in this browser." : "A recent backup is stored on this device." })
+            ),
+            h("button", { type: "button", className: "btn btn--primary", textContent: "Export backup", onclick: async () => {
+              try {
+                if (!(await exportProtectedBackup())) return;
+                toast("Backup download started.");
+                await loadAll();
+              } catch (e) { toast(e.message, "error"); }
+            } })
+          )
+        );
+
+        const shortcuts = h("section", { className: "panel" },
+          h("h2", { className: "section-heading", textContent: "Go to" }),
+          h("div", { className: "shortcut-grid" },
+            ...[
+              ["Shopping", "#/shopping", "spark"],
+              ["Planning", "#/planning", "target"],
+              ["Reminders", "#/reminders", "calendar"],
+              ["Journal", "#/journal", "timeline"]
+            ].map(([label, href, icon]) => h("a", { className: "ghost-link", href }, svgIcon(icon, "nav-link__icon"), h("span", { textContent: label })))
+          )
+        );
+
+        const healthCard = h("a", { className: "panel", href: "#/health" },
+          h("h2", { className: "section-heading", textContent: "Health" }),
+          h("div", { className: "stat-grid" },
+            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Latest weight" }), h("strong", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }), h("span", { className: "kpi-sub", textContent: weights.length ? weights.at(-1).date : "No weight logs yet" })),
+            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Calories today" }), h("strong", { className: "kpi-value", textContent: `${kcal} kcal` }), h("span", { className: "kpi-sub", textContent: `Protein ${protein} g` })),
+            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts" }), h("strong", { className: "kpi-value", textContent: String(doneSessions.length) }), h("span", { className: "kpi-sub", textContent: `${programs.length} programs` }))
+          ),
+          weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : h("p", { className: "kpi-sub", textContent: weights.length ? "Add another measurement to draw the weight trend." : "Record a weight to start the journey." })
         );
 
         const goalsCard = h("section", { className: "panel" },
@@ -183,47 +192,8 @@ export const dashboardView = {
             : emptyState({ title: "No goals yet", description: "Create a personal or savings goal to track progress here.", actionLabel: "Open Goal Center", onAction: () => { location.hash = "#/goals"; } })
         );
 
-        const healthCard = h("a", { className: "panel", href: "#/health" },
-          h("h2", { className: "section-heading", textContent: "Health overview" }),
-          h("div", { className: "stat-grid" },
-            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Latest weight" }), h("strong", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }), h("span", { className: "kpi-sub", textContent: weights.length ? weights.at(-1).date : "No weight logs yet" })),
-            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Calories today" }), h("strong", { className: "kpi-value", textContent: `${kcal} kcal` }), h("span", { className: "kpi-sub", textContent: `Protein ${protein} g` })),
-            h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts" }), h("strong", { className: "kpi-value", textContent: String(doneSessions.length) }), h("span", { className: "kpi-sub", textContent: `${programs.length} programs` }))
-          ),
-          weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : h("p", { className: "kpi-sub", textContent: weights.length ? "Add another measurement to draw the weight trend." : "Record a weight to start the journey." })
-        );
-
-        const dueReminders = reminders.filter((r) => !r.completed && ["overdue", "due", "today"].includes(dueState(r, today)));
-        const openTasks = tasks.filter((t) => !t.completed);
-        const openShop = shopItems.filter((i) => !i.purchased && !i.linkedTransactionId);
-        const plan = await buildDailyPlan(today);
-        const planCard = h("section", { className: "panel" },
-          h("h2", { className: "section-heading", textContent: "Today" }),
-          h("p", { className: "kpi-sub", textContent: plan.summary.join(" · ") }),
-          h("div", { className: "stat-grid" },
-            h("a", { className: "stat-card", href: "#/reminders" }, h("span", { className: "kpi-sub", textContent: "Reminders due" }), h("strong", { className: "kpi-value", textContent: String(dueReminders.length) }), h("span", { className: "kpi-sub", textContent: dueReminders[0]?.title || "None due" })),
-            h("a", { className: "stat-card", href: "#/planning" }, h("span", { className: "kpi-sub", textContent: "Open tasks" }), h("strong", { className: "kpi-value", textContent: String(openTasks.length) }), h("span", { className: "kpi-sub", textContent: openTasks[0]?.title || "No open tasks" })),
-            h("a", { className: "stat-card", href: "#/shopping" }, h("span", { className: "kpi-sub", textContent: "Shopping remaining" }), h("strong", { className: "kpi-value", textContent: String(openShop.length) }), h("span", { className: "kpi-sub", textContent: openShop[0]?.name || "List is clear" }))
-          )
-        );
-
-        const quickActions = h("section", { className: "panel" },
-          h("h2", { className: "section-heading", textContent: "Quick Destinations" }),
-          h("div", { className: "shortcut-grid" },
-            ...[
-              ["Goal Center", "#/goals", "target"],
-              ["Weekly Review", "#/review", "spark"],
-              ["Life Timeline", "#/journal", "timeline"],
-              ["Activity Calendar", "#/calendar", "calendar"],
-              ["Reminders", "#/reminders", "calendar"],
-              ["Shopping", "#/shopping", "spark"],
-              ["Planning", "#/planning", "target"]
-            ].map(([label, href, icon]) => h("a", { className: "ghost-link", href }, svgIcon(icon, "nav-link__icon"), h("span", { textContent: label })))
-          )
-        );
-
         const activityCard = h("section", { className: "panel" },
-          h("h2", { className: "section-heading", textContent: "Recent Activity" }),
+          h("h2", { className: "section-heading", textContent: "Recent activity" }),
           recentEvents.length
             ? h("div", { className: "stack" }, ...recentEvents.map((ev) => h("button", {
                 type: "button", className: "timeline-item",
@@ -239,23 +209,33 @@ export const dashboardView = {
             : emptyState({ title: "No recent activity", description: "Transactions, meals, workouts, and goals appear here automatically.", actionLabel: "Open Timeline", onAction: () => { location.hash = "#/journal"; } })
         );
 
-        const lastBackup = meta.find((m) => m.id === "backup:last");
-        const backupAge = lastBackup?.exportedAt ? Math.floor((Date.now() - Date.parse(lastBackup.exportedAt)) / 86400000) : null;
-        const backupCard = h("section", { className: `panel backup-strip${backupAge == null || backupAge >= 7 ? " backup-strip--due" : ""}` },
-          h("div", { className: "row" },
-            h("div", { className: "stack-xs" },
-              h("h2", { className: "section-heading", textContent: "Backup" }),
-              h("p", { textContent: lastBackup?.exportedAt ? `Last export ${lastBackup.exportedAt.slice(0, 10)}` : "No backup recorded on this device yet." }),
-              h("p", { className: "kpi-sub", textContent: backupAge == null || backupAge >= 7 ? "Export a copy so these records are not only in this browser." : "A recent backup is stored on this device." })
+        const more = h("details", { className: "card" },
+          h("summary", { className: "row" }, h("strong", { textContent: "More on this page" })),
+          h("div", { className: "stack", style: "padding-bottom:16px" },
+            h("section", { className: "stack" },
+              h("h2", { className: "section-heading", textContent: "This month" }),
+              accounts.length
+                ? h("div", { className: "stat-grid" }, ...[
+                  ["Available", formatAmount(total, BASE_CURRENCY), `${accounts.length} accounts`, "#/finance"],
+                  ["Income", formatAmount(mFlow.income, BASE_CURRENCY), "This month", "#/finance"],
+                  ["Expenses", formatAmount(mFlow.expense, BASE_CURRENCY), "This month", "#/finance"],
+                  ["Net cash flow", formatAmount(mFlow.flow, BASE_CURRENCY), "Income, expenses, repayments, adjustments", "#/finance"]
+                ].map(([label, value, detail, href]) => h("a", {
+                  className: "stat-card panel--interactive", href
+                }, h("span", { className: "section-heading", textContent: label }), h("strong", { className: "kpi-value", textContent: value }), h("span", { className: "kpi-sub", textContent: detail }))))
+                : emptyState({ title: "No accounts yet", description: "Add a EUR account to start tracking money.", actionLabel: "Open Finance", onAction: () => { location.hash = "#/finance"; } }),
+              h("button", { type: "button", className: "btn", textContent: "Month overview", onclick: () => present("Month overview", financeOverviewSlides(fin)) }),
+              h("button", {
+                type: "button", className: "btn", textContent: "Health overview",
+                onclick: () => present("Health overview", healthOverviewSlides({ profile, weights, mealLogs: food.meal_logs, targets, programs, sessions, goals: personalGoals }))
+              })
             ),
-            h("button", { type: "button", className: "btn btn--primary", textContent: "Export backup", onclick: async () => {
-              try { await exportBackup(); toast("Backup download started."); await loadAll(); }
-              catch (e) { toast(e.message, "error"); }
-            } })
+            goalsCard,
+            activityCard
           )
         );
 
-        body.replaceChildren(hero, backupCard, planCard, financeCards, bento, healthCard, goalsCard, quickActions, activityCard);
+        body.replaceChildren(hero, planCard, backupCard, shortcuts, healthCard, more);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }

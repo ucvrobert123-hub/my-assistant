@@ -6,7 +6,17 @@ export function registerServiceWorker() {
     if (document.querySelector(".update")) return;
     const button = Object.assign(document.createElement("button"), { type: "button", className: "btn btn--primary update", textContent: "A new version is ready. Tap to update." });
     button.onclick = () => { accepted = true; worker.postMessage("skipWaiting"); };
-    document.body.append(button);
+    const main = document.getElementById("app-content");
+    if (main) {
+      let stage = document.querySelector(".app-stage");
+      if (!stage) {
+        stage = document.createElement("div");
+        stage.className = "app-stage";
+        main.before(stage);
+        stage.append(main);
+      }
+      stage.prepend(button);
+    } else document.body.append(button);
   };
   navigator.serviceWorker.register("./sw.js").then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);

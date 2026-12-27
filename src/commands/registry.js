@@ -44,6 +44,7 @@ export const COMMANDS = [
   { id: "nav.calendar", label: "Open calendar", keywords: "calendar", run: () => { location.hash = "#/calendar"; } },
   { id: "nav.journal", label: "Open timeline and journal", keywords: "journal timeline", run: () => { location.hash = "#/journal"; } },
   { id: "nav.settings", label: "Open settings", keywords: "settings backup", run: () => { location.hash = "#/settings"; } },
+  { id: "backup.export", label: "Export a backup", keywords: "export backup password", run: () => { location.hash = "#/settings"; } },
   { id: "create.expense", label: "Create expense", keywords: "create expense spent", run: createExpense },
   { id: "create.reminder", label: "Add a reminder", keywords: "add reminder", run: createReminderForm },
   { id: "create.goal", label: "Add a personal goal", keywords: "create goal", run: () => formSheet("Add personal goal", [

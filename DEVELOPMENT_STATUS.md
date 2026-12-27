@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.5
+- Version: 5.6
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -30,11 +30,16 @@
 - Dashboard and Settings show last backup
 - Update banner asks to install the new version
 - Appearance option for Light, Dark, or System
-- Service worker cache `my-assistant-v5.5`
+- Shorter Dashboard with Today, due items, and backup first
+- Finance Goals, Debts, and Reports open by default
+- Income and expense correction that keeps ledger history
+- Password-protected backup export; older unencrypted files still restore
+- Phone navigation includes Planning; More opens Shopping, Reminders, and Journal first
+- Service worker cache `my-assistant-v5.6`
 
 ## Partial
 
-- Backup files remain unencrypted
+- Older backup files exported before v5.6 remain unencrypted
 - Owner Brave / GitHub Pages IndexedDB was not opened or modified from this isolated browser session
 - Historical `conversations` rows, if present, stay stored and unused
 

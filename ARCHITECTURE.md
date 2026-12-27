@@ -5,15 +5,15 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.5`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.6`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
 
 `index.html` provides the Paper & Ink shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, and Notifications. `src/ui/shell.js` mounts one global floating Search control for every route.
 
-Primary routes: dashboard, finance, health.  
-Secondary routes: goals, shopping, reminders, planning, review, calendar, journal, settings.
+Primary routes: dashboard, finance, planning, health.  
+Secondary routes: goals, shopping, reminders, review, calendar, journal, settings.
 
 ## Data
 

@@ -9,8 +9,8 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 const LEADS = {
-  Dashboard: "Money, health, goals, and the day ahead, kept on this device.",
-  Finance: "Private balances, cash flow, debts, and savings in one place.",
+  Dashboard: "Today, money, and what is due, kept on this device.",
+  Finance: "Accounts, spending, debts, and savings in one place.",
   Health: "Weight, nutrition, and training recorded on this device.",
   "Goal Center": "Personal goals, savings targets, and remaining obligations.",
   "Weekly Review": "Ten slides built from this week’s stored records.",

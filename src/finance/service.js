@@ -1,6 +1,7 @@
 import { run } from "../core/db/client.js";
 import { parseAmount, BASE_CURRENCY, isCurrency, isKnownCurrency } from "./money.js";
 import { emit } from "../core/events.js";
+import { all } from "../health/records.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -179,6 +180,32 @@ export function reverse(targetId) {
     emit("shopping.checkout.reversed", { id: targetId });
     return result;
   });
+}
+
+export async function correct(targetId, { amount, description, categoryId, occurredOn, kind }) {
+  const data = await load();
+  const target = data.operations.find((row) => row.id === targetId);
+  if (!target || (target.type !== "income" && target.type !== "expense")) throw new Error("Only income and expenses can be corrected.");
+  if (data.operations.some((row) => row.reversesOperationId === targetId)) throw new Error("This entry is already reversed.");
+  const rows = data.ledger_transactions.filter((row) => row.operationId === targetId);
+  const accountId = rows[0]?.accountId;
+  if (!accountId) throw new Error("Transaction not found.");
+  const checkouts = await all("shopping_checkouts");
+  if (checkouts.some((row) => row.id === targetId)) throw new Error("Reverse this shopping purchase instead of correcting it.");
+  const type = kind || target.type;
+  await reverse(targetId);
+  try {
+    await post(crypto.randomUUID(), {
+      accountId,
+      type,
+      amount,
+      description: description ?? target.description,
+      categoryId: categoryId || target.categoryId,
+      occurredOn: occurredOn || target.occurredOn
+    });
+  } catch (error) {
+    throw new Error(`The original entry was reversed, but the replacement was not saved: ${error.message}`);
+  }
 }
 
 const addDebtEntry = (tx, operationId, debtId, deltaMinor, currency) =>
