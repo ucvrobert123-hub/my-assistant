@@ -1,41 +1,32 @@
 # Test Results
 
 Date: 2026-12-28  
-Build: V5.9  
+Build: V5.10  
 Environment: isolated Cursor browser at `http://127.0.0.1:8765/`  
 Owner Brave / GitHub Pages data was not opened.
 
 ## Unit checks (`tests.html`)
 
-All 56 checks passed.
+All 60 checks passed.
 
-Existing money, backup, planning, appearance, and Search checks remained green. New checks covered:
+Existing money, backup, planning, appearance, Search, owner, and correction checks remained green. New checks covered:
 
-- writable EUR accounts hide archived and historical rows
-- default Robert owner profile
-- existing Robert profile reused
-- header shows Robert
-- Quick Add uses writable EUR accounts
-- correction no longer splits reverse and post
-- Robert profile created once
-- invalid correction keeps the original entry
-- successful correction reverses the original and writes the replacement
-- isolated finance snapshot restored
+- available EUR subtracts savings allocations
+- available EUR ignores archived balances
+- Finance Available EUR uses unallocated funds
+- savings rings cap displayed progress at 100
 
 ## Live checks
 
-- Desktop 1280 px and phone 390 px: 11 routes, no horizontal overflow, Robert visible
-- Quick Add Expense and Income listed only `Keep EUR` even when archived EUR and historical RON accounts were present
-- Invalid correction left the original expense unreversed; successful correction wrote the replacement
-- Reload kept Robert, Keep EUR, and 81 kg
-- Search two-tap opened Search; armed icon returned to idle after 2.5 seconds
-- Settings showed v5.9, Robert, Light/Dark/System, and password backup
-- Backup encrypt/decrypt roundtrip succeeded; wrong password rejected
-- Export backup asked for a password
+- Isolated year simulation: account balance €11,573.00, Weekly reserve €4,186.00, Available EUR €7,387.00
+- Finance hero and Available EUR card both showed €7,387.00, with balance €11,573.00 still visible
+- Goals & Budgets still showed Unallocated €7,387.00
+- Weekly reserve ring showed 100% on Finance and Dashboard after the €4,000.00 target was passed
+- Keep EUR account card still showed the €11,573.00 ledger balance
+- Phone 390 px Finance had no horizontal overflow
+- Settings showed v5.10
 
 ## Isolated data after verification
 
-- Account `Keep EUR`, empty ledger
-- `legacy-keep`, `nutrition_targets`, `owner` Robert, `weight:2026-12-27` 81 kg
-- `list:default`
-- Unread weekly-review notification
+- Simulated 2026 year remains in the isolated Cursor browser only
+- Owner Brave / GitHub Pages IndexedDB was not opened or modified

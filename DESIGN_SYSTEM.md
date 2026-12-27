@@ -32,7 +32,7 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Owner name Robert in the header
 - Floating Search button with reduced idle opacity
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.9 EUR`
+- Version label `v5.10 EUR`
 - Shared spacing, 44px touch targets, theme-aware borders, and short motion
 - Search overlay keeps the two-tap control and 2.5-second arm timeout
 - Appearance: Light, Dark, or System

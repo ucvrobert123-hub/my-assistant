@@ -21,6 +21,6 @@ My Assistant is a local-first personal operating system. It stores money, health
 
 ## Current implementation boundary
 
-Version 5.9 is the personal edition for Robert. It keeps reminders, planning, multi-list shopping, notifications, search, and quick add on top of the working finance, health, goals, calendar, journal, and weekly review modules. The product has no AI assistant, no login, and no multi-user profiles.
+Version 5.10 is the personal edition for Robert. It keeps reminders, planning, multi-list shopping, notifications, search, and quick add on top of the working finance, health, goals, calendar, journal, and weekly review modules. The product has no AI assistant, no login, and no multi-user profiles.
 
 Local search and commands still work. Records persist on this device, related modules stay in sync, and password-protected backup restore can recover a known-good file. GitHub stores the app code. Personal and financial records stay in the browser. Background push and native packaging remain outside the current local app.

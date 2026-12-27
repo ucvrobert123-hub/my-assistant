@@ -105,7 +105,7 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.9. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: "My Assistant v5.10. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
         h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected. Older unencrypted files can still be restored. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),

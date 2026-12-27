@@ -105,3 +105,10 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Quick Add Expense and Income list only active EUR accounts
 - Transaction correction now reverses and replaces in one IndexedDB transaction
 - Cache bumped to `my-assistant-v5.9`
+
+## 2026-12-28 — Version 5.10
+
+- Finance Available EUR now subtracts savings allocations from active EUR balances
+- Account balance stays visible beside the unallocated amount
+- Savings goal rings cap displayed progress at 100%, matching Dashboard and Goal Center
+- Cache bumped to `my-assistant-v5.10`

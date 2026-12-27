@@ -7,7 +7,7 @@ import { debtSection } from "./debtSection.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { present } from "../components/presentation.js";
 import { debtSlides, emergencyFundSlides, savingsSlides, budgetSlides, financeOverviewSlides } from "./financeSlides.js";
-import { load, openAccount, post, reverse, correct, balance, move, adjust, addCategory, monthly, updateAccount, archiveAccount, activeAccounts } from "../../finance/service.js";
+import { load, openAccount, post, reverse, correct, balance, move, adjust, addCategory, monthly, updateAccount, archiveAccount, activeAccounts, available } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
@@ -35,6 +35,8 @@ export const financeView = {
       const eurAccounts = live.filter((a) => a.currency === BASE_CURRENCY);
       const historical = data.accounts.filter((a) => a.currency !== BASE_CURRENCY);
       const total = eurAccounts.reduce((s, a) => s + balance(data.ledger_transactions, a.id), 0n);
+      const free = available(data, BASE_CURRENCY);
+      const allocated = total - free;
       const flow = monthly(data, month, BASE_CURRENCY);
 
       const addAccount = () => formSheet("Add account", [
@@ -50,9 +52,9 @@ export const financeView = {
       const hero = heroCard({
         eyebrow: `This month · ${month}`,
         title: "Money",
-        value: eurAccounts.length ? formatAmount(total, BASE_CURRENCY) : "No balance yet",
+        value: eurAccounts.length ? formatAmount(free, BASE_CURRENCY) : "No balance yet",
         subtitle: eurAccounts.length
-          ? `EUR available ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)}`
+          ? `EUR available ${formatAmount(free, BASE_CURRENCY)} · balance ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)}`
           : "Add a EUR account to begin.",
         meta: [
           ["Income", formatAmount(flow.income, BASE_CURRENCY)],
@@ -73,8 +75,8 @@ export const financeView = {
       const summaryGrid = h("div", { className: "bento-grid" },
         h("div", { className: "panel" },
           h("span", { className: "section-heading", textContent: "Available EUR" }),
-          h("span", { className: "kpi-value", textContent: formatAmount(total, BASE_CURRENCY) }),
-          h("span", { className: "kpi-sub", textContent: `${eurAccounts.length} active accounts · income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)}` })
+          h("span", { className: "kpi-value", textContent: formatAmount(free, BASE_CURRENCY) }),
+          h("span", { className: "kpi-sub", textContent: `Balance ${formatAmount(total, BASE_CURRENCY)} · allocated ${formatAmount(allocated, BASE_CURRENCY)} · ${eurAccounts.length} active accounts` })
         ),
         h("div", { className: "panel" },
           h("span", { className: "section-heading", textContent: "Net cash flow" }),

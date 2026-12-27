@@ -25,5 +25,6 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back; v5.6 exports are password protected |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
 | Appearance | TESTED | Light, Dark, or System; stored on this device |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.9`; network-first |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.10`; network-first |
+| Available EUR | TESTED | Finance shows unallocated EUR after savings allocations |
 | Native Android package | NOT STARTED | No APK or Play package was built |

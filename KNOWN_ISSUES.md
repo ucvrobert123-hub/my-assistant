@@ -13,6 +13,11 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Resolved in V5.10
+
+- Finance labelled the full account balance as Available EUR even after money was allocated to savings goals
+- Finance savings rings showed progress above 100% while Dashboard capped the same goal at 100%
+
 ## Resolved in V5.9
 
 - Quick Add Expense and Income listed archived or historical accounts

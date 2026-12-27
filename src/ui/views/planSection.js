@@ -9,11 +9,12 @@ import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 const heading = (text) => h("h2", { className: "section-heading", textContent: text });
 
-function ring(part, whole) {
+function ring(part, whole, { cap = true } = {}) {
   const percent = Number((part * 100n) / whole);
+  const shown = cap ? Math.min(percent, 100) : percent;
   const state = percent >= 100 ? "full" : percent >= 80 ? "warn" : "ok";
-  const el = h("span", { className: `ring ring--${state}`, textContent: `${percent}%` });
-  el.style.setProperty("--p", Math.min(percent, 100));
+  const el = h("span", { className: `ring ring--${state}`, textContent: `${shown}%` });
+  el.style.setProperty("--p", Math.min(shown, 100));
   return { el, state };
 }
 
@@ -77,7 +78,7 @@ export function planSection(data, refresh) {
   const expense = data.categories.filter((c) => c.kind === "expense").map((c) => [c.id, c.name]);
   const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
   const budgets = data.budgets.filter((b) => !b.archived).sort((a, b) => b.period.localeCompare(a.period)).map((b) => {
-    const used = spent(data, b), { el, state } = ring(used, BigInt(b.amountMinor));
+    const used = spent(data, b), { el, state } = ring(used, BigInt(b.amountMinor), { cap: false });
     const label = { ok: "Normal", warn: "Warning", full: "Exceeded" }[state];
     const left = BigInt(b.amountMinor) - used;
     return h("div", { className: "panel", "data-search-record": `budget:${b.id}` },

@@ -9,7 +9,7 @@
   <pre id="out">Running…</pre>
   <script type="module">
     import { parseAmount, formatAmount, isCurrency } from "./src/finance/money.js";
-    import { between, debtPrincipal, debtPaid, remaining, balance, writableAccounts, openAccount, post, correct, load } from "./src/finance/service.js";
+    import { between, debtPrincipal, debtPaid, remaining, balance, writableAccounts, available, openAccount, post, correct, load } from "./src/finance/service.js";
     import { COMMANDS } from "./src/commands/registry.js";
     import { encryptBackup, decryptBackup, buildBackup, restore } from "./src/core/backup/backup.js";
     import { countdownNotices, daysUntil } from "./src/planning/countdown.js";
@@ -71,6 +71,16 @@
       check("debt paid", debtPaid(entries, ops, "d1") === 1000n);
       check("debt remaining", remaining(entries, "d1") === 7000n);
       check("account balance", balance([{ accountId: "a", amountMinor: 100 }, { accountId: "a", amountMinor: -40 }], "a") === 60n);
+      const funded = {
+        accounts: [{ id: "a", currency: "EUR", archived: false }, { id: "old", currency: "EUR", archived: true }],
+        ledger_transactions: [
+          { accountId: "a", amountMinor: 1157300 },
+          { accountId: "old", amountMinor: 5000 }
+        ],
+        savings_allocations: [{ goalId: "g", amountMinor: 418600, currency: "EUR" }]
+      };
+      check("available EUR subtracts savings allocations", available(funded, "EUR") === 738700n);
+      check("available EUR ignores archived balances", available({ ...funded, savings_allocations: [] }, "EUR") === 1157300n);
 
       const validDeadline = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00`).toLocaleDateString("en-CA") === value;
       check("personal goal rejects invalid date", !validDeadline("not-a-date") && validDeadline("2026-12-27"));
@@ -127,9 +137,13 @@
 
       const indexHtml = await fetch("./index.html").then((r) => r.text());
       const financeSrc = await fetch("./src/finance/service.js").then((r) => r.text());
+      const financeViewSrc = await fetch("./src/ui/views/financeView.js").then((r) => r.text());
+      const planSrc = await fetch("./src/ui/views/planSection.js").then((r) => r.text());
       check("header shows Robert", indexHtml.includes("data-owner-name") && indexHtml.includes(">Robert<"));
       check("quick add uses writable EUR accounts", shell.includes("writableAccounts(data.accounts)") && !shell.includes("data.accounts.map((a) => [a.id, `${a.name} (${a.currency})`])"));
       check("correction no longer splits reverse and post", financeSrc.includes("reverseInTransaction") && !financeSrc.includes("The original entry was reversed, but the replacement was not saved"));
+      check("finance available EUR uses unallocated funds", financeViewSrc.includes("available(data, BASE_CURRENCY)") && financeViewSrc.includes("EUR available ${formatAmount(free, BASE_CURRENCY)}") && !financeViewSrc.includes("EUR available ${formatAmount(total, BASE_CURRENCY)}"));
+      check("savings rings cap displayed progress at 100", planSrc.includes("Math.min(percent, 100)") && planSrc.includes("cap: false"));
 
       if (location.hostname === "127.0.0.1") {
         const snapshot = await buildBackup();

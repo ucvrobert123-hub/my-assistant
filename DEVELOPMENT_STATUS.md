@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.9
+- Version: 5.10
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -44,7 +44,9 @@
 - Personal edition for Robert with a single automatic owner profile
 - Quick Add Expense and Income list only active EUR accounts
 - Income and expense correction reverses and replaces in one IndexedDB transaction
-- Service worker cache `my-assistant-v5.9`
+- Finance Available EUR shows unallocated money after savings allocations
+- Savings goal progress is capped at 100% on Dashboard, Goal Center, and Finance
+- Service worker cache `my-assistant-v5.10`
 
 ## Partial
 
