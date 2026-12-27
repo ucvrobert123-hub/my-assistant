@@ -42,17 +42,30 @@ export function planSection(data, refresh) {
         .filter((x) => x.op)
         .sort((a, b) => a.op.createdAt.localeCompare(b.op.createdAt)).map(({ op, r }) => ({ date: op.occurredOn, amount: BigInt(r.amountMinor) })),
       actions: [["Allocate or withdraw", allocateForm]] }));
-    return h("details", { className: "card" },
+    return h("details", { className: "card", "data-search-record": `savings:${g.id}` },
       h("summary", { className: "row" }, h("span", { textContent: g.name }), g.targetMinor ? ring(total, BigInt(g.targetMinor)).el : h("strong", { textContent: money(total) })),
+      g.currency === BASE_CURRENCY ? h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `savings:${g.id}`, onclick: () => {
+        const name = input("name", "Goal name");
+        const kind = select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]]);
+        const amount = input("amount", "Target in EUR", "decimal");
+        name.value = g.name;
+        kind.value = g.kind || "goal";
+        if (g.targetMinor) amount.value = (Number(g.targetMinor) / 100).toFixed(2);
+        formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, d), refresh);
+      } }) : null,
       h("div", { className: "stack" },
         h("p", { textContent: `${money(total)}${g.targetMinor ? ` of ${money(g.targetMinor)}` : " saved"}. ${g.targetMinor ? `${money(remaining > 0n ? remaining : 0n)} remaining. ` : ""}Unallocated: ${money(available(data, g.currency))}` }),
         button("Open presentation", open),
         g.currency === BASE_CURRENCY ? button("Allocate or withdraw", allocateForm) : h("p", { className: "warning", textContent: `Historical ${g.currency} goal. Original values are preserved.` }),
-        g.currency === BASE_CURRENCY ? button("Edit", () => formSheet("Edit goal", [
-          input("name", "Goal name"),
-          select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]]),
-          input("amount", "Target in EUR", "decimal")
-        ], (_, d) => updateGoal(g.id, d), refresh)) : null,
+        g.currency === BASE_CURRENCY ? button("Edit", () => {
+          const name = input("name", "Goal name");
+          const kind = select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]]);
+          const amount = input("amount", "Target in EUR", "decimal");
+          name.value = g.name;
+          kind.value = g.kind || "goal";
+          if (g.targetMinor) amount.value = (Number(g.targetMinor) / 100).toFixed(2);
+          formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, d), refresh);
+        }) : null,
         button("Archive", async () => {
           if (!(await confirmAction("Archive goal", "The goal leaves the active list. Allocations stay in history.", "Archive"))) return;
           try { await archiveGoal(g.id, true); toast("Goal archived."); await refresh(); }
@@ -67,11 +80,20 @@ export function planSection(data, refresh) {
     const used = spent(data, b), { el, state } = ring(used, BigInt(b.amountMinor));
     const label = { ok: "Normal", warn: "Warning", full: "Exceeded" }[state];
     const left = BigInt(b.amountMinor) - used;
-    return h("div", { className: "panel" },
+    return h("div", { className: "panel", "data-search-record": `budget:${b.id}` },
+      h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `budget:${b.id}`, onclick: () => {
+        const amount = input("amount", "Monthly amount in EUR", "decimal");
+        amount.value = (Number(b.amountMinor) / 100).toFixed(2);
+        formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, d), refresh);
+      } }),
       h("div", { className: "row" }, h("span", { textContent: `${data.categories.find((c) => c.id === b.categoryId)?.name}, ${b.period}: ${formatAmount(used, b.currency)} of ${formatAmount(b.amountMinor, b.currency)} (${label})` }), el),
       h("p", { className: "kpi-sub", textContent: left >= 0n ? `${formatAmount(left, b.currency)} remaining` : `${formatAmount(-left, b.currency)} over budget` }),
       h("div", { className: "row" },
-        button("Edit", () => formSheet("Edit budget", [input("amount", "Monthly amount in EUR", "decimal")], (_, d) => updateBudget(b.id, d), refresh)),
+        button("Edit", () => {
+          const amount = input("amount", "Monthly amount in EUR", "decimal");
+          amount.value = (Number(b.amountMinor) / 100).toFixed(2);
+          formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, d), refresh);
+        }),
         button("Archive", async () => {
           if (!(await confirmAction("Archive budget", "The budget leaves the active list. Spending history stays intact.", "Archive"))) return;
           try { await archiveBudget(b.id, true); toast("Budget archived."); await refresh(); }

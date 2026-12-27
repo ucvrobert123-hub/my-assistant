@@ -22,7 +22,11 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
     const historical = debt.currency !== BASE_CURRENCY;
     const actions = [];
     if (!historical) {
-      actions.push(button("Edit", () => formSheet("Edit debt", [input("name", "Person or debt name")], (_, d) => updateDebt(debt.id, d), refresh)));
+      actions.push(button("Edit", () => {
+        const name = input("name", "Person or debt name");
+        name.value = debt.name;
+        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, d), refresh);
+      }));
       actions.push(button("Adjust debt", () => formSheet("Adjust debt",
         [input("amount", "Change (+ or -)"), input("reason", "Reason")], (id, d) => changeDebt(id, { ...d, debtId: debt.id }), refresh)));
       if (left > 0n && usable.length) actions.unshift(button("Record repayment", () => formSheet("Record repayment",
@@ -39,7 +43,7 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
     const history = entries.filter((e) => e.debtId === debt.id).map((e) => ({ e, op: operations.find((o) => o.id === e.operationId) }))
       .filter((x) => x.op)
       .sort((a, b) => b.op.createdAt.localeCompare(a.op.createdAt)).map(({ e, op }) => {
-        const row = h("div", { className: "row" }, h("span", { textContent: `${op.occurredOn}, ${op.type.replaceAll("_", " ")}${reversed.has(op.id) ? " (reversed)" : ""}` }),
+        const row = h("div", { className: "row", "data-search-record": `repayment:${e.id}` }, h("span", { textContent: `${op.occurredOn}, ${op.type.replaceAll("_", " ")}${reversed.has(op.id) ? " (reversed)" : ""}` }),
           h("span", { textContent: money(e.deltaMinor) }));
         if (!historical && !["opening_debt", "reversal"].includes(op.type) && !reversed.has(op.id)) row.append(button("Reverse", async () => {
           if (!(await confirmAction("Reverse entry", "Debt and any cash movement are reversed together.", "Reverse"))) return;
@@ -55,7 +59,12 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
         .filter(({ e, op }) => op && (op.type === "debt_payment" || op.type === "debt_receipt" || (op.type === "reversal" && e.deltaMinor > 0)))
         .sort((a, b) => a.op.createdAt.localeCompare(b.op.createdAt)).map(({ e, op }) => ({ date: op.occurredOn, amount: -BigInt(e.deltaMinor) })),
       actions: actions.slice(1).filter((b) => b.tagName === "BUTTON").map((b) => [b.textContent, () => b.click()]) }))));
-    return h("details", { className: "card" },
+    return h("details", { className: "card", "data-search-record": `debt:${debt.id}` },
+      !historical ? h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `debt:${debt.id}`, onclick: () => {
+        const name = input("name", "Person or debt name");
+        name.value = debt.name;
+        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, d), refresh);
+      } }) : null,
       h("summary", { className: "row" }, h("span", { textContent: `${debt.name} (${debt.direction === "payable" ? "I owe" : "owed to me"})` }), h("strong", { textContent: `${money(left)} left` })),
       h("div", { className: "stack" }, h("progress", { max: Number(principal) || 1, value: Number(paid), ariaLabel: "Repaid" }),
         h("p", { textContent: `${money(paid)} of ${money(principal)} settled` }), ...actions, ...history));

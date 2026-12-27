@@ -7,6 +7,7 @@ import { todayIso } from "../../core/locale.js";
 import { buildDailyPlan } from "../../planning/daily.js";
 import { bindLive } from "../../core/live.js";
 import { listPersonalGoals } from "../../goals/personal.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 export const planningView = {
   id: "planning", label: "Planning", title: "Planning — My Assistant",
@@ -37,7 +38,7 @@ export const planningView = {
       const taskRow = (t) => h("div", { className: "row" },
         h("label", { className: "btn" }, h("input", { type: "checkbox", checked: t.completed, ariaLabel: `Complete ${t.title}`, onchange: async () => { await completeTask(t.id, !t.completed); await refresh(); } }), h("span", { textContent: t.title })),
         h("span", { className: "kpi-sub", textContent: [t.priority, t.dueDate, t.goalId && goals.find((g) => g.id === t.goalId)?.name].filter(Boolean).join(" · ") }),
-        h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => editTask(t) }),
+        h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `task:${t.id}`, onclick: () => editTask(t) }),
         h("button", { type: "button", className: "btn btn--danger", textContent: "Delete", onclick: async () => { if (await confirmAction("Delete task", `Delete ${t.title}?`, "Delete")) { await deleteTask(t.id); await refresh(); } } })
       );
       body.replaceChildren(...[
@@ -62,7 +63,7 @@ export const planningView = {
           h("h2", { className: "section-heading", textContent: "Routines" }),
           ...(routines.length ? routines.map((r) => h("div", { className: "stack" },
             h("div", { className: "row" }, h("strong", { textContent: r.name }),
-              h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => {
+              h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `routine:${r.id}`, onclick: () => {
                 const fields = [input("name", "Routine name"), h("textarea", { name: "items", className: "field", ariaLabel: "Checklist items, one per line" })];
                 fields[0].value = r.name;
                 fields[1].value = (r.items || []).join("\n");
@@ -79,12 +80,15 @@ export const planningView = {
         done.length ? h("section", { className: "panel" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...done.map((t) => h("div", { className: "row" },
           h("span", { textContent: t.title }),
           h("button", { type: "button", className: "btn", textContent: "Reopen", onclick: async () => { await completeTask(t.id, false); await refresh(); } }),
-          h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => editTask(t) })
+          h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `task:${t.id}`, onclick: () => editTask(t) })
         ))) : null
       ].filter(Boolean));
+      const pending = takeSearchOpen(["task", "routine"]);
+      if (pending) body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     bindLive(body, refresh);
+    bindSearchOpen(body, refresh);
     return view("Planning", body);
   }
 };

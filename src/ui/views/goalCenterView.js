@@ -8,6 +8,7 @@ import { goalSlides } from "./goalSlides.js";
 import { emptyState } from "../components/kit_signature.js";
 import { listPersonalGoals, savePersonalGoal, setPersonalGoalStatus, deletePersonalGoal } from "../../goals/personal.js";
 import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 const CATEGORIES = [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]];
 
@@ -113,9 +114,17 @@ export const goalCenterView = {
         cards.push(emptyState({ title: "No goals yet", description: "Add a personal goal, or create a savings goal or debt in Finance.", actionLabel: "Add personal goal", onAction: () => document.querySelector(".view .btn--primary")?.click() }));
       }
       body.replaceChildren(...cards);
+      const pending = takeSearchOpen(["goal"]);
+      const goal = pending && personal.find((g) => g.id === pending.id);
+      if (goal) {
+        const fields = goalFields();
+        fields.forEach((f) => { if (goal[f.name] != null) f.value = goal[f.name]; });
+        formSheet("Edit goal", fields, (_, d) => savePersonalGoal(goal.id, d, goal), refresh);
+      }
     }).catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     refresh();
     bindLive(body, refresh);
+    bindSearchOpen(body, refresh);
     return view("Goal Center", body);
   }
 };

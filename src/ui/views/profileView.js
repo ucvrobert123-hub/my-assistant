@@ -178,7 +178,7 @@ export const profileView = () => section(async (refresh) => {
 
   if (weights.length > 1) parts.push(chart(weights));
   parts.push(h("h2", { className: "section-heading", textContent: "Weight history" }), ...[...weights].reverse().map((w) =>
-    line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, button("Edit", () => addWeight(w)), button("Delete", async () => {
+    line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `weight:${w.id}`, onclick: () => addWeight(w) }), button("Delete", async () => {
       if (!(await confirmAction("Delete measurement", `Delete the entry from ${w.date}?`, "Delete"))) return;
       try { await remove("meta", w.id); await refresh(); } catch (e) { toast(e.message, "error"); }
     }))));

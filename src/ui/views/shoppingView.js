@@ -83,11 +83,11 @@ export const shoppingView = () => section(async (refresh) => {
       const box = h("input", { type: "checkbox", checked: item.purchased, ariaLabel: `Bought ${item.name}`, onchange: act(refresh, () => setPurchased(item.id, box.checked)) });
       parts.push(line(`${item.name} ${[item.quantity, item.unit].filter(Boolean).join(" ")}`.trim(),
         h("label", { className: "btn" }, box),
-        button("Edit", () => {
+        h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `shopping-item:${item.id}`, onclick: () => {
           const fields = [input("name", "Item name"), input("quantity", "Quantity"), input("unit", "Unit, optional"), input("category", "Category"), input("notes", "Notes, optional")];
           fields.forEach((f) => { if (item[f.name] != null) f.value = item[f.name]; });
           formSheet("Edit item", fields, (_, d) => updateItem(item.id, d), refresh);
-        }),
+        } }),
         button("Delete", async () => {
           if (!(await confirmAction("Delete item", `Delete ${item.name} from this list?`, "Delete"))) return;
           await removeItem(item.id);

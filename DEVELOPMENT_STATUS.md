@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.3
+- Version: 5.4
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -25,7 +25,11 @@
 - AI assistant, provider settings, and proxy removed
 - Global two-tap floating Search control
 - Armed Search icon resets after 2.5 seconds
-- Service worker cache `my-assistant-v5.3.1`
+- Paper & Ink visual system
+- Search opens the matching edit screen
+- Dashboard and Settings show last backup
+- Update banner asks to install the new version
+- Service worker cache `my-assistant-v5.4`
 
 ## Partial
 

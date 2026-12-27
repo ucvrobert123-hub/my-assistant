@@ -81,7 +81,7 @@ export function foodLibrary(foods, logs, refresh) {
       button(f.favorite ? "★" : "☆", async () => {
         try { await saveFood({ ...f, favorite: !f.favorite }); await refresh(); } catch (e) { toast(e.message, "error"); }
       }),
-      button("Edit", () => foodForm(refresh, f)))));
+      h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `food:${f.id}`, onclick: () => foodForm(refresh, f) }))));
   search.oninput = draw;
   draw();
   return h("div", { className: "stack" }, search, list);

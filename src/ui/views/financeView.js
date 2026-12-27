@@ -11,6 +11,7 @@ import { load, openAccount, post, reverse, balance, move, adjust, addCategory, m
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { heroCard } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
@@ -116,17 +117,21 @@ export const financeView = {
               input("amount", "Adjustment in EUR, use minus to reduce", "decimal"),
               input("reason", "Reason")
             ], (id, d) => adjust(id, { ...d, accountId: a.id }), refresh);
-            const edit = () => formSheet("Edit account", [
-              input("name", "Account name"),
-              select("type", "Type", TYPES)
-            ], (_, d) => updateAccount(a.id, d), refresh);
+            const edit = () => {
+              const name = input("name", "Account name");
+              const type = select("type", "Type", TYPES);
+              name.value = a.name;
+              if (a.type) type.value = a.type;
+              formSheet("Edit account", [name, type], (_, d) => updateAccount(a.id, d), refresh);
+            };
             const history = data.ledger_transactions.filter((r) => r.accountId === a.id)
               .map((r) => ({ r, op: data.operations.find((o) => o.id === r.operationId) }))
               .filter((x) => x.op)
               .sort((x, y) => y.op.createdAt.localeCompare(x.op.createdAt))
               .slice(0, 8);
-            return h("div", { className: "panel" },
+            return h("div", { className: "panel", "data-search-record": `account:${a.id}` },
               h("div", { className: "row" }, h("strong", { textContent: a.name }), h("span", { className: "badge-domain", textContent: `${a.currency}${a.type ? ` · ${a.type}` : ""}${a.archived ? " · archived" : ""}` })),
+              writable ? h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `account:${a.id}`, onclick: edit }) : null,
               h("span", { className: "kpi-value", textContent: formatAmount(bal, a.currency) }),
               a.currency !== BASE_CURRENCY ? h("p", { className: "warning", textContent: `Historical ${a.currency} account. Original values are preserved. New transactions use EUR.` }) : null,
               h("div", { className: "row" },
@@ -167,7 +172,7 @@ export const financeView = {
         list.replaceChildren(...ops.map((o) => {
           const money = operationAmount(data, o);
           const amountClass = !money ? "amount--neutral" : money.total > 0n ? "amount--in" : money.total < 0n ? "amount--out" : "amount--neutral";
-          const row = h("div", { className: "txn" },
+          const row = h("div", { className: "txn", "data-search-record": `transaction:${o.id}` },
             h("div", { className: "stack-xs" },
               h("strong", { textContent: o.description || o.type.replaceAll("_", " ") }),
               h("div", { className: "txn__meta" }, h("span", { textContent: o.occurredOn }), h("span", { textContent: o.type.replaceAll("_", " ") }), money ? h("span", { textContent: money.account }) : null)
@@ -195,16 +200,36 @@ export const financeView = {
         ["Debts", debtSection(data, refresh)],
         ["Reports", reportSection(data)],
         ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list)]
-      ].map(([title, el]) => h("details", { className: "card", open: title === "Accounts & Balances" || title === "Activity Log" },
+      ].map(([title, el]) => h("details", { className: "card", "data-finance-section": title, open: title === "Accounts & Balances" || title === "Activity Log" },
         h("summary", { className: "row" }, h("strong", { textContent: title })), h("div", { className: "stack", style: "padding-bottom:16px" }, el)));
 
       const notes = historical.length
         ? [h("p", { className: "warning", textContent: `${historical.length} historical non-EUR account${historical.length === 1 ? "" : "s"} preserved. New activity uses EUR only.` })]
         : [];
       body.replaceChildren(hero, summaryGrid, slideTriggers, actions, ...notes, ...sections);
+      const pending = takeSearchOpen(["account", "transaction", "savings", "budget", "debt", "repayment"]);
+      if (pending) {
+        const sectionTitle = pending.kind === "account" ? "Accounts & Balances"
+          : pending.kind === "transaction" ? "Activity Log"
+          : pending.kind === "debt" || pending.kind === "repayment" ? "Debts"
+          : "Goals & Budgets";
+        const section = body.querySelector(`[data-finance-section="${sectionTitle}"]`);
+        if (section) section.open = true;
+        const record = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`);
+        if (record?.tagName === "DETAILS") record.open = true;
+        if (["account", "savings", "budget", "debt"].includes(pending.kind)) {
+          body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
+        } else {
+          const target = record
+            || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${pending.id}"]`) : null);
+          target?.scrollIntoView({ block: "center" });
+          target?.classList.add("is-search-hit");
+        }
+      }
     }
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     bindLive(body, refresh);
+    bindSearchOpen(body, refresh);
     return view("Finance", body);
   }
 };

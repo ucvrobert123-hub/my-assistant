@@ -58,3 +58,11 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Floating Search uses idle / armed / open states
 - Search covers stored finance, planning, shopping, journal, and health records
 - Cache bumped to `my-assistant-v5.3`
+
+## 2026-12-27 — Version 5.4
+
+- Replaced the dark gold shell with Paper & Ink
+- Search opens the matching edit screen
+- Export records `backup:last`; Dashboard and Settings show last backup
+- Update banner asks to install the new version
+- Cache bumped to `my-assistant-v5.4`

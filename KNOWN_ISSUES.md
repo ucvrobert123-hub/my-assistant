@@ -13,6 +13,12 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Resolved in V5.4
+
+- Dark gold interface replaced with Paper & Ink
+- Search results opened a read-only detail instead of the edit screen
+- No last-backup stamp after export
+
 ## Resolved in V5.3
 
 - AI assistant, provider settings, proxy, and floating AI button removed

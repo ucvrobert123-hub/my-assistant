@@ -5,7 +5,7 @@ My Assistant is a local-first personal operating system. It stores money, health
 ## Current product identity
 
 - Name: My Assistant
-- Visual system: Obsidian Signature
+- Visual system: Paper & Ink
 - Language: English (`en-GB`)
 - Currency: EUR for all new financial activity. Historical non-EUR records, if present, stay preserved.
 - Storage: IndexedDB `my-assistant-db`

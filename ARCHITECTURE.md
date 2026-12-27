@@ -5,12 +5,12 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.3.1`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.4`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
 
-`index.html` provides the Obsidian shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, and Notifications. `src/ui/shell.js` mounts one global floating Search control for every route.
+`index.html` provides the Paper & Ink shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, and Notifications. `src/ui/shell.js` mounts one global floating Search control for every route.
 
 Primary routes: dashboard, finance, health.  
 Secondary routes: goals, shopping, reminders, planning, review, calendar, journal, settings.
@@ -27,7 +27,7 @@ On startup, V5.3 removes obsolete `ai:config` and `ai:secret` meta records and t
 
 ## Search
 
-`src/commands/registry.js` searches commands and stored records. `src/search/records.js` opens the matching record detail. The floating Search control uses one idle / armed / open state machine: first tap activates, second tap opens Search.
+`src/commands/registry.js` searches commands and stored records. `src/search/records.js` opens the matching edit screen. The floating Search control uses one idle / armed / open state machine: first tap activates, second tap opens Search.
 
 ## Cross-module flow
 
@@ -45,7 +45,7 @@ On startup, V5.3 removes obsolete `ai:config` and `ai:secret` meta records and t
 
 ## Backup
 
-`src/core/backup/backup.js` exports format 1. Restore validates first, then replaces stores in one transaction. A failed restore aborts and leaves the previous records.
+`src/core/backup/backup.js` exports format 1 and records `backup:last` in `meta`. Restore validates first, then replaces stores in one transaction. A failed restore aborts and leaves the previous records. Dashboard and Settings show the last recorded export.
 
 ## PWA
 

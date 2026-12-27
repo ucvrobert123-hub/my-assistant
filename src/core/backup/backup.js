@@ -1,4 +1,5 @@
 import { run } from "../db/client.js";
+import { save } from "../../health/records.js";
 import { STORES, checksum, validate } from "./validation.js";
 
 export async function exportBackup() {
@@ -19,6 +20,7 @@ export async function exportBackup() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
   Object.assign(document.createElement("a"), { href: url, download: `my-assistant-${backup.exportedAt.replace(/[:.]/g, "-")}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  try { await save("meta", { id: "backup:last", exportedAt: backup.exportedAt }); } catch {}
 }
 
 export async function restore(data) {

@@ -4,7 +4,7 @@ export function registerServiceWorker() {
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (accepted) location.reload(); });
   const offer = (worker) => {
     if (document.querySelector(".update")) return;
-    const button = Object.assign(document.createElement("button"), { type: "button", className: "btn update", textContent: "New version available. Tap to reload." });
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "btn btn--primary update", textContent: "A new version is ready. Tap to update." });
     button.onclick = () => { accepted = true; worker.postMessage("skipWaiting"); };
     document.body.append(button);
   };

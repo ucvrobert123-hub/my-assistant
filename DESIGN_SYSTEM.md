@@ -1,19 +1,19 @@
 # Design System
 
-Obsidian Signature remains the visual system.
+Paper & Ink is the visual system.
 
 ## Palette
 
-- Background `#101113`
-- Secondary `#151619`
-- Surface `#1B1C20`
-- Elevated `#25262B`
-- Deep `#141518`
-- Champagne gold `#C6A96C`
-- Soft gold `#D8BE8A`
-- Text `#F1EBDD` / `#A7A39B` / `#77756F`
-- Border `#39383A`
-- Destructive `#D67A7A`
+- Background `#F3EFE6`
+- Secondary `#EBE6DB`
+- Surface `#FBF8F2`
+- Elevated `#FFFFFF`
+- Deep `#E4DDD0`
+- Mineral green `#1F6B4A`
+- Text `#1C1915` / `#5C564C` / `#857E72`
+- Border `#D9D0C2`
+- Warning `#9A5B12`
+- Destructive `#A33B3B`
 
 ## Tokens
 
@@ -21,8 +21,8 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 
 ## Typography
 
-- Display: Manrope
-- Interface: Inter
+- Display: Fraunces
+- Interface: Outfit
 - Figures use tabular numerals
 - KPI values stay on one line so currency labels do not wrap away from the amount
 
@@ -31,7 +31,7 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Search, Quick add, and Notifications controls
 - Floating Search button with reduced idle opacity
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.3 EUR`
+- Version label `v5.4 EUR`
 
 ## Overlays
 

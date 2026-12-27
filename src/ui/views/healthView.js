@@ -8,6 +8,7 @@ import { all } from "../../health/records.js";
 import { loadFood } from "../../health/nutrition.js";
 import { weightJourneySlides, nutritionSlides, fitnessSlides, healthOverviewSlides } from "./healthSlides.js";
 import { openMenu } from "../components/overlay.js";
+import { bindSearchOpen, peekSearchOpen } from "../../search/pending.js";
 
 const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView]];
 let current = 0;
@@ -55,6 +56,7 @@ export const healthView = {
       ]))
     );
 
+    const tabFor = (kind) => kind === "workout" ? 1 : kind === "weight" ? 2 : 0;
     const show = (i) => {
       current = i;
       bar.replaceChildren(...tabs.map(([label], idx) => {
@@ -65,8 +67,15 @@ export const healthView = {
       }));
       host.replaceChildren(tabs[i][1]());
     };
+    const pending = peekSearchOpen();
+    if (pending && ["food", "meal", "workout", "weight"].includes(pending.kind)) current = tabFor(pending.kind);
     if (current >= tabs.length) current = 0;
     show(current);
-    return view("Health", slideBar, bar, host);
+    const root = view("Health", slideBar, bar, host);
+    bindSearchOpen(root, () => {
+      const next = peekSearchOpen();
+      if (next && ["food", "meal", "workout", "weight"].includes(next.kind)) show(tabFor(next.kind));
+    });
+    return root;
   }
 };

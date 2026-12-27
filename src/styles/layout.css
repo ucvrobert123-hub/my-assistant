@@ -1,7 +1,7 @@
-/* Obsidian Signature — Global Shell Layout */
+/* Paper & Ink — Global Shell Layout */
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 100;
-  padding: 10px 16px; background: var(--color-accent); color: #101113;
+  padding: 10px 16px; background: var(--color-accent); color: #fbf8f2;
   font-weight: var(--weight-semibold); border-radius: 0 0 var(--radius-sm) 0;
 }
 .skip-link:focus { left: 0; }
@@ -38,7 +38,7 @@
 }
 .notify-count {
   display: inline-flex; min-width: 16px; margin-left: 4px; padding: 0 4px; border-radius: var(--radius-pill);
-  background: var(--color-accent); color: #101113; font-size: 10px; font-variant-numeric: tabular-nums;
+  background: var(--color-accent); color: #fbf8f2; font-size: 10px; font-variant-numeric: tabular-nums;
 }
 
 .app-sidebar { display: contents; }
@@ -71,7 +71,7 @@
 .sidebar-secondary-link:hover,
 .sidebar-secondary-link.active {
   color: var(--color-text);
-  background: rgba(241, 235, 221, 0.05);
+  background: var(--color-accent-soft);
 }
 .sidebar-secondary-link.active { color: var(--color-accent-bright); }
 .sidebar-footer__meta {
@@ -94,7 +94,7 @@
     position: sticky; top: 0; height: 100dvh; width: var(--sidebar-width); flex-shrink: 0;
     display: flex; flex-direction: column; justify-content: space-between;
     padding: var(--space-6) var(--space-4);
-    background: linear-gradient(180deg, rgba(21, 22, 25, 0.97), rgba(16, 17, 19, 0.99));
+    background: var(--color-bg-secondary);
     border-right: 1px solid var(--color-border-subtle);
     overflow-y: auto;
   }

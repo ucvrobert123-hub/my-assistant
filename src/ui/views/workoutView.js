@@ -51,6 +51,6 @@ export const workoutView = () => section(async (refresh) => {
   }
 
   parts.push(h("h2", { className: "section-heading", textContent: `History (${done.length})` }),
-    ...done.map((s) => line(`${s.date}, ${s.name}: ${s.sets.length} sets${s.durationMin ? ` (${s.durationMin} min)` : ""}`)));
+    ...done.map((s) => h("div", { className: "row", "data-search-record": `workout:${s.id}` }, h("span", { textContent: `${s.date}, ${s.name}: ${s.sets.length} sets${s.durationMin ? ` (${s.durationMin} min)` : ""}` }))));
   return parts;
 });

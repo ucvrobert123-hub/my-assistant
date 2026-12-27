@@ -6,7 +6,7 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | --- | --- | --- |
 | V4/V5 finance, health, goals, calendar, journal, review | TESTED | Isolated Keep EUR account and 81 kg weight survived V5.1 restore |
 | English interface | IMPLEMENTED | New financial activity uses EUR. Historical RON values format as lei only when displayed. |
-| Obsidian shell | TESTED | Search, quick add, notifications, and global floating Search |
+| Paper & Ink shell | TESTED | Search, quick add, notifications, and global floating Search |
 | Sticky form Save | TESTED | Long checkout form at 1280×800 and Add item at 390×844 kept Save visible |
 | Goal Center in-place refresh | TESTED | Saving `V51 Goal` updated the page without a reload |
 | Reminders | TESTED | Isolated due reminder appeared in Planning and Notifications |
@@ -15,7 +15,7 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Notification centre | TESTED | Task, goal, reminder, and Sunday review notices appeared |
 | Browser notifications | IMPLEMENTED | Permission requested only from Settings; not requested in this pass |
 | Background push | NOT STARTED | No push server exists |
-| Command search | TESTED | Global Search finds stored records and opens the matching detail |
+| Command search | TESTED | Global Search finds stored records and opens the matching edit screen |
 | Quick add | IMPLEMENTED | Existing actions remain; list create uses the named form |
 | Event bus | TESTED | V5.2 live views refresh after writes and remove listeners on navigation |
 | Rules engine | TESTED | Task due, goal deadline, reminder due, and Sunday review notices generated |
@@ -23,5 +23,5 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | AI assistant | REMOVED | V5.3 removed the assistant, provider settings, and proxy |
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.3.1`; network-first |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.4`; network-first |
 | Native Android package | NOT STARTED | No APK or Play package was built |

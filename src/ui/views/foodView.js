@@ -4,6 +4,7 @@ import { confirmAction, toast } from "../components/overlay.js";
 import { foodLibrary, scanButton, foodForm, rank } from "./foodTools.js";
 import { copyMeal, editMeal, NUTRIENTS, loadFood, logMeal, removeMeal, setTargets, totals } from "../../health/nutrition.js";
 import { save } from "../../health/records.js";
+import { bindSearchOpen, peekSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 const heading = (text) => h("h2", { className: "section-heading", textContent: text });
@@ -17,6 +18,13 @@ export const foodView = {
     const picker = h("input", { type: "date", className: "field", ariaLabel: "Diary date", value: day(new Date()) });
     const body = h("div", { className: "stack" });
     async function refresh() {
+      const pendingMeal = peekSearchOpen();
+      if (pendingMeal?.kind === "meal") {
+        const meal = (await loadFood()).meal_logs.find((row) => row.id === pendingMeal.id);
+        if (meal && picker.value !== meal.date) {
+          picker.value = meal.date;
+        }
+      }
       const { foods, meal_logs: logs, meta } = await loadFood();
       const targets = meta.find((m) => m.id === "nutrition_targets") || {};
       const templates = meta.filter((m) => m.id.startsWith("meal_tpl:"));
@@ -44,11 +52,11 @@ export const foodView = {
               await refresh();
             } catch (e) { toast(e.message, "error"); }
           }),
-          button("Edit", () => {
+          h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `meal:${l.id}`, onclick: () => {
             const grams = input("grams", "Quantity (g)", "decimal"), kind = select("meal", "Meal", ["Breakfast", "Lunch", "Dinner", "Snacks", "Other"].map((m) => [m, m]));
             grams.value = l.quantity / 100; kind.value = l.meal;
             formSheet("Edit entry", [grams, kind], (_, d) => editMeal(l, d), refresh);
-          }),
+          } }),
           button("Remove", async () => {
             if (!(await confirmAction("Remove entry", `Remove ${l.name} from this day?`, "Remove"))) return;
             try { await removeMeal(l.id); toast("Entry removed."); await refresh(); }
@@ -91,10 +99,14 @@ export const foodView = {
         (id, d) => logMeal(id, { ...d, date: picker.value }), refresh)));
       body.replaceChildren(h("div", { className: "row" }, ...actions), h("div", { className: "panel metric-bars" }, heading("Today"), ...progress), ...(diary.length ? diary : [h("p", { className: "empty-state", textContent: "Nothing logged for this day." })]),
         ...tplRows, monthPanel, heading("Last 7 days"), ...week, heading("My foods"), foodLibrary(foods, logs, refresh));
+      const pending = takeSearchOpen(["meal", "food"]);
+      if (pending) body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
     }
     const reload = () => refresh().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     picker.onchange = reload;
     reload();
-    return h("div", { className: "stack" }, heading("Food & Nutrition"), picker, body);
+    const root = h("div", { className: "stack" }, heading("Food & Nutrition"), picker, body);
+    bindSearchOpen(root, reload);
+    return root;
   }
 };

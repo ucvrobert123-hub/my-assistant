@@ -6,7 +6,7 @@ import { loadFood, totals } from "../../health/nutrition.js";
 import { all } from "../../health/records.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { present } from "../components/presentation.js";
-import { openOverlay, openMenu } from "../components/overlay.js";
+import { openOverlay, openMenu, toast } from "../components/overlay.js";
 import { financeOverviewSlides } from "./financeSlides.js";
 import { healthOverviewSlides } from "./healthSlides.js";
 import { greetingForHour, formatDate, todayIso } from "../../core/locale.js";
@@ -15,6 +15,7 @@ import { listTasks } from "../../tasks/tasks.js";
 import { ensureDefaultList } from "../../shopping/lists.js";
 import { bindLive } from "../../core/live.js";
 import { buildDailyPlan } from "../../planning/daily.js";
+import { exportBackup } from "../../core/backup/backup.js";
 
 function dailySlides({ fin, food, meta, sessions, programs, today }) {
   const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
@@ -80,7 +81,7 @@ export const dashboardView = {
 
         const hero = heroCard({
           eyebrow: `${greetingForHour(now.getHours())} · ${dateLabel}`,
-          title: "Personal Command Center",
+          title: "Today",
           value: accounts.length ? formatAmount(total, BASE_CURRENCY) : "No balance yet",
           subtitle: accounts.length
             ? `Available ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · net cash flow ${formatAmount(mFlow.flow, BASE_CURRENCY)}`
@@ -238,7 +239,23 @@ export const dashboardView = {
             : emptyState({ title: "No recent activity", description: "Transactions, meals, workouts, and goals appear here automatically.", actionLabel: "Open Timeline", onAction: () => { location.hash = "#/journal"; } })
         );
 
-        body.replaceChildren(hero, planCard, financeCards, bento, healthCard, goalsCard, quickActions, activityCard);
+        const lastBackup = meta.find((m) => m.id === "backup:last");
+        const backupAge = lastBackup?.exportedAt ? Math.floor((Date.now() - Date.parse(lastBackup.exportedAt)) / 86400000) : null;
+        const backupCard = h("section", { className: `panel backup-strip${backupAge == null || backupAge >= 7 ? " backup-strip--due" : ""}` },
+          h("div", { className: "row" },
+            h("div", { className: "stack-xs" },
+              h("h2", { className: "section-heading", textContent: "Backup" }),
+              h("p", { textContent: lastBackup?.exportedAt ? `Last export ${lastBackup.exportedAt.slice(0, 10)}` : "No backup recorded on this device yet." }),
+              h("p", { className: "kpi-sub", textContent: backupAge == null || backupAge >= 7 ? "Export a copy so these records are not only in this browser." : "A recent backup is stored on this device." })
+            ),
+            h("button", { type: "button", className: "btn btn--primary", textContent: "Export backup", onclick: async () => {
+              try { await exportBackup(); toast("Backup download started."); await loadAll(); }
+              catch (e) { toast(e.message, "error"); }
+            } })
+          )
+        );
+
+        body.replaceChildren(hero, backupCard, planCard, financeCards, bento, healthCard, goalsCard, quickActions, activityCard);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }

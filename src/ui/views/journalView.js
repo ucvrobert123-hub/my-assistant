@@ -6,6 +6,7 @@ import { confirmAction, openOverlay, toast } from "../components/overlay.js";
 import { save, remove } from "../../health/records.js";
 import { emit } from "../../core/events.js";
 import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -106,6 +107,15 @@ export const journalView = {
       const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Journal date", value: new Date().toLocaleDateString("en-CA") });
       const mood = input("mood", "Mood, optional");
       let editingId = null;
+      const pending = takeSearchOpen(["journal"]);
+      const entry = pending && journals.find((j) => j.id === pending.id);
+      if (entry) {
+        title.value = entry.title;
+        note.value = entry.body;
+        date.value = entry.date;
+        mood.value = entry.mood || "";
+        editingId = entry.id;
+      }
       body.replaceChildren(
         h("div", { className: "panel stack journal-editor" },
           h("h2", { className: "section-heading", textContent: "Journal" }),
@@ -133,6 +143,7 @@ export const journalView = {
 
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     bindLive(body, refresh);
+    bindSearchOpen(body, refresh);
     return view("Timeline & Journal", body);
   }
 };

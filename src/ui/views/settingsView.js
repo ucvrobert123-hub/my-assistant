@@ -3,13 +3,18 @@ import { exportBackup, restore, validate } from "../../core/backup/backup.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { requestBrowserPermission } from "../../notifications/center.js";
 import { loadRules } from "../../rules/engine.js";
-import { save } from "../../health/records.js";
+import { all, save } from "../../health/records.js";
 import { LANGUAGE, LOCALE } from "../../core/locale.js";
 
 export const settingsView = {
   id: "settings", label: "Settings", title: "Settings — My Assistant",
   render() {
     const status = h("p", { role: "status" });
+    const backupNote = h("p", { className: "kpi-sub", textContent: "Checking last backup…" });
+    all("meta").then((meta) => {
+      const last = meta.find((m) => m.id === "backup:last");
+      backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}.` : "No backup recorded on this device yet.";
+    }).catch((e) => { backupNote.textContent = e.message; });
     const guard = (work) => async () => { try { await work(); } catch (e) { status.textContent = e.message; } };
     const file = h("input", { type: "file", accept: ".json,application/json", className: "field", ariaLabel: "Backup file" });
     const saveBackup = h("button", { className: "btn", textContent: "Export backup", onclick: guard(async () => {
@@ -43,10 +48,10 @@ export const settingsView = {
 
     return view("Settings & Backup",
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.3. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: "My Assistant v5.4. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
         h("p", { className: "kpi-sub", textContent: "Backup files are not encrypted and may contain sensitive personal information. Export and restore stay on this device." }),
-        saveBackup, file, load, status),
+        backupNote, saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
         h("p", { className: "kpi-sub", textContent: "In-app notifications work without permission. Browser notifications require explicit permission and are not guaranteed while the app is closed." }),

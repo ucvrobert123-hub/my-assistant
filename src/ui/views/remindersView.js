@@ -5,6 +5,7 @@ import { emptyState } from "../components/kit_signature.js";
 import { listReminders, createReminder, updateReminder, completeReminder, deleteReminder, rescheduleReminder, dueState } from "../../reminders/reminders.js";
 import { todayIso } from "../../core/locale.js";
 import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 const fields = (reminder = {}) => {
   const title = input("title", "Title");
@@ -59,9 +60,13 @@ export const remindersView = {
           done.length ? h("section", { className: "stack" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...rows(done)) : null
         ].filter(Boolean)
       );
+      const pending = takeSearchOpen(["reminder"]);
+      const reminder = pending && reminders.find((r) => r.id === pending.id);
+      if (reminder) formSheet("Edit reminder", fields(reminder), (id, d) => updateReminder(reminder.id, d), refresh);
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     bindLive(body, refresh);
+    bindSearchOpen(body, refresh);
     return view("Reminders", body);
   }
 };
