@@ -1,7 +1,7 @@
 import { h } from "./views/shared.js";
 import { openOverlay, confirmAction, toast } from "./components/overlay.js";
-import { loadProviderConfig, providerReady, completeChat } from "../ai/provider.js";
-import { buildContext, contextPrompt } from "../ai/context.js";
+import { loadProviderConfig, providerReady, completeChat, connectionMode } from "../ai/provider.js";
+import { retrieveContext, retrievalPrompt } from "../ai/retrieval.js";
 import { executeTool, toolSchemas, getTool } from "../ai/tools.js";
 import { all, save, remove } from "../health/records.js";
 
@@ -39,12 +39,13 @@ export async function openAssistant({ route } = {}) {
   const runProposal = async (toolId, args, proposalId) => {
     const tool = getTool(toolId) || getTool(toolId.replaceAll("_", "."));
     if (!tool) throw new Error("The assistant proposed an unknown action.");
-    if (tool.permission === "sensitive") {
+    if (tool.permission !== "read") {
       const ok = await confirmAction("Confirm action", `${tool.description}\n${JSON.stringify(args)}`, "Confirm");
       if (!ok) throw new Error("Action cancelled.");
     }
     const executed = await executeTool(tool.id, args, { confirmed: true, proposalId });
-    await appendMessage("assistant", `Done: ${tool.description}`);
+    const detail = executed.result == null ? "" : `\n${typeof executed.result === "string" ? executed.result : JSON.stringify(executed.result)}`;
+    await appendMessage("assistant", `Done: ${tool.description}${detail}`);
     return executed;
   };
 
@@ -60,18 +61,23 @@ export async function openAssistant({ route } = {}) {
     await draw();
     try {
       if (!ready) throw Object.assign(new Error("AI provider is not configured. Open Settings to add an endpoint, or use Search for local commands."), { code: "PROVIDER_UNAVAILABLE" });
-      const ctx = await buildContext({ route });
+      const ctx = await retrieveContext({ route, query: prompt });
       const history = await loadHistory();
       const choice = await completeChat({
         messages: [
-          { role: "system", content: `You are My Assistant. ${contextPrompt(ctx)}` },
+          { role: "system", content: `You are My Assistant. Connection mode: ${connectionMode(config)}. ${retrievalPrompt(ctx)}` },
           ...history.slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))
         ],
         tools: toolSchemas()
       });
       if (choice.tool_calls?.length) {
         for (const call of choice.tool_calls) {
-          const args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments || "{}") : (call.function?.arguments || {});
+          let args = {};
+          try {
+            args = typeof call.function?.arguments === "string" ? JSON.parse(call.function.arguments || "{}") : (call.function?.arguments || {});
+          } catch {
+            throw new Error("The assistant proposed an action with invalid arguments.");
+          }
           await runProposal(call.function.name, args, call.id);
         }
       } else {
@@ -105,7 +111,7 @@ export async function openAssistant({ route } = {}) {
 
   await draw();
   openOverlay(ready ? "Assistant" : "Assistant unavailable", h("div", { className: "stack assistant-panel" },
-    h("p", { className: "kpi-sub", textContent: ready ? "Replies use the configured provider and only the relevant local context." : "A real model is not connected. This panel will not invent answers." }),
+    h("p", { className: "kpi-sub", textContent: ready ? `Connected mode: ${connectionMode(config)}. Replies use the configured provider and only the relevant local context.` : "A real model is not connected. This panel will not invent answers." }),
     log, chips, input, h("div", { className: "row" }, send, retry), status, privacy
   ), undefined, { kind: "assistant" });
 }

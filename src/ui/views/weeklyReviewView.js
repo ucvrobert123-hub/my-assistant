@@ -66,7 +66,12 @@ export const weeklyReviewView = {
         { title: "8. Shopping and Planning", render: () => [row("Shopping events", String(shopEvents.length)), row("Reminders dated this week", String(weekReminders.length)), row("Tasks dated this week", String(weekTasks.length))] },
         { title: "9. Comparison", render: () => [
           row("Recorded events", `${evs.length} vs ${prevEvs.length}`),
-          row("Expenses vs prev week", `${formatAmount(fCurr.expense, BASE_CURRENCY)} vs ${formatAmount(fPrev.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),
+          row("EUR expenses vs prev week", `${formatAmount(fCurr.expense, BASE_CURRENCY)} vs ${formatAmount(fPrev.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),
+          ...CURRENCIES.filter(([currency]) => currency !== BASE_CURRENCY).map(([currency]) => {
+            const cur = between(fin, from, to, currency);
+            const prev = between(fin, pFrom, pTo, currency);
+            return row(`${currency} expenses vs prev week`, `${formatAmount(cur.expense, currency)} vs ${formatAmount(prev.expense, currency)} (${deltaPct(cur.expense, prev.expense)})`);
+          }),
           row("Active days vs prev week", `${activeDays} vs ${prevActiveDays}`)
         ] },
         { title: "10. Next Week", render: () => [

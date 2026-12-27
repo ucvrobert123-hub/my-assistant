@@ -16,7 +16,10 @@ export function formSheet(title, fields, action, done) {
   const id = crypto.randomUUID();
   const error = h("p", { role: "alert", className: "warning" });
   const saveBtn = h("button", { type: "submit", className: "btn btn--primary", textContent: "Save" });
-  const form = h("form", { className: "stack" }, ...fields.map((field) => labeled(field)), error, saveBtn);
+  const form = h("form", { className: "stack form-sheet" },
+    h("div", { className: "stack form-sheet__fields" }, ...fields.map((field) => labeled(field)), error),
+    h("div", { className: "form-sheet__actions" }, saveBtn)
+  );
   const close = openOverlay(title, form, undefined, { kind: "form" });
   form.onsubmit = async (event) => {
     event.preventDefault();

@@ -23,8 +23,7 @@ export const goalCenterView = {
   id: "goals", label: "Goal Center", title: "Goal Center — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
-    const reload = () => goalCenterView.render() && location.reload();
-    Promise.all([load(), all("meta")]).then(([data, meta]) => {
+    const refresh = () => Promise.all([load(), all("meta")]).then(([data, meta]) => {
       const cards = [];
       const personal = meta.filter((m) => m.id.startsWith("goal:"));
       const openCenter = () => present("Goal Center", [
@@ -50,7 +49,7 @@ export const goalCenterView = {
         ], async (id, d) => {
           if (!d.name?.trim()) throw new Error("Enter a goal title.");
           await save("meta", { id: `goal:${id}`, name: d.name.trim(), description: d.description?.trim() || "", category: d.category, target: d.target || "", unit: d.unit || "", deadline: d.deadline || "", status: "active", createdAt: new Date().toISOString() });
-        }, reload) }),
+        }, refresh) }),
         h("button", { type: "button", className: "btn", textContent: "Goal Center presentation", onclick: openCenter })
       ));
       for (const g of personal) {
@@ -67,12 +66,12 @@ export const goalCenterView = {
             formSheet("Edit goal", fields, async (_, d) => {
               if (!d.name?.trim()) throw new Error("Enter a goal title.");
               await save("meta", { ...g, name: d.name.trim(), description: d.description?.trim() || "", category: d.category, target: d.target || "", unit: d.unit || "", deadline: d.deadline || "" });
-            }, reload);
+            }, refresh);
           } }),
           h("button", { type: "button", className: "btn btn--primary", textContent: g.status === "completed" ? "Mark active" : "Mark complete", onclick: async () => {
             await save("meta", { ...g, status: g.status === "completed" ? "active" : "completed" });
             toast(g.status === "completed" ? "Goal reopened." : "Goal completed.");
-            reload();
+            refresh();
           } })
         ));
         cards.push(h("div", { className: `panel${g.status === "completed" ? " panel--complete" : ""}` },
@@ -84,8 +83,8 @@ export const goalCenterView = {
             h("button", { type: "button", className: "btn", textContent: "Actions", onclick: () => openMenu(g.name, [
               ["Open details", openDetails],
               ["Open presentation", openCenter],
-              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await save("meta", { ...g, status: g.status === "completed" ? "active" : "completed" }); reload(); }],
-              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await remove("meta", g.id); toast("Goal deleted."); reload(); } }, "danger"]
+              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await save("meta", { ...g, status: g.status === "completed" ? "active" : "completed" }); refresh(); }],
+              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await remove("meta", g.id); toast("Goal deleted."); refresh(); } }, "danger"]
             ]) })
           )
         ));
@@ -118,6 +117,7 @@ export const goalCenterView = {
       }
       body.replaceChildren(...cards);
     }).catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
+    refresh();
     return view("Goal Center", body);
   }
 };

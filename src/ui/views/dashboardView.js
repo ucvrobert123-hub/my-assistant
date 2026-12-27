@@ -15,6 +15,8 @@ import { listReminders, dueState } from "../../reminders/reminders.js";
 import { listTasks } from "../../tasks/tasks.js";
 import { all as readStore } from "../../health/records.js";
 import { ensureDefaultList } from "../../shopping/lists.js";
+import { on } from "../../core/events.js";
+import { buildDailyPlan } from "../../planning/daily.js";
 
 function dailySlides({ fin, food, meta, sessions, programs, today }) {
   const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
@@ -201,8 +203,10 @@ export const dashboardView = {
         const dueReminders = reminders.filter((r) => !r.completed && ["overdue", "due", "today"].includes(dueState(r, today)));
         const openTasks = tasks.filter((t) => !t.completed);
         const openShop = shopItems.filter((i) => !i.purchased && !i.linkedTransactionId);
+        const plan = await buildDailyPlan(today);
         const planCard = h("section", { className: "panel" },
           h("h2", { className: "section-heading", textContent: "Today" }),
+          h("p", { className: "kpi-sub", textContent: plan.summary.join(" · ") }),
           h("div", { className: "stat-grid" },
             h("a", { className: "stat-card", href: "#/reminders" }, h("span", { className: "kpi-sub", textContent: "Reminders due" }), h("strong", { className: "kpi-value", textContent: String(dueReminders.length) }), h("span", { className: "kpi-sub", textContent: dueReminders[0]?.title || "None due" })),
             h("a", { className: "stat-card", href: "#/planning" }, h("span", { className: "kpi-sub", textContent: "Open tasks" }), h("strong", { className: "kpi-value", textContent: String(openTasks.length) }), h("span", { className: "kpi-sub", textContent: openTasks[0]?.title || "No open tasks" })),
@@ -253,7 +257,13 @@ export const dashboardView = {
       const hour = new Date().getHours();
       if (hour !== now.getHours() || todayIso() !== today) loadAll();
     }, 60000);
-    body.addEventListener("dashboard-stop", () => clearInterval(tick));
+    let refreshTimer = 0;
+    const stopEvents = on("*", (payload) => {
+      if (String(payload.type || "").startsWith("notification.")) return;
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => { if (document.body.contains(body)) loadAll(); }, 80);
+    });
+    body.addEventListener("dashboard-stop", () => { clearInterval(tick); clearTimeout(refreshTimer); stopEvents(); });
     return view("Dashboard", body);
   }
 };

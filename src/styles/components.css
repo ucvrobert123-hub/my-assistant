@@ -114,6 +114,15 @@ textarea.field { min-height: 140px; padding: 12px 14px; resize: vertical; line-h
 .overlay--confirm { max-width: 440px; }
 .overlay--detail { width: min(640px, 96vw); }
 .overlay--menu .overlay__body { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.overlay--form { display: flex; flex-direction: column; overflow: hidden; max-height: 92dvh; }
+.overlay--form .overlay__body { display: flex; flex-direction: column; min-height: 0; max-height: 92dvh; overflow: hidden; }
+.form-sheet { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: hidden; }
+.form-sheet__fields { overflow: auto; min-height: 0; flex: 1; padding-right: 2px; }
+.form-sheet__actions {
+  flex: 0 0 auto; position: sticky; bottom: 0; padding-top: 12px;
+  background: linear-gradient(180deg, rgba(18, 19, 22, 0), rgba(18, 19, 22, 0.96) 28%);
+}
+.form-sheet__actions .btn { width: 100%; }
 @keyframes sheet-rise { from { opacity: 0; transform: translateY(38px); } }
 @media (min-width: 768px) {
   .overlay { width: min(520px, 92vw); margin: auto; border-radius: var(--radius-xl); animation: modal-pop var(--transition-modal) both; }

@@ -48,6 +48,7 @@ function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
 }
 
 function renderView(route, contentContainer) {
+  contentContainer.querySelector(".view .stack")?.dispatchEvent(new Event("dashboard-stop"));
   contentContainer.replaceChildren(route.render());
   document.title = route.title;
 }

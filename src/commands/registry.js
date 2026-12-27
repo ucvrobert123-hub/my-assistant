@@ -2,7 +2,9 @@ import { loadJournalData, events } from "../journal/journal.js";
 import { listReminders } from "../reminders/reminders.js";
 import { listTasks } from "../tasks/tasks.js";
 import { all } from "../health/records.js";
-import { executeTool } from "../ai/tools.js";
+import { formSheet, input } from "../ui/components/forms.js";
+import { createList } from "../shopping/lists.js";
+import { focusShoppingList } from "../ui/views/shoppingView.js";
 
 export const COMMANDS = [
   { id: "nav.dashboard", label: "Open Dashboard", keywords: "dashboard home", run: () => { location.hash = "#/dashboard"; } },
@@ -18,7 +20,7 @@ export const COMMANDS = [
   { id: "nav.settings", label: "Open settings", keywords: "settings backup", run: () => { location.hash = "#/settings"; } },
   { id: "create.expense", label: "Create expense", keywords: "create expense spent", run: () => { location.hash = "#/finance"; } },
   { id: "create.reminder", label: "Add a reminder", keywords: "add reminder", run: () => { location.hash = "#/reminders"; } },
-  { id: "create.list", label: "Create shopping list", keywords: "create shopping list", run: () => executeTool("shopping.create_list", { name: "Shopping list" }) },
+  { id: "create.list", label: "Create shopping list", keywords: "create shopping list", run: () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); focusShoppingList(id); }, () => { location.hash = "#/shopping"; }) },
   { id: "show.weight", label: "Show my weight history", keywords: "weight history", run: () => { location.hash = "#/health"; } },
   { id: "open.assistant", label: "Launch assistant", keywords: "assistant ai chat", run: () => document.getElementById("ai-bubble")?.click() }
 ];

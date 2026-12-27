@@ -1,5 +1,6 @@
 import { run } from "../core/db/client.js";
 import { parseAmount, BASE_CURRENCY, isCurrency } from "./money.js";
+import { emit } from "../core/events.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -53,7 +54,7 @@ export async function post(id, { accountId, type, kind, amount, description, cat
         save();
       };
     };
-  }));
+  })).then((result) => { emit("finance.transaction.created", { id, type }); return result; });
 }
 
 export function reverse(targetId) {
@@ -80,7 +81,7 @@ export function reverse(targetId) {
         };
       };
     };
-  });
+  }).then((result) => { emit("finance.transaction.created", { id: targetId, type: "reversal" }); return result; });
 }
 
 export const remaining = (entries, debtId) => entries.reduce((s, r) => (r.debtId === debtId ? s + BigInt(r.deltaMinor) : s), 0n);
@@ -95,7 +96,7 @@ export async function openDebt(id, { name, direction, amount, currency = BASE_CU
     tx.objectStore("debts").add({ id, name: name.trim(), direction, currency, createdAt: now() });
     write(tx, id, "opening_debt", []);
     addDebtEntry(tx, id, id, value, currency);
-  }));
+  })).then((result) => { emit("finance.debt.updated", { id }); return result; });
 }
 
 export async function changeDebt(id, { debtId, accountId, amount, reason }) {
@@ -120,7 +121,7 @@ export async function changeDebt(id, { debtId, accountId, amount, reason }) {
         };
       };
     };
-  }));
+  })).then((result) => { emit("finance.debt.updated", { id: debtId }); return result; });
 }
 
 export const balance = (rows, accountId) =>
@@ -151,7 +152,7 @@ export async function move(id, type, payload) {
       write(tx, id, type, [{ accountId: from, amountMinor: -sent, currency: a.currency }, { accountId: to, amountMinor: got, currency: b.currency }],
         type === "conversion" ? { rateNumerator: got, rateDenominator: sent } : payload.description ? { description: String(payload.description).trim() } : {});
     };
-  }));
+  })).then((result) => { emit("finance.transaction.created", { id, type: type || "transfer" }); return result; });
 }
 
 export async function adjust(id, { accountId, amount, reason }) {
@@ -162,7 +163,7 @@ export async function adjust(id, { accountId, amount, reason }) {
       if (!e.target.result) return fail(new Error("Account not found."));
       write(tx, id, "cash_adjustment", [{ accountId, amountMinor: value, currency: e.target.result.currency }], { description: reason.trim() });
     };
-  }));
+  })).then((result) => { emit("finance.transaction.created", { id, type: "cash_adjustment" }); return result; });
 }
 
 export const goalTotal = (rows, goalId) => rows.reduce((s, r) => (r.goalId === goalId ? s + BigInt(r.amountMinor) : s), 0n);
@@ -175,7 +176,7 @@ export async function addGoal(id, { name, amount, kind = "goal", currency = BASE
   if (!isCurrency(currency)) throw new Error("Choose EUR or RON.");
   return once(run(["savings_goals"], "readwrite", (tx) => {
     tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency, targetMinor, createdAt: now() });
-  }));
+  })).then((result) => { emit("goal.updated", { id }); return result; });
 }
 
 export async function allocate(id, { goalId, direction, amount }) {
@@ -194,7 +195,7 @@ export async function allocate(id, { goalId, direction, amount }) {
       write(tx, id, "savings_earmark", [], { description: goal.name });
       addAllocation(tx, id, goalId, value, goal.currency);
     };
-  }));
+  })).then((result) => { emit("goal.updated", { id: goalId }); return result; });
 }
 
 export const available = (data, currency = BASE_CURRENCY) =>
@@ -211,7 +212,7 @@ export async function addBudget(id, { period, categoryId, amount, currency = BAS
       if (e.target.result.some((b) => b.period === period && b.categoryId === categoryId && b.currency === currency)) return fail(new Error("That budget already exists."));
       store.add({ id, period, categoryId, currency, amountMinor, createdAt: now() });
     };
-  }));
+  })).then((result) => { emit("finance.budget.updated", { id }); return result; });
 }
 
 export function spent({ operations, ledger_transactions: rows }, budget) {
@@ -266,7 +267,7 @@ export async function checkout(id, { accountId, ...prices }) {
         tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: id });
       };
     };
-  }));
+  })).then((result) => { emit("shopping.checkout.created", { id }); emit("finance.transaction.created", { id, type: "expense" }); return result; });
 }
 
 export async function distribute(id, { accountId, income, parts }) {
@@ -298,5 +299,5 @@ export async function distribute(id, { accountId, income, parts }) {
         addDebtEntry(tx, opId, target.id, -p.value, currency);
       });
     };
-  }));
+  })).then((result) => { emit("finance.transaction.created", { id, type: "distribute" }); return result; });
 }

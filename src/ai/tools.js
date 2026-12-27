@@ -1,4 +1,4 @@
-import { load, post, balance, remaining, goalTotal, monthly, changeDebt } from "../finance/service.js";
+import { load, post, balance, remaining, goalTotal, monthly, changeDebt, between } from "../finance/service.js";
 import { formatAmount, CURRENCIES } from "../finance/money.js";
 import { all } from "../health/records.js";
 import { loadFood, totals, addFood, logMeal } from "../health/nutrition.js";
@@ -9,6 +9,8 @@ import { createList, addItem, setPurchased, ensureDefaultList } from "../shoppin
 import { loadJournalData, events } from "../journal/journal.js";
 import { todayIso } from "../core/locale.js";
 import { emit } from "../core/events.js";
+import { save } from "../health/records.js";
+import { buildDailyPlan } from "../planning/daily.js";
 
 const executed = new Set();
 
@@ -265,6 +267,69 @@ export const TOOLS = [
     }
   },
   {
+    id: "finance.read_budgets",
+    description: "Read this month's budgets.",
+    permission: "read",
+    schema: {},
+    async execute() {
+      const fin = await load();
+      const month = todayIso().slice(0, 7);
+      return fin.budgets.filter((b) => b.period === month).map((b) => ({
+        category: fin.categories.find((c) => c.id === b.categoryId)?.name || "Category",
+        amount: formatAmount(b.amountMinor, b.currency),
+        currency: b.currency
+      }));
+    }
+  },
+  {
+    id: "planning.daily_plan",
+    description: "Prepare today's deterministic plan from reminders, tasks, and goal deadlines.",
+    permission: "read",
+    schema: {},
+    execute: () => buildDailyPlan()
+  },
+  {
+    id: "review.weekly",
+    description: "Summarize this week's recorded activity.",
+    permission: "read",
+    schema: {},
+    async execute() {
+      const fin = await load();
+      const journal = events(await loadJournalData());
+      const today = todayIso();
+      const fromDate = new Date(`${today}T12:00:00`);
+      fromDate.setDate(fromDate.getDate() - 6);
+      const from = fromDate.toLocaleDateString("en-CA");
+      const week = journal.filter((e) => e.date >= from && e.date <= today);
+      return {
+        from, to: today, events: week.length,
+        finance: CURRENCIES.map(([currency]) => ({ currency, ...Object.fromEntries(Object.entries(between(fin, from, today, currency)).map(([k, v]) => [k, k === "byCategory" ? undefined : formatAmount(v, currency)])) }))
+      };
+    }
+  },
+  {
+    id: "goals.update",
+    description: "Update a personal goal name, status, or deadline.",
+    permission: "low",
+    schema: { id: "string", name: "string?", status: "string?", deadline: "string?" },
+    async execute(input) {
+      const id = requireText(input.id, "Goal");
+      const goalId = id.startsWith("goal:") ? id : `goal:${id}`;
+      const current = (await all("meta")).find((m) => m.id === goalId);
+      if (!current) throw new Error("Goal not found.");
+      const next = {
+        ...current,
+        name: String(input.name ?? current.name).trim(),
+        status: input.status === "completed" || input.status === "active" ? input.status : current.status,
+        deadline: input.deadline ?? current.deadline
+      };
+      if (!next.name) throw new Error("Enter a goal title.");
+      await save("meta", next);
+      emit("goal.updated", { id: goalId });
+      return next;
+    }
+  },
+  {
     id: "navigate",
     description: "Navigate to a module.",
     permission: "read",
@@ -285,9 +350,19 @@ export function toolSchemas() {
   return TOOLS.map((t) => ({ type: "function", function: { name: t.id.replaceAll(".", "_"), description: t.description, parameters: { type: "object", properties: Object.fromEntries(Object.keys(t.schema).map((k) => [k, { type: "string" }])) } } }));
 }
 
+function validateToolInput(tool, input) {
+  if (input == null || typeof input !== "object" || Array.isArray(input)) throw new Error("Tool arguments must be an object.");
+  for (const [key, spec] of Object.entries(tool.schema || {})) {
+    const required = !String(spec).endsWith("?");
+    if (required && (input[key] == null || String(input[key]).trim() === "")) throw new Error(`${key} is required.`);
+  }
+  return input;
+}
+
 export async function executeTool(id, input = {}, { confirmed = false, proposalId } = {}) {
   const tool = getTool(id) || TOOLS.find((t) => t.id.replaceAll(".", "_") === id);
   if (!tool) throw new Error("Unknown tool.");
+  validateToolInput(tool, input);
   if (tool.permission === "sensitive" && !confirmed) {
     const error = new Error("Confirmation required.");
     error.code = "CONFIRM";

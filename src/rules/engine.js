@@ -1,13 +1,16 @@
 import { all } from "../health/records.js";
 import { load, spent } from "../finance/service.js";
 import { listReminders, dueState } from "../reminders/reminders.js";
+import { listTasks } from "../tasks/tasks.js";
 import { pushNotification, showBrowserNotification } from "../notifications/center.js";
 import { todayIso } from "../core/locale.js";
 
 const DEFAULTS = {
   reminderDue: true,
   budgetWarning: true,
-  goalDeadline: true
+  goalDeadline: true,
+  taskDue: true,
+  weeklyReview: true
 };
 
 export async function loadRules() {
@@ -68,6 +71,31 @@ export async function evaluateRules() {
         href: "#/goals"
       }));
     }
+  }
+
+  if (rules.taskDue !== false) {
+    for (const task of await listTasks()) {
+      if (task.completed || !task.dueDate) continue;
+      if (task.dueDate > today) continue;
+      const state = task.dueDate < today ? "overdue" : "due";
+      created.push(await pushNotification({
+        id: `notif:task:${task.id}:${task.dueDate}:${state}`,
+        type: "task",
+        title: state === "overdue" ? `Overdue task: ${task.title}` : `Task due: ${task.title}`,
+        body: task.dueDate,
+        href: "#/planning"
+      }));
+    }
+  }
+
+  if (rules.weeklyReview !== false && new Date(`${today}T12:00:00`).getDay() === 0) {
+    created.push(await pushNotification({
+      id: `notif:review:${today}`,
+      type: "review",
+      title: "Weekly review is ready",
+      body: "Open Weekly Review to inspect this week's stored records.",
+      href: "#/review"
+    }));
   }
 
   return created;

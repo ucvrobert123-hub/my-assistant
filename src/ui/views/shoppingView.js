@@ -3,7 +3,7 @@ import { button, line, section, act } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { all } from "../../health/records.js";
 import { checkout } from "../../finance/service.js";
-import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
+import { formatAmount } from "../../finance/money.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { ensureDefaultList, createList, renameList, archiveList, duplicateList, addItem, updateItem, setPurchased, removeItem, applyTemplate, TEMPLATES, DEFAULT_LIST_ID } from "../../shopping/lists.js";
 
@@ -19,7 +19,7 @@ export const shoppingView = () => section(async (refresh) => {
   const [lists, items, accounts, meta] = [
     await all("shopping_lists"),
     await all("shopping_items"),
-    (await all("accounts")).filter((a) => a.currency === BASE_CURRENCY),
+    await all("accounts"),
     await all("meta")
   ];
   const activeLists = lists.filter((l) => !l.archived);
@@ -55,8 +55,8 @@ export const shoppingView = () => section(async (refresh) => {
     listSelect.onchange = async () => { currentListId = listSelect.value; await refresh(); };
   }
   if (bought.length && accounts.length) {
-    parts.push(button("Record purchase in Finance (EUR)", () => formSheet("Record purchase (EUR)",
-      [select("accountId", "Paid from", accounts.map((a) => [a.id, `${a.name} (EUR)`])), ...bought.map((i) => input(i.id, `Price paid for ${i.name} (EUR)`, "decimal"))],
+    parts.push(button("Record purchase in Finance", () => formSheet("Record purchase",
+      [select("accountId", "Paid from", accounts.map((a) => [a.id, `${a.name} (${a.currency})`])), ...bought.map((i) => input(i.id, `Price paid for ${i.name}`, "decimal"))],
       async (id, data) => {
         if (!(await confirmAction("Record spending", "This creates one Finance expense for the purchased items. It will not be recorded twice.", "Record"))) throw new Error("Recording cancelled.");
         await checkout(id, data);
@@ -99,7 +99,7 @@ export const shoppingRouteView = {
     return h("section", { className: "view" },
       h("header", { className: "view-header" },
         h("h1", { className: "view-title", textContent: "Shopping" }),
-        h("p", { className: "view-lead", textContent: "Lists, templates, and optional Finance recording after you confirm." })
+        h("p", { className: "view-lead", textContent: "Lists, templates, and optional Finance recording after you confirm. Checkout uses the selected account currency." })
       ),
       shoppingView());
   }
