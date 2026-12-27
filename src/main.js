@@ -1,0 +1,79 @@
+/**
+ * Application entry point for My Assistant.
+ * Wires the three core views to the hash router and synchronizes navigation state.
+ */
+
+import { createRouter } from "./core/router.js";
+import { dashboardView } from "./ui/views/dashboardView.js";
+import { financeView } from "./ui/views/financeView.js";
+import { healthView } from "./ui/views/healthView.js";
+import { settingsView } from "./ui/views/settingsView.js";
+
+const routes = Object.freeze({
+  [dashboardView.id]: dashboardView,
+  [financeView.id]: financeView,
+  [healthView.id]: healthView,
+  [settingsView.id]: settingsView
+});
+
+const DEFAULT_ROUTE = dashboardView.id;
+
+function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
+  for (const link of navLinks) {
+    const isActive = link.dataset.route === route.id;
+    link.classList.toggle("active", isActive);
+
+    if (isActive) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+
+  if (mobileSectionLabel) {
+    mobileSectionLabel.textContent = route.label;
+  }
+
+  if (shell) {
+    shell.dataset.activeRoute = route.id;
+  }
+}
+
+function renderView(route, contentContainer) {
+  const viewElement = route.render();
+  contentContainer.replaceChildren(viewElement);
+  document.title = route.title;
+}
+
+function initApp() {
+  const shell = document.getElementById("app-shell");
+  const contentContainer = document.getElementById("app-content");
+  const mobileSectionLabel = document.getElementById("mobile-section-label");
+  const navLinks = Array.from(document.querySelectorAll(".nav-link[data-route]"));
+
+  if (!contentContainer) {
+    throw new Error("Missing #app-content mount element.");
+  }
+
+  const router = createRouter({
+    routes,
+    defaultRoute: DEFAULT_ROUTE,
+    onRouteChange(route, { isInitial }) {
+      updateNavigation(route, navLinks, mobileSectionLabel, shell);
+      renderView(route, contentContainer);
+
+      if (!isInitial) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    }
+  });
+
+  document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
+  router.start();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp, { once: true });
+} else {
+  initApp();
+}
