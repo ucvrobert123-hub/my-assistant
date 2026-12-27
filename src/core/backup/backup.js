@@ -26,7 +26,12 @@ export async function restore(data) {
     for (const n of STORES) {
       const store = tx.objectStore(n);
       store.clear();
-      for (const record of data[n]) store.add(record);
+      for (const record of data[n]) {
+        if (!record || typeof record.id !== "string" || !record.id.trim()) {
+          throw new Error(`Backup record in ${n} is missing an id.`);
+        }
+        store.add(record);
+      }
     }
   });
 }
