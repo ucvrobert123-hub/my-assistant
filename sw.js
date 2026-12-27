@@ -1,5 +1,5 @@
 const PREFIX = "my-assistant-";
-const CACHE = PREFIX + "v4-rc";
+const CACHE = PREFIX + "v4.2";
 const FILES = ["./", "./DOCS_TASKS_2_TO_5.md", "./icon-192.png", "./icon-512.png", "./index.html", "./manifest.webmanifest", "./src/core/backup/backup.js", "./src/core/backup/validation.js", "./src/core/db/client.js", "./src/core/db/record.js", "./src/core/pwa.js", "./src/core/router.js", "./src/finance/money.js", "./src/finance/service.js", "./src/health/metabolism.js", "./src/health/nutrition.js", "./src/health/records.js", "./src/journal/journal.js", "./src/main.js", "./src/styles/base.css", "./src/styles/components.css", "./src/styles/layout.css", "./src/styles/tokens.css", "./src/ui/components/forms.js", "./src/ui/components/kit_signature.js", "./src/ui/components/overlay.js", "./src/ui/components/period.js", "./src/ui/components/presentation.js", "./src/ui/views/activityCalendarView.js", "./src/ui/views/dashboardView.js", "./src/ui/views/debtSection.js", "./src/ui/views/distribute.js", "./src/ui/views/financeSlides.js", "./src/ui/views/financeView.js", "./src/ui/views/foodTools.js", "./src/ui/views/foodView.js", "./src/ui/views/goalCenterView.js", "./src/ui/views/goalSlides.js", "./src/ui/views/healthSlides.js", "./src/ui/views/healthView.js", "./src/ui/views/journalView.js", "./src/ui/views/kit.js", "./src/ui/views/planSection.js", "./src/ui/views/profileView.js", "./src/ui/views/reportSection.js", "./src/ui/views/settingsView.js", "./src/ui/views/shared.js", "./src/ui/views/shoppingView.js", "./src/ui/views/weeklyReviewView.js", "./src/ui/views/workoutView.js", "./sw.js"];
 const CRITICAL = new Set(["./", "./index.html", "./src/main.js"]);
 
@@ -15,9 +15,16 @@ self.addEventListener("activate", (e) => e.waitUntil(caches.keys()
 self.addEventListener("fetch", (e) => {
   const { request } = e;
   if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
-  e.respondWith(caches.open(CACHE).then(async (cache) => {
-    const hit = await cache.match(request, { ignoreSearch: true });
-    if (hit) return hit;
-    return fetch(request).catch(async () => (request.mode === "navigate" ? cache.match("./index.html") : Response.error()));
-  }));
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const fresh = await fetch(request);
+      if (fresh && fresh.ok) cache.put(request, fresh.clone());
+      return fresh;
+    } catch {
+      const hit = await cache.match(request, { ignoreSearch: true });
+      if (hit) return hit;
+      return request.mode === "navigate" ? cache.match("./index.html") : Response.error();
+    }
+  })());
 });

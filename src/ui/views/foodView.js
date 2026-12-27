@@ -1,4 +1,4 @@
-import { h, view } from "./shared.js";
+import { h } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { foodLibrary, scanButton, foodForm, rank } from "./foodTools.js";
@@ -25,7 +25,7 @@ export const foodView = {
       const progress = NUTRIENTS.map(([k, label, unit]) => {
         const { value, unknown } = sum[k], target = targets[k];
         const text = `${label}: ${unknown ? "at least " : ""}${show(value)}${target ? ` of ${show(target)}` : ""} ${unit}${target && value > target ? " (over target)" : ""}`;
-        const el = h("div", {}, h("p", { textContent: text }));
+        const el = h("div", { className: "metric-bar" }, h("p", { textContent: text }));
         if (target) el.append(h("progress", { max: target, value: Math.min(value, target), ariaLabel: label }));
         return el;
       });
@@ -89,12 +89,12 @@ export const foodView = {
         [select("foodId", "Food", rank(foods, logs).map((f) => [f.id, f.name])),
           select("meal", "Meal", ["Breakfast", "Lunch", "Dinner", "Snacks", "Other"].map((m) => [m, m])), input("grams", "Quantity (g)", "decimal")],
         (id, d) => logMeal(id, { ...d, date: picker.value }), refresh)));
-      body.replaceChildren(...actions, ...progress, ...(diary.length ? diary : [h("p", { textContent: "Nothing logged for this day." })]),
+      body.replaceChildren(h("div", { className: "row" }, ...actions), h("div", { className: "panel metric-bars" }, heading("Today"), ...progress), ...(diary.length ? diary : [h("p", { className: "empty-state", textContent: "Nothing logged for this day." })]),
         ...tplRows, monthPanel, heading("Last 7 days"), ...week, heading("My foods"), foodLibrary(foods, logs, refresh));
     }
     const reload = () => refresh().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     picker.onchange = reload;
     reload();
-    return view("Health", heading("Food & Nutrition"), picker, body);
+    return h("div", { className: "stack" }, heading("Food & Nutrition"), picker, body);
   }
 };

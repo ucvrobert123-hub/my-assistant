@@ -8,24 +8,34 @@ export const select = (name, label, options) =>
   h("select", { name, className: "field", ariaLabel: label },
     ...options.map(([value, text]) => h("option", { value, textContent: text })));
 
+export function labeled(field, label = field.getAttribute("aria-label") || field.placeholder || "") {
+  return h("label", { className: "field-wrap" }, h("span", { className: "field-label", textContent: label }), field);
+}
+
 export function formSheet(title, fields, action, done) {
   const id = crypto.randomUUID();
   const error = h("p", { role: "alert", className: "warning" });
   const saveBtn = h("button", { type: "submit", className: "btn btn--primary", textContent: "Save" });
-  const form = h("form", { className: "stack" }, ...fields, error, saveBtn);
-  const close = openOverlay(title, form);
+  const form = h("form", { className: "stack" }, ...fields.map((field) => labeled(field)), error, saveBtn);
+  const close = openOverlay(title, form, undefined, { kind: "form" });
   form.onsubmit = async (event) => {
     event.preventDefault();
     saveBtn.disabled = true;
+    saveBtn.classList.add("is-loading");
     error.textContent = "";
-    // Build payload directly from both FormData and direct field refs so date/custom inputs never drop
     const data = Object.fromEntries(new FormData(form));
     for (const el of form.querySelectorAll("input, select, textarea")) {
       const k = el.name || el.getAttribute("name");
       if (k && (data[k] === undefined || data[k] === "")) data[k] = el.value;
     }
     try { await action(id, data); }
-    catch (e) { error.textContent = e.message; saveBtn.disabled = false; return; }
+    catch (e) {
+      error.textContent = e.message;
+      for (const el of form.querySelectorAll("input, select, textarea")) el.setAttribute("aria-invalid", "true");
+      saveBtn.disabled = false;
+      saveBtn.classList.remove("is-loading");
+      return;
+    }
     close();
     toast("Saved.");
     await done?.();

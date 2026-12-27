@@ -2,89 +2,95 @@
 :root {
   color-scheme: dark;
 
-  /* Core Obsidian Surfaces */
   --color-bg: #101113;
   --color-bg-secondary: #151619;
+  --color-deep: #141518;
   --color-bg-glow:
-    radial-gradient(ellipse 75% 48% at 50% -8%, rgba(198, 169, 108, 0.09), transparent 62%),
-    radial-gradient(circle 420px at 88% 18%, rgba(140, 169, 194, 0.04), transparent 70%);
+    radial-gradient(ellipse 78% 46% at 50% -10%, rgba(198, 169, 108, 0.10), transparent 64%),
+    radial-gradient(circle 380px at 92% 12%, rgba(198, 169, 108, 0.05), transparent 72%);
   --color-surface: #1B1C20;
-  --color-surface-elevated: #222329;
-  --color-surface-floating: #292A31;
-  --color-surface-translucent: rgba(35, 36, 42, 0.72);
-  --color-surface-glass: rgba(27, 28, 32, 0.80);
-  --color-elevated: #222329;
-  --color-elevated-glass: rgba(34, 35, 41, 0.86);
+  --color-surface-elevated: #25262B;
+  --color-surface-floating: #25262B;
+  --color-surface-translucent: rgba(37, 38, 43, 0.74);
+  --color-surface-glass: rgba(27, 28, 32, 0.82);
+  --color-elevated: #25262B;
+  --color-elevated-glass: rgba(37, 38, 43, 0.88);
 
-  /* Identity & Text */
   --color-accent: #C6A96C;
-  --color-accent-bright: #D8C18B;
+  --color-accent-bright: #D8BE8A;
   --color-accent-soft: rgba(198, 169, 108, 0.13);
-  --color-accent-border: rgba(198, 169, 108, 0.36);
+  --color-accent-border: rgba(198, 169, 108, 0.34);
   --color-text: #F1EBDD;
   --color-text-secondary: #A7A39B;
-  --color-text-muted: #777771;
+  --color-text-muted: #77756F;
   --color-border: #39383A;
-  --color-border-subtle: rgba(241, 235, 221, 0.08);
-  --color-nav-mobile-bg: rgba(16, 17, 19, 0.92);
+  --color-border-subtle: rgba(255, 255, 255, 0.07);
+  --color-nav-mobile-bg: rgba(16, 17, 19, 0.94);
 
-  /* Semantic Accents */
-  --color-success: #91B49B;
+  --color-success: #8EAE97;
   --color-warning: #D6AD70;
   --color-danger: #D67A7A;
   --color-danger-soft: rgba(214, 122, 122, 0.13);
   --color-info: #8CA9C2;
 
-  /* Layered Shadows */
-  --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(241, 235, 221, 0.05);
-  --shadow-card-hover: 0 22px 48px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(198, 169, 108, 0.28), inset 0 1px 0 rgba(241, 235, 221, 0.09);
-  --shadow-overlay: 0 36px 88px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(241, 235, 221, 0.09);
+  --shadow-card: 0 16px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(241, 235, 221, 0.05);
+  --shadow-card-hover: 0 22px 48px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(198, 169, 108, 0.24), inset 0 1px 0 rgba(241, 235, 221, 0.08);
+  --shadow-overlay: 0 36px 88px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(241, 235, 221, 0.08);
 
-  /* Typography */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-editorial: Georgia, "Times New Roman", serif;
+  --font-display: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-editorial: var(--font-display);
+
   --text-xs: 0.6875rem;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;
   --text-md: 1.0625rem;
   --text-lg: 1.25rem;
   --text-xl: 1.625rem;
-  --text-2xl: clamp(1.9rem, 3.2vw, 2.6rem);
+  --text-2xl: clamp(1.85rem, 3vw, 2.45rem);
+  --text-figure: clamp(1.7rem, 3.2vw, 2.35rem);
 
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --leading-tight: 1.12;
+  --leading-tight: 1.14;
   --leading-snug: 1.38;
   --leading-relaxed: 1.62;
-  --tracking-tight: -0.028em;
-  --tracking-wide: 0.14em;
-  --tracking-wider: 0.22em;
+  --tracking-tight: -0.03em;
+  --tracking-wide: 0.12em;
+  --tracking-wider: 0.18em;
 
-  /* Spacing & Geometry */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-7: 1.85rem;
-  --space-8: 2.25rem;
-  --space-10: 3rem;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
 
+  --radius-xs: 8px;
   --radius-sm: 10px;
-  --radius-md: 16px;
+  --radius-btn: 12px;
+  --radius-md: 18px;
   --radius-lg: 22px;
-  --radius-xl: 28px;
+  --radius-xl: 26px;
+  --radius-sheet: 26px;
   --radius-pill: 9999px;
 
-  --sidebar-width: 220px;
+  --sidebar-width: 248px;
   --mobile-header-height: 60px;
-  --bottom-nav-height: 70px;
-  --content-max-width: 1160px;
+  --bottom-nav-height: 72px;
+  --content-max-width: 1180px;
+  --page-gutter: 16px;
+  --card-padding: 24px;
+  --modal-padding: 22px;
 
-  /* Motion */
-  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --transition-base: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-base: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-modal: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-slide: 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px rgba(198, 169, 108, 0.58);
 }

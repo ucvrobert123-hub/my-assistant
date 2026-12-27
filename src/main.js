@@ -8,6 +8,7 @@ import { settingsView } from "./ui/views/settingsView.js";
 import { goalCenterView } from "./ui/views/goalCenterView.js";
 import { weeklyReviewView } from "./ui/views/weeklyReviewView.js";
 import { activityCalendarView } from "./ui/views/activityCalendarView.js";
+import { openMenu } from "./ui/components/overlay.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -21,6 +22,7 @@ const routes = Object.freeze({
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
+const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings"]);
 
 function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
   for (const link of navLinks) {
@@ -28,6 +30,11 @@ function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
     link.classList.toggle("active", isActive);
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
+  }
+  const more = document.getElementById("nav-more");
+  if (more) more.classList.toggle("active", SECONDARY.has(route.id));
+  for (const link of document.querySelectorAll(".sidebar-secondary-link[data-route]")) {
+    link.classList.toggle("active", link.dataset.route === route.id);
   }
   if (mobileSectionLabel) mobileSectionLabel.textContent = route.label;
   if (shell) shell.dataset.activeRoute = route.id;
@@ -44,6 +51,15 @@ function initApp() {
   const mobileSectionLabel = document.getElementById("mobile-section-label");
   const navLinks = Array.from(document.querySelectorAll(".nav-link[data-route]"));
   if (!contentContainer) throw new Error("Missing #app-content mount element.");
+  document.getElementById("nav-more")?.addEventListener("click", () => {
+    openMenu("More", [
+      ["Goal Center", () => { location.hash = "#/goals"; }],
+      ["Weekly Review", () => { location.hash = "#/review"; }],
+      ["Activity Calendar", () => { location.hash = "#/calendar"; }],
+      ["Timeline & Journal", () => { location.hash = "#/journal"; }],
+      ["Settings & Backup", () => { location.hash = "#/settings"; }]
+    ]);
+  });
   const router = createRouter({
     routes,
     defaultRoute: DEFAULT_ROUTE,

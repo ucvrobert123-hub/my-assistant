@@ -146,8 +146,15 @@ export const profileView = () => section(async (refresh) => {
   if (!weights.length) parts.push(h("p", { className: "empty-state", textContent: "No weight measurements yet. Record the first one to start the journey." }));
   else {
     const start = weights[0], change = (latest.kg - start.kg).toFixed(1);
-    parts.push(line(`Latest ${latest.kg} kg on ${latest.date}`), line(`Starting ${start.kg} kg on ${start.date}`), line(`Change ${change > 0 ? "+" : ""}${change} kg`));
-    if (profile?.desired) parts.push(line(`Goal ${profile.desired} kg · ${Math.abs(latest.kg - profile.desired).toFixed(1)} kg remaining`));
+    parts.push(h("div", { className: "panel" },
+      h("h2", { className: "section-heading", textContent: "Weight journey" }),
+      h("div", { className: "weight-hero" },
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Latest" }), h("strong", { className: "figure", textContent: `${latest.kg} kg` }), h("span", { className: "kpi-sub", textContent: latest.date })),
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Starting" }), h("strong", { className: "kpi-value", textContent: `${start.kg} kg` }), h("span", { className: "kpi-sub", textContent: start.date })),
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Change" }), h("strong", { className: "kpi-value", textContent: `${change > 0 ? "+" : ""}${change} kg` })),
+        profile?.desired ? h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Goal" }), h("strong", { className: "kpi-value", textContent: `${profile.desired} kg` }), h("span", { className: "kpi-sub", textContent: `${Math.abs(latest.kg - profile.desired).toFixed(1)} kg remaining` })) : h("span")
+      )
+    ));
   }
 
   if (profile && latest) {

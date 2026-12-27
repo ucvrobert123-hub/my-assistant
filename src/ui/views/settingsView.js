@@ -23,8 +23,9 @@ export const settingsView = {
       if (!ok) status.textContent = "The browser may delete stored data. Keep backups.";
     });
     return view("Settings & Backup",
-      h("p", { textContent: "My Assistant V4. Accounts can use EUR or RON. Totals stay separated by currency." }),
-      h("p", { textContent: "Backup files are not encrypted. Export and restore stay on this device." }),
-      save, file, load, status);
+      h("div", { className: "panel stack" },
+        h("p", { textContent: "My Assistant V4.2. Accounts can use EUR or RON. Totals stay separated by currency." }),
+        h("p", { className: "kpi-sub", textContent: "Backup files are not encrypted. Export and restore stay on this device." }),
+        save, file, load, status));
   }
 };

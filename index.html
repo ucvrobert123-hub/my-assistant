@@ -7,6 +7,9 @@
   <meta name="description" content="My Assistant — your minimalist personal operating system for Dashboard, Finance, and Health.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap" rel="stylesheet">
   <title>Dashboard — My Assistant</title>
   <link rel="stylesheet" href="./src/styles/tokens.css">
   <link rel="stylesheet" href="./src/styles/base.css">
@@ -60,17 +63,26 @@
           </svg>
           <span>Health</span>
         </a>
+
+        <button type="button" class="nav-link nav-more" id="nav-more" aria-haspopup="dialog" aria-label="More destinations">
+          <svg class="nav-link__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6" cy="12" r="1.4"></circle>
+            <circle cx="12" cy="12" r="1.4"></circle>
+            <circle cx="18" cy="12" r="1.4"></circle>
+          </svg>
+          <span>More</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
-        <a class="sidebar-secondary-link" href="#/goals">Goal Center</a>
-        <a class="sidebar-secondary-link" href="#/review">Weekly Review</a>
-        <a class="sidebar-secondary-link" href="#/calendar">Activity Calendar</a>
-        <a class="sidebar-secondary-link" href="#/journal">Timeline &amp; Journal</a>
-        <a class="sidebar-secondary-link" href="#/settings">Settings &amp; Backup</a>
+        <a class="sidebar-secondary-link" href="#/goals" data-route="goals">Goal Center</a>
+        <a class="sidebar-secondary-link" href="#/review" data-route="review">Weekly Review</a>
+        <a class="sidebar-secondary-link" href="#/calendar" data-route="calendar">Activity Calendar</a>
+        <a class="sidebar-secondary-link" href="#/journal" data-route="journal">Timeline &amp; Journal</a>
+        <a class="sidebar-secondary-link" href="#/settings" data-route="settings">Settings &amp; Backup</a>
         <div class="sidebar-footer__meta">
           <span class="sidebar-footer__label">Obsidian</span>
-          <span class="sidebar-footer__version">v4 EUR/RON</span>
+          <span class="sidebar-footer__version">v4.2 EUR/RON</span>
         </div>
       </div>
     </aside>
