@@ -1,6 +1,5 @@
 import { h } from "../views/shared.js";
 
-// Native <dialog>: focus containment and Escape; CSS picks sheet or modal.
 export function openOverlay(title, content, onClose) {
   const x = h("button", { type: "button", className: "btn", textContent: "✕", ariaLabel: "Close" });
   const dialog = h("dialog", { className: "overlay", ariaLabel: title },

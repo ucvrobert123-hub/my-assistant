@@ -13,11 +13,23 @@ async function addProgram(id, { name, exercises }) {
 export const workoutView = () => section(async (refresh) => {
   const [programs, sessions] = [await all("workout_programs"), await all("workout_sessions")];
   const active = sessions.find((s) => s.status === "active");
+  const done = sessions.filter((s) => s.status === "completed").sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
+
+  const prMap = new Map();
+  for (const s of done) {
+    for (const set of s.sets || []) {
+      const kg = Number(String(set.weight || "0").replace(",", "."));
+      if (kg > 0 && (!prMap.has(set.exercise) || kg > prMap.get(set.exercise))) prMap.set(set.exercise, kg);
+    }
+  }
+
   const parts = [button("Add program", () => formSheet("Add program",
     [input("name", "Program name"), input("exercises", "Exercises, comma separated")], addProgram, refresh))];
+
   if (active) {
-    const finish = (status) => act(refresh, () => save("workout_sessions", { ...active, status, finishedAt: new Date().toISOString() }));
-    parts.push(h("h2", { className: "section-heading", textContent: `In progress: ${active.name}` }),
+    const elapsedMin = Math.max(1, Math.round((Date.now() - Date.parse(active.startedAt || active.date)) / 60000));
+    const finish = (status) => act(refresh, () => save("workout_sessions", { ...active, status, finishedAt: new Date().toISOString(), durationMin: elapsedMin }));
+    parts.push(h("h2", { className: "section-heading", textContent: `In progress: ${active.name} (~${elapsedMin} min)` }),
       ...active.sets.map((s) => line(`${s.exercise}: ${s.reps} reps${s.weight ? `, ${s.weight} kg` : ""}`)),
       button("Record set", () => formSheet("Record set",
         [select("exercise", "Exercise", active.exercises.map((x) => [x, x])), input("reps", "Reps", "numeric"), input("weight", "Weight in kg, optional", "decimal")],
@@ -30,9 +42,15 @@ export const workoutView = () => section(async (refresh) => {
       button("Cancel workout", async () => { if (await confirmAction("Cancel workout", "This session will be marked cancelled.", "Cancel workout")) await finish("cancelled")(); }));
   } else {
     parts.push(...programs.map((p) => line(`${p.name}: ${p.exercises.join(", ")}`, button("Start", act(refresh, () =>
-      save("workout_sessions", { id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", date: new Date().toLocaleDateString("en-CA") }))))));
+      save("workout_sessions", { id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") }))))));
   }
-  const done = sessions.filter((s) => s.status === "completed").sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
-  parts.push(h("h2", { className: "section-heading", textContent: `History (${done.length})` }), ...done.map((s) => line(`${s.date}, ${s.name}: ${s.sets.length} sets`)));
+
+  if (prMap.size) {
+    parts.push(h("h2", { className: "section-heading", textContent: "Personal Records (max kg)" }),
+      ...[...prMap.entries()].map(([ex, kg]) => line(ex, h("strong", { textContent: `${kg} kg` }))));
+  }
+
+  parts.push(h("h2", { className: "section-heading", textContent: `History (${done.length})` }),
+    ...done.map((s) => line(`${s.date}, ${s.name}: ${s.sets.length} sets${s.durationMin ? ` (${s.durationMin} min)` : ""}`)));
   return parts;
 });

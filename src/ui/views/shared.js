@@ -1,5 +1,7 @@
 export function h(tag, props = {}, ...children) {
   const el = Object.assign(document.createElement(tag), props);
+  if (props.name) el.setAttribute("name", props.name);
+  if (props.ariaLabel) el.setAttribute("aria-label", props.ariaLabel);
   el.append(...children);
   return el;
 }

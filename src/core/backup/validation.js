@@ -10,7 +10,7 @@ export async function validate(backup) {
   const check = (ok, message) => { if (!ok) throw new Error(`Backup rejected: ${message}.`); };
   check(backup?.app === "my-assistant" && backup.format === 1 && backup.dbVersion === 1, "unsupported file or version");
   const data = backup.data;
-  check(data && STORES.every((n) => Array.isArray(data[n]) && data[n].every((r) => typeof r?.id === "string")), "missing or malformed data");
+  check(data && STORES.every((n) => Array.isArray(data[n]) && data[n].every((r) => typeof r?.id === "string" && r.id.length > 0)), "missing or malformed data");
   check(backup.checksum === await checksum(data), "checksum does not match");
   const ids = (n) => new Set(data[n].map((r) => r.id));
   const operations = ids("operations"), accounts = ids("accounts");

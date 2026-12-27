@@ -22,6 +22,6 @@ export const settingsView = {
     navigator.storage?.persist?.().then((ok) => {
       if (!ok) status.textContent = "The browser may delete stored data. Keep backups.";
     });
-    return view("Settings", h("p", { textContent: "Backup files are not encrypted." }), save, file, load, status);
+    return view("Settings & Backup", h("p", { textContent: "Base currency: EUR. Backup files are not encrypted." }), save, file, load, status);
   }
 };

@@ -1,7 +1,6 @@
 import { h } from "../views/shared.js";
 
 const iso = (d) => d.toLocaleDateString("en-CA");
-// Calendar arithmetic on local noon, so month lengths and DST are handled by Date.
 export function periodRange(unit, anchor) {
   const y = anchor.getFullYear(), m = anchor.getMonth(), d = anchor.getDate();
   if (unit === "year") return [iso(new Date(y, 0, 1, 12)), iso(new Date(y, 11, 31, 12))];

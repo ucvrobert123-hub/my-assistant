@@ -5,12 +5,12 @@ import { periodPicker } from "../components/period.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 
 export const journalView = {
-  id: "journal", label: "Journal", title: "Journal — My Assistant",
+  id: "journal", label: "Life Timeline", title: "Life Timeline — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
     loadJournalData().then((data) => {
       const all = events(data);
-      const search = input("search", "Search the journal");
+      const search = input("search", "Search timeline & journal");
       const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals"].map((d) => [d, d]));
       const list = h("div");
       const period = periodPicker(() => draw());
@@ -31,6 +31,6 @@ export const journalView = {
       search.oninput = domain.onchange = draw;
       body.replaceChildren(period.element, search, domain, list);
     }).catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
-    return view("Journal", body);
+    return view("Life Timeline & Journal", body);
   }
 };

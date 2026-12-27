@@ -6,10 +6,15 @@ const local = (iso) => new Date(iso).toLocaleDateString("en-CA");
 
 export const loadJournalData = () => run(NAMES, "readonly", (tx, done) => {
   const data = {};
-  for (const n of NAMES) tx.objectStore(n).getAll().onsuccess = (e) => { data[n] = e.target.result; done(data); };
+  let left = NAMES.length;
+  for (const n of NAMES) {
+    tx.objectStore(n).getAll().onsuccess = (e) => {
+      data[n] = e.target.result;
+      if (--left === 0) done(data);
+    };
+  }
 });
 
-// A read-only projection of source records: nothing is stored twice.
 export function events(data) {
   const shopping = new Set(data.shopping_checkouts.map((c) => c.id));
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId));

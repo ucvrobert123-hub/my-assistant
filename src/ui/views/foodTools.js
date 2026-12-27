@@ -5,7 +5,6 @@ import { NUTRIENTS, addFood, editFood, saveFood } from "../../health/nutrition.j
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 
-// food: existing record to edit. draft: values to confirm before saving.
 export function foodForm(refresh, food, draft = food) {
   const name = input("name", "Food name");
   const fields = NUTRIENTS.map(([k, label, unit]) => input(k, `${label} (${unit}), optional`, "decimal"));
@@ -37,7 +36,7 @@ async function lookup(code, refresh) {
 }
 
 export const scanButton = (refresh) => button("Barcode", () => {
-  const manual = input("code", "Barcode number", "numeric"), error = h("p", { role: "alert" });
+  const manual = input("code", "Barcode number", "numeric"), error = h("p", { role: "alert", className: "warning" });
   const video = h("video", { muted: true, playsInline: true, className: "scanner", hidden: true });
   let stream, timer, done = false;
   const stop = () => { done = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
@@ -61,7 +60,7 @@ export const scanButton = (refresh) => button("Barcode", () => {
         timer = setTimeout(tick, 300);
       };
       tick();
-    } catch (e) { error.textContent = "Camera unavailable. Type the number instead."; camera.disabled = false; }
+    } catch { error.textContent = "Camera unavailable. Type the number instead."; camera.disabled = false; }
   });
   const supported = "BarcodeDetector" in window && navigator.mediaDevices;
   const close = openOverlay("Barcode", h("div", { className: "stack" },
@@ -69,16 +68,15 @@ export const scanButton = (refresh) => button("Barcode", () => {
     video, manual, button("Look up", () => submit(manual.value)), error, h("p", { textContent: "Data: Open Food Facts. The number is sent to their server." })), stop);
 });
 
-// Favorites first, then the most recently logged.
 export function rank(foods, logs) {
   const last = new Map();
   for (const l of logs) if (l.date > (last.get(l.name) || "")) last.set(l.name, l.date);
   return [...foods].sort((a, b) => Boolean(b.favorite) - Boolean(a.favorite) || (last.get(b.name) || "").localeCompare(last.get(a.name) || "") || a.name.localeCompare(b.name));
 }
 
-export function foodLibrary(foods, refresh) {
+export function foodLibrary(foods, logs, refresh) {
   const search = input("search", "Search my foods"), list = h("div");
-  const draw = () => list.replaceChildren(...rank(foods, []).filter((f) => f.name.toLowerCase().includes(search.value.trim().toLowerCase())).map((f) =>
+  const draw = () => list.replaceChildren(...rank(foods, logs).filter((f) => f.name.toLowerCase().includes(search.value.trim().toLowerCase())).map((f) =>
     h("div", { className: "row" }, h("span", { textContent: f.name }),
       button(f.favorite ? "★" : "☆", async () => {
         try { await saveFood({ ...f, favorite: !f.favorite }); await refresh(); } catch (e) { toast(e.message, "error"); }

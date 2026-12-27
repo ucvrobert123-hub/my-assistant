@@ -5,7 +5,6 @@ export function registerServiceWorker() {
   const offer = (worker) => {
     if (document.querySelector(".update")) return;
     const button = Object.assign(document.createElement("button"), { type: "button", className: "btn update", textContent: "New version available. Tap to reload." });
-    // The reload happens only on tap, so a form being filled in is not lost.
     button.onclick = () => { accepted = true; worker.postMessage("skipWaiting"); };
     document.body.append(button);
   };

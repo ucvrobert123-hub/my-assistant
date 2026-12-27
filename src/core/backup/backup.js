@@ -2,11 +2,18 @@ import { run } from "../db/client.js";
 import { STORES, checksum, validate } from "./validation.js";
 
 export async function exportBackup() {
-  const data = await run(STORES, "readonly", (tx, done) => {
+  const data = await run(STORES, "readonly", (tx, done, fail) => {
     const out = {};
-    for (const n of STORES) out[n] = [];
-    for (const n of STORES) tx.objectStore(n).getAll().onsuccess = (e) => { out[n] = e.target.result; };
-    done(out);
+    let left = STORES.length;
+    for (const n of STORES) {
+      out[n] = [];
+      const req = tx.objectStore(n).getAll();
+      req.onsuccess = (e) => {
+        out[n] = e.target.result || [];
+        if (--left === 0) done(out);
+      };
+      req.onerror = () => fail(req.error);
+    }
   });
   const backup = { app: "my-assistant", format: 1, dbVersion: 1, exportedAt: new Date().toISOString(), data, checksum: await checksum(data) };
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
@@ -14,7 +21,6 @@ export async function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-// Replace only, in one transaction: any failure keeps the old data.
 export async function restore(data) {
   await run(STORES, "readwrite", (tx) => {
     for (const n of STORES) {

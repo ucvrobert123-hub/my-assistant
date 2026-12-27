@@ -5,9 +5,11 @@ function openDb() {
     const req = indexedDB.open("my-assistant-db", 1);
     req.onupgradeneeded = () => {
       for (const name of STORES) {
-        const s = req.result.createObjectStore(name, { keyPath: "id" });
-        if (name === "operations") s.createIndex("by_reversesOperationId", "reversesOperationId", { unique: true });
-        if (name === "ledger_transactions") s.createIndex("by_operationId", "operationId");
+        if (!req.result.objectStoreNames.contains(name)) {
+          const s = req.result.createObjectStore(name, { keyPath: "id" });
+          if (name === "operations") s.createIndex("by_reversesOperationId", "reversesOperationId", { unique: true });
+          if (name === "ledger_transactions") s.createIndex("by_operationId", "operationId");
+        }
       }
     };
     req.onsuccess = () => {
@@ -27,8 +29,9 @@ export async function run(stores, mode, work) {
     const tx = db.transaction(stores, mode);
     let result, failure;
     tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(failure || tx.error);
-    const fail = (e) => { failure = e; tx.abort(); };
+    tx.onerror = () => { failure = tx.error || failure; };
+    tx.onabort = () => reject(failure || tx.error || new Error("Transaction aborted."));
+    const fail = (e) => { failure = e instanceof Error ? e : new Error(String(e)); tx.abort(); };
     try { work(tx, (v) => (result = v), fail); } catch (e) { fail(e); }
   });
 }

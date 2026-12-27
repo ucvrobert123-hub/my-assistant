@@ -4,8 +4,7 @@ import { formatAmount } from "../../finance/money.js";
 const text = (t, className = "") => h("p", { textContent: t, className });
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 
-// entries: [{ date, amount }] with positive = progress. All figures come from them.
-export function goalSlides({ currency, current, target, currentLabel, entries, actions }) {
+export function goalSlides({ currency = "EUR", current, target, currentLabel, entries, actions }) {
   const money = (v) => formatAmount(v, currency);
   const months = new Map();
   for (const e of entries) months.set(e.date.slice(0, 7), (months.get(e.date.slice(0, 7)) || 0n) + e.amount);
@@ -27,16 +26,14 @@ export function goalSlides({ currency, current, target, currentLabel, entries, a
     }) : [text("No entries yet.")]) },
     { title: "Recent activity", render: () => (entries.length ? [...entries].reverse().slice(0, 6).map((e) => row(e.date, money(e.amount))) : [text("No entries yet.")]) },
     { title: "Forecast", render: () => {
-      // Only completed months count, so a partial month cannot distort the pace.
       const now = new Date().toLocaleDateString("en-CA").slice(0, 7);
       const full = sorted.filter(([m]) => m < now).slice(-3);
       const pace = full.reduce((s, [, v]) => s + v, 0n) / BigInt(full.length || 1);
       if (current >= target) return [text("The target is reached.")];
-      if (full.length < 2 || pace <= 0n) return [text("Not enough history for an honest forecast. It needs at least two earlier months with progress.")];
+      if (full.length < 2 || pace <= 0n) return [text("Not enough history for an honest forecast. Needs at least two earlier months with progress.")];
       return [text(`About ${(target - current + pace - 1n) / pace} more months`, "figure"), text(`Estimate based on ${money(pace)} per recorded month (last ${full.length}).`)];
     } },
     { title: "Actions", render: (close) => actions.map(([label, run]) => h("button", { type: "button", className: "btn", textContent: label, onclick: () => { close(); setTimeout(run, 200); } })) }
   ];
-  // Without a target there is no progress or forecast to show.
   return target ? slides : slides.filter((s) => !["Progress", "Forecast"].includes(s.title));
 }

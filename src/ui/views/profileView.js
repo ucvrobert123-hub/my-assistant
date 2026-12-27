@@ -7,20 +7,36 @@ import { setTargets } from "../../health/nutrition.js";
 import { ACTIVITY, calculate } from "../../health/metabolism.js";
 
 const number = (text, min, max, label) => {
-  const v = Number(String(text).trim().replace(",", "."));
-  if (!String(text).trim() || !(v >= min && v <= max)) throw new Error(`${label} must be between ${min} and ${max}.`);
+  const v = Number(String(text ?? "").trim().replace(",", "."));
+  if (!String(text ?? "").trim() || !(v >= min && v <= max)) throw new Error(`${label} must be between ${min} and ${max}.`);
   return v;
 };
 
 async function saveProfile(_, d) {
-  await save("meta", { id: "profile", age: number(d.age, 13, 120, "Age"), height: number(d.height, 100, 250, "Height in cm"),
-    sex: d.sex, activity: d.activity, goal: d.goal, pace: d.goal === "maintain" ? 0 : number(d.pace, 0.05, 2, "Weekly pace in kg"),
-    desired: d.desired.trim() ? number(d.desired, 30, 300, "Desired weight") : null });
+  await save("meta", {
+    id: "profile",
+    age: number(d.age, 13, 120, "Age"),
+    height: number(d.height, 100, 250, "Height in cm"),
+    sex: d.sex,
+    activity: d.activity,
+    goal: d.goal,
+    pace: d.goal === "maintain" ? 0 : number(d.pace, 0.05, 2, "Weekly pace in kg"),
+    desired: String(d.desired ?? "").trim() ? number(d.desired, 30, 300, "Desired weight") : null
+  });
 }
+
 async function saveWeight(_, d) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || d.date > new Date().toLocaleDateString("en-CA")) throw new Error("Choose today or an earlier date.");
-  await save("meta", { id: `weight:${d.date}`, date: d.date, kg: number(d.kg, 30, 300, "Weight in kg"),
-    waist: d.waist.trim() ? number(d.waist, 40, 250, "Waist in cm") : null });
+  const date = String(d?.date || "").trim() || new Date().toLocaleDateString("en-CA");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > new Date().toLocaleDateString("en-CA")) {
+    throw new Error("Choose today or an earlier date.");
+  }
+  const record = {
+    id: `weight:${date}`,
+    date,
+    kg: number(d.kg, 30, 300, "Weight in kg"),
+    waist: String(d.waist ?? "").trim() ? number(d.waist, 40, 250, "Waist in cm") : null
+  };
+  await save("meta", record);
 }
 
 function chart(weights) {
@@ -28,7 +44,9 @@ function chart(weights) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const path = document.createElementNS(svg.namespaceURI, "polyline");
   path.setAttribute("points", values.map((v, i) => `${(i / (values.length - 1)) * 300},${90 - ((v - min) / span) * 80}`).join(" "));
-  svg.setAttribute("viewBox", "0 0 300 100"); svg.setAttribute("class", "chart"); svg.setAttribute("aria-label", "Weight trend");
+  svg.setAttribute("viewBox", "0 0 300 100");
+  svg.setAttribute("class", "chart");
+  svg.setAttribute("aria-label", "Weight trend");
   svg.append(path);
   return svg;
 }
@@ -67,7 +85,7 @@ export const profileView = () => section(async (refresh) => {
             toast("Targets saved.");
           } catch (e) { toast(e.message, "error"); }
         }),
-        h("p", { textContent: `Estimates from Mifflin-St Jeor: 10×${latest.kg} kg + 6.25×${profile.height} cm − 5×${profile.age} ${profile.sex === "male" ? "+ 5" : "− 161"}, times ${profile.activity} for activity. Protein 1.6 g/kg, fat 25% of calories. BMI ignores body composition. Not medical advice.` }));
+        h("p", { textContent: `Estimates from Mifflin-St Jeor: 10×${latest.kg} kg + 6.25×${profile.height} cm − 5×${profile.age} ${profile.sex === "male" ? "+ 5" : "− 161"}, times ${profile.activity} for activity. Protein 1.6 g/kg, fat 25% of calories. Not medical advice.` }));
     }
     if (profile.desired) parts.push(line(`${Math.abs(latest.kg - profile.desired).toFixed(1)} kg from your desired ${profile.desired} kg`));
   } else parts.push(h("p", { textContent: "Add your profile and a weight to see estimates." }));

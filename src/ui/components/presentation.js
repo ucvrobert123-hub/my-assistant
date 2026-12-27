@@ -1,7 +1,6 @@
 import { h } from "../views/shared.js";
 import { openOverlay } from "./overlay.js";
 
-// slides: [{ title, render(close) }]
 export function present(title, slides) {
   let index = 0, startX = null;
   const stage = h("div", { className: "slides", tabIndex: 0 });
