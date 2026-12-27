@@ -1,0 +1,19 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #101113;
+  --color-surface: #1B1C20;
+  --color-elevated: #25262B;
+  --color-accent: #C6A96C;
+  --color-text: #F1EBDD;
+  --color-text-secondary: #A7A39B;
+  --color-border: #39383A;
+  --color-danger: #D67A7A;
+  --color-accent-soft: rgba(198, 169, 108, 0.1);
+  --color-accent-border: rgba(198, 169, 108, 0.34);
+  --color-nav-mobile-bg: rgba(16, 17, 19, 0.94);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sidebar-width: 220px;
+  --mobile-header-height: 60px;
+  --bottom-nav-height: 68px;
+  --content-max-width: 960px;
+}
