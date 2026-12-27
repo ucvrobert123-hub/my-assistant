@@ -4,9 +4,11 @@ MY ASSISTANT — AUDIT COMPLET PENTRU VERIFICARE
 Document: AUDIT_COMPLET_V5.8.txt
 Data auditului: 2026-12-28
 Versiune auditată: 5.8
-Commit: c8704f1cd6861de375ccdfa962bfd5e067f69c9a
-Mesaj commit: Polish shared Paper and Ink controls without changing the dashboard.
-Ramuri GitHub: main și feature/omega-os, ambele la c8704f1
+Commit aplicație auditată: c8704f1cd6861de375ccdfa962bfd5e067f69c9a
+Mesaj commit aplicație: Polish shared Paper and Ink controls without changing the dashboard.
+Commit care adaugă acest document: e3f26904b1aaec33827df7104ef396217f808937
+Ramuri GitHub la audit: main și feature/omega-os, ambele la c8704f1
+După publicarea documentului, verifică SHA-ul curent pe GitHub.
 Repository: https://github.com/ucvrobert123-hub/my-assistant
 Aplicație publicată: https://ucvrobert123-hub.github.io/my-assistant/#/dashboard
 Sursă locală: C:\Users\Fasswhole\Documents\GitHub\my-assistant
@@ -339,7 +341,7 @@ E. TEST_RESULTS.md este învechit: vorbește de V5.5 și 23 de teste.
 F. PRODUCT_VISION.md încă descrie limita de implementare ca Version 5.3.
 
 G. NEXT_STEPS.md încă spune "Promote main after validation", deși
-   main și feature/omega-os sunt deja la c8704f1.
+   main și feature/omega-os erau deja sincronizate la audit.
 
 H. Backup-urile exportate înainte de v5.6 rămân necriptate. Exporturile
    noi cer parolă de minimum 8 caractere.
@@ -430,7 +432,9 @@ touch targets stay 44px
 
 Verificatorul poate bifa:
 
-[ ] Confirmă commit-ul c8704f1 pe main și pe feature/omega-os
+[ ] Confirmă că main și feature/omega-os sunt pe același commit
+[ ] Confirmă că aplicația auditată este v5.8 / c8704f1 sau un commit ulterior
+    care nu schimbă schema și nu resetează datele
 [ ] Deschide https://ucvrobert123-hub.github.io/my-assistant/#/dashboard
 [ ] Confirmă v5.8 EUR și cache my-assistant-v5.8
 [ ] Dacă apare bannerul de update, acceptă-l și reîncarcă
