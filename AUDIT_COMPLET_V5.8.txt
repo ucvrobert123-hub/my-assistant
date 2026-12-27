@@ -1,0 +1,494 @@
+MY ASSISTANT — AUDIT COMPLET PENTRU VERIFICARE
+================================================
+
+Document: AUDIT_COMPLET_V5.8.txt
+Data auditului: 2026-12-28
+Versiune auditată: 5.8
+Commit: c8704f1cd6861de375ccdfa962bfd5e067f69c9a
+Mesaj commit: Polish shared Paper and Ink controls without changing the dashboard.
+Ramuri GitHub: main și feature/omega-os, ambele la c8704f1
+Repository: https://github.com/ucvrobert123-hub/my-assistant
+Aplicație publicată: https://ucvrobert123-hub.github.io/my-assistant/#/dashboard
+Sursă locală: C:\Users\Fasswhole\Documents\GitHub\my-assistant
+Copie Desktop: C:\Users\Fasswhole\Desktop\MY ASSISTANT
+
+Acest document este un audit de stare, nu o certificare. Verificatorul trebuie
+să reia punctele din secțiunea 12 pe mediul pe care îl folosește proprietarul.
+
+
+1. SCOP
+-------
+
+Auditul acoperă aplicația My Assistant v5.8 ca produs local-first:
+
+- identitate, livrare și versiune
+- arhitectură și module
+- date personale și compatibilitate
+- reguli financiare EUR
+- Search, notificări, backup
+- aspect Light / Dark / System
+- layout telefon / tabletă / desktop
+- teste automate și verificări live
+- probleme rămase și limite de verificare
+
+Nu s-a cerut și nu s-a făcut o rescriere a aplicației în acest audit.
+
+
+2. METODĂ
+---------
+
+S-au inspectat:
+
+- codul sursă din repository
+- documentația internă (ARCHITECTURE, DATA_MODEL, FEATURE_MATRIX,
+  KNOWN_ISSUES, DEVELOPMENT_STATUS, TEST_RESULTS, PRODUCT_VISION)
+- tests.html pe serverul local http://127.0.0.1:8765/
+- aplicația live în browserul izolat Cursor, pe desktop și la 390 px
+- IndexedDB izolat my-assistant-db din acel browser
+- GitHub: SHA-urile de pe main și feature/omega-os
+- GitHub Pages: sw.js v5.8 și tokens.css cu token-urile Paper & Ink
+
+Nu s-a deschis și nu s-a modificat IndexedDB din Brave-ul proprietarului
+și nici datele reale de pe GitHub Pages ale proprietarului.
+
+Mediile de date sunt separate:
+
+- browserul izolat Cursor = baza de test
+- Brave / GitHub Pages ale proprietarului = datele personale reale
+- un audit pe baza izolată nu dovedește conținutul bazei personale
+
+
+3. VERDICT
+----------
+
+Stare generală: aplicația v5.8 este livrată, publicată și utilizabilă ca
+PWA local-first. Modulele principale se încarcă. Testele din tests.html
+trec. Nu s-a găsit overflow orizontal pe rutele verificate. Search-ul
+păstrează comportamentul two-tap și timeout-ul de 2.5 secunde. Datele
+izolate de control au rămas intacte după audit.
+
+Nu există, în acest audit, un defect critic confirmat de pierdere de date
+sau de schimbare a schemei IndexedDB.
+
+Există limite și riscuri rămase, listate în secțiunea 10. Unele documente
+interne sunt învechite față de v5.8. Verificarea pe datele reale ale
+proprietarului rămâne de făcut separat.
+
+
+4. IDENTITATE ȘI LIVRARE
+------------------------
+
+- Nume: My Assistant
+- Limbă interfață: English (en-GB)
+- Monedă pentru scrieri noi: EUR
+- Stocare: IndexedDB my-assistant-db, versiunea 3
+- Livrare: PWA în browser, nu pachet Android nativ
+- Service worker: cache my-assistant-v5.8, network-first cu fallback
+- Aspect: Light (Paper), Dark (Ink), System
+- Versiune afișată: v5.8 EUR
+
+GitHub Pages, verificat la audit:
+
+- https://ucvrobert123-hub.github.io/my-assistant/sw.js servește
+  CACHE = my-assistant-v5.8
+- tokens.css publicat conține paleta Paper, paleta Ink și --touch-min: 44px
+
+Dacă un browser mai are service worker-ul vechi, poate apărea bannerul
+"A new version is ready. Tap to update." Acesta este comportamentul
+așteptat până la acceptarea actualizării.
+
+
+5. ARHITECTURĂ
+--------------
+
+Tip: HTML, CSS și module ES, fără framework UI.
+
+Fișiere de bază:
+
+- index.html — shell Paper & Ink
+- src/main.js — rute, temă, meniul More
+- src/core/router.js — hash router
+- src/core/db/client.js — IndexedDB
+- src/ui/shell.js — Search, Quick add, Notifications, FAB
+- src/core/theme.js — Light / Dark / System
+- src/core/backup/backup.js — export criptat și restore
+- sw.js — cache PWA
+
+Rute principale: dashboard, finance, planning, health
+Rute secundare: goals, shopping, reminders, review, calendar, journal, settings
+
+Navigare:
+
+- desktop: sidebar + Search / Quick add / Notifications
+- telefon: header cu Add și Alerts; bara de jos cu Dashboard, Finance,
+  Planning, Health, More
+- Search nu mai este în header-ul mobil
+- Search rămâne disponibil din FAB, din butonul desktop Search și din
+  Ctrl/Cmd+K
+
+Tema se salvează în localStorage, cheia my-assistant-theme.
+Valorile acceptate: light, dark, system.
+
+
+6. DATE
+-------
+
+Baza: my-assistant-db
+Versiune: 3
+Stores: meta, operations, accounts, categories, ledger_transactions,
+savings_goals, savings_allocations, debts, debt_entries, budgets,
+audit_log, foods, meal_logs, workout_programs, workout_sessions,
+shopping_categories, shopping_items, shopping_checkouts,
+shopping_checkout_lines, shopping_lists, reminders, tasks,
+notifications, conversations
+
+Reguli de migrare declarate:
+
+- versiunea 3 creează doar store-urile lipsă
+- înregistrările existente se păstrează
+- niciun store nu se șterge
+- datele utilizatorului nu se resetează
+
+Store-ul conversations este păstrat pentru compatibilitate, dar nu mai
+este folosit de interfață. La pornire, V5.3+ șterge doar meta
+ai:config și ai:secret și cheia de sesiune AI, dacă există.
+
+Baza izolată verificată în acest audit, după parcurgerea rutelor:
+
+- accounts: 1 — acct-keep / Keep EUR / EUR / cash
+- ledger_transactions: 0
+- operations: 0
+- shopping_lists: list:default / Shopping list
+- meta: legacy-keep, nutrition_targets, weight:2026-12-27 = 81 kg
+- notifications: notif:review:2026-12-27, unread, Weekly review is ready
+- conversations: 0
+- versiune DB: 3
+
+Aceste înregistrări de control au rămas neschimbate. Auditul nu a creat
+tranzacții, greutăți noi sau liste noi.
+
+Notă: nutrition_targets există în baza izolată. Nu face parte din dump-ul
+istoric minimal, dar nu a fost creat de acest audit. Nu a fost șters.
+
+
+7. MODULE — CONSTATĂRI
+----------------------
+
+7.1 Dashboard
+Conținut verificat live: Today, Goals, Eaten today, Spendings today,
+Due today, Health, Go to, Backup.
+Afișează greutatea 81 kg și €0.00 pe baza izolată.
+Layout-ul și conținutul Dashboard nu au fost restructurate în v5.8.
+Fișierul src/ui/views/dashboardView.js nu a fost modificat în polish-ul
+v5.8.
+
+7.2 Finance
+Se încarcă. Contul Keep EUR apare cu €0.00.
+Scrierile noi sunt EUR. Conturile istorice non-EUR, dacă există, sunt
+păstrate și marcate ca needitabile pentru tranzacții noi.
+Corecția de income/expense există: reverse + post nou, cu păstrarea
+istoricului.
+Checkout-urile de shopping nu se corectează; se reverse.
+Arhivarea cere sold zero și păstrează cel puțin un cont EUR activ.
+În audit s-a deschis dialogul Archive pentru Keep EUR și s-a anulat.
+Contul a rămas activ.
+
+7.3 Planning
+Se încarcă. Empty states pentru task-uri și rutine.
+Countdown-ul de notificări este acoperit de tests.html:
+- 3 zile înainte: 1 notificare
+- 4 zile înainte: 0
+- în ziua scadenței, înainte de primul slot: 0
+- după sloturile ulterioare: 3
+
+7.4 Health
+Se încarcă. Sumar pe pagină, nu slideshow.
+Tab-uri Food / Workouts / Profile.
+Greutatea izolată 81 kg din 2026-12-27 este vizibilă.
+Textul accidental "null" de pe Health a fost eliminat în v5.8.
+
+7.5 Goal Center, Shopping, Reminders, Weekly Review, Calendar, Journal
+Toate rutele s-au încărcat, cu titlu corect, fără overflow, fără text
+"null" în conținutul principal.
+
+7.6 Settings & Backup
+Appearance: Light, Dark, System.
+Text versiune: My Assistant v5.8. New financial activity uses EUR only.
+Exportul nou cere parolă. Restore acceptă fișiere vechi necriptate,
+cu confirmare.
+Regulile de notificări pot fi salvate local.
+
+7.7 Search
+FAB prezent pe toate rutele verificate.
+Primul tap: armed.
+Al doilea tap imediat: deschide Search.
+După 2.5 secunde fără al doilea tap: revine la idle.
+Desktop Search deschide direct Search.
+Ctrl/Cmd+K rămâne punct de intrare direct.
+Header-ul mobil nu are Search.
+Search găsește comenzi și înregistrări și deschide ecranul de editare
+corespunzător.
+
+7.8 Quick add
+Meniu cu Expense, Income, Weight, Meal, Workout, Goal, Reminder,
+Shopping list, Journal, Task.
+Observație de verificat: formularele Expense/Income din Quick add listează
+data.accounts fără filtrare explicită după archived sau EUR. Salvarea
+trece totuși prin post(), care refuză conturile near-EUR și pe cele
+arhivate. Nu s-a confirmat o scriere invalidă; lista poate însă arăta
+conturi pe care salvarea le va respinge.
+
+7.9 Notifications
+Badge-ul din sesiunea izolată arăta 1 notificare necitită.
+Notificările in-app nu cer permisiune.
+Notificările de browser cer permisiune din Settings.
+Livrarea cu aplicația închisă nu este garantată.
+Background push nu există.
+
+7.10 AI
+Interfața, comenzile și Settings nu mai expun asistent AI.
+tests.html verifică absența comenzii assistant.
+Folderul src/ai nu mai există pe disk.
+La pornire se retrag doar urmele AI din meta/session, fără ștergerea
+celorlalte date.
+
+
+8. REGULI FINANCIARE VERIFICATE
+-------------------------------
+
+Din tests.html, toate PASS:
+
+- parse 12.50, 12,50, 1.000,50, 12,345, €9,99
+- respinge sumă goală și text invalid
+- format EUR și format istoric RON
+- EUR only active; RON nu este monedă activă pentru scrieri noi
+- income, expenses, debt repayments, adjustments izolate
+- net cash flow 1800
+- savings allocated
+- transfers excluded from flow
+- debt principal / paid / remaining
+- account balance
+
+Din cod:
+
+- sumele sunt în unități minore întregi
+- parseAmount lucrează cu BigInt intern, apoi Number în limita
+  MAX_SAFE_INTEGER
+- formatAmount afișează EUR cu € și RON istoric cu "lei"
+
+Acest audit nu a recreat un ledger real cu income, expense, transfer,
+datorie și checkout. Acele fluxuri au fost testate în versiuni anterioare
+pe baza izolată, dar nu au fost reexecutate cap-coadă în sesiunea de
+audit din 2026-12-28, ca să nu se scrie date noi.
+
+
+9. ASPECT, SEARCH, RESPONSIVE
+-----------------------------
+
+Paper: fundal #f3efe6, text #1c1915
+Ink: fundal #161411, text #f3efe6
+
+Verificat live:
+
+- Light, Dark și System
+- System urmează prefers-color-scheme
+- preferința rămâne după reload
+- 11 rute pe desktop: fără overflow, fără "null"
+- 11 rute la 390 px: fără overflow
+- header mobil: Add și Alerts, fără Search
+- FAB Search prezent
+- More prezent pe telefon
+- ținte tactile 44 px pe controalele comune
+- overlay-uri, formulare, confirmări și Search folosesc paleta activă
+- reduced motion: animațiile sunt reduse; închiderea overlay-ului
+  sare peste delay când prefers-reduced-motion: reduce
+
+Polish-ul v5.8 a atins componentele comune. Dashboard-ul și-a păstrat
+structura.
+
+
+10. PROBLEME ȘI LIMITE RĂMASE
+-----------------------------
+
+10.1 Severitate medie / de verificat
+
+A. Corecția financiară nu este o singură tranzacție atomică.
+   correct() face reverse(), apoi post(). Dacă reverse reușește și post
+   eșuează, utilizatorul primește eroarea:
+   "The original entry was reversed, but the replacement was not saved"
+   Istoricul rămâne consistent ca reverse, dar înlocuirea lipsește.
+   Verificatorul trebuie să confirme dacă acest comportament este
+   acceptabil.
+
+B. Quick add Expense/Income listează toate conturile, inclusiv arhivate
+   sau istorice, dacă există. Salvarea este blocată de post(), dar lista
+   poate induce în eroare.
+
+C. Notificările de browser și countdown-ul depind de aplicația deschisă
+   sau de permisiunea browserului. Nu există push server.
+
+D. Datele personale reale din Brave / GitHub Pages nu au fost deschise
+   în acest audit. Orice concluzie despre conținutul real al
+   proprietarului rămâne neconfirmată aici.
+
+10.2 Severitate mică / documentație și resturi
+
+E. TEST_RESULTS.md este învechit: vorbește de V5.5 și 23 de teste.
+   Suita actuală din tests.html are 41 de verificări, toate PASS la audit.
+
+F. PRODUCT_VISION.md încă descrie limita de implementare ca Version 5.3.
+
+G. NEXT_STEPS.md încă spune "Promote main after validation", deși
+   main și feature/omega-os sunt deja la c8704f1.
+
+H. Backup-urile exportate înainte de v5.6 rămân necriptate. Exporturile
+   noi cer parolă de minimum 8 caractere.
+
+I. Înregistrările RON istorice, dacă există într-o bază veche, rămân
+   în moneda originală și nu se convertesc.
+
+J. Unele datorii RON create înainte de reparația V5.0 pot avea opening
+   entries stocate cu currency EUR. Documentația spune că acele
+   înregistrări originale sunt lăsate neschimbate.
+
+K. Store-ul conversations rămâne în schemă, nefolosit.
+
+L. PWA-ul poate arăta banner de update până când utilizatorul acceptă
+   versiunea nouă.
+
+M. Nu există pachet Android nativ.
+
+10.3 Ce nu s-a găsit
+
+- overflow orizontal pe rutele verificate
+- Search în header-ul mobil
+- comandă AI în registry
+- erori JavaScript capturate în sesiunea de audit
+- modificare a schemei IndexedDB
+- reset, migrare distructivă sau ștergere a datelor izolate de control
+- schimbare a layout-ului Dashboard în v5.8
+
+
+11. TESTE RULATE ÎN ACEST AUDIT
+-------------------------------
+
+11.1 tests.html — 41/41 PASS
+
+Financiar:
+parse, format, EUR only, income/expense/debt/adjustments, net cash flow,
+savings, transfers, debt principal/paid/remaining, account balance
+
+Date / backup:
+personal goal rejects invalid date
+no assistant command
+encrypted backup roundtrip
+wrong backup password rejected
+short backup password rejected
+
+Planning:
+days until tomorrow
+countdown 3 days / 4 days / due-day slots
+
+Aspect și UI comun:
+light theme persists
+dark theme persists
+system theme follows device
+search arm timeout stays 2.5s
+search field keeps a dedicated class
+reduced motion stylesheet
+overlay close skips motion when reduced
+confirm dialogs keep a dedicated action row
+paper and ink tokens remain
+touch targets stay 44px
+
+11.2 Verificări live
+
+- 11 rute desktop, tema Dark/System
+- 11 rute la 390 px
+- Search two-tap
+- Search timeout 2.5 s
+- Settings: Light / Dark / System, v5.8, EUR only, backup cu parolă
+- dialog Archive account, apoi Cancel
+- citire IndexedDB izolat, fără scrieri de audit
+- GitHub remote SHA
+- GitHub Pages sw.js v5.8
+
+11.3 Ce nu a fost retestat cap-coadă în această sesiune
+
+- export/restore real cu fișier descărcat pe disk-ul proprietarului
+- checkout shopping cu scriere financiară
+- creare/corecție/ștergere de tranzacții pe date reale
+- notificări de browser cu permisiune acordată
+- instalare PWA pe telefonul proprietarului
+- folosire offline după cache
+- citire sau scriere în Brave-ul proprietarului
+- restore dintr-un backup personal real
+
+
+12. LISTĂ PENTRU VERIFICATOR
+----------------------------
+
+Verificatorul poate bifa:
+
+[ ] Confirmă commit-ul c8704f1 pe main și pe feature/omega-os
+[ ] Deschide https://ucvrobert123-hub.github.io/my-assistant/#/dashboard
+[ ] Confirmă v5.8 EUR și cache my-assistant-v5.8
+[ ] Dacă apare bannerul de update, acceptă-l și reîncarcă
+[ ] Dashboard: Today, Goals, Eaten today, Spendings today, Due today,
+    Health, Go to, Backup — fără rearanjare față de v5.7/v5.8
+[ ] Finance: solduri EUR, secțiuni Goals/Debts/Reports, Correct, Reverse
+[ ] Health: sumar pe pagină, fără slideshow, fără text "null"
+[ ] Planning, Shopping, Reminders, Goals, Review, Calendar, Journal,
+    Settings se deschid
+[ ] Telefon: header doar Add și Alerts; Planning pe bara de jos; More
+    deschide destinațiile secundare
+[ ] Search: primul tap armează, al doilea deschide, după 2.5 s revine
+[ ] Desktop Search și Ctrl/Cmd+K deschid Search direct
+[ ] Light / Dark / System, inclusiv după refresh
+[ ] Export backup cere parolă; restore cere confirmare
+[ ] Nu apar funcții AI
+[ ] Datele personale existente sunt încă prezente după reload
+[ ] Verifică separat punctele 10.1 A și 10.1 B
+[ ] Nu folosi acest audit ca dovadă că baza Brave a proprietarului a
+    fost inspectată
+
+
+13. FIȘIERE UTILE PENTRU VERIFICARE
+----------------------------------
+
+- index.html
+- tests.html
+- sw.js
+- src/main.js
+- src/ui/shell.js
+- src/ui/views/dashboardView.js
+- src/ui/views/financeView.js
+- src/finance/service.js
+- src/finance/money.js
+- src/core/db/client.js
+- src/core/backup/backup.js
+- src/core/theme.js
+- src/commands/registry.js
+- ARCHITECTURE.md
+- DATA_MODEL.md
+- KNOWN_ISSUES.md
+- FEATURE_MATRIX.md
+- DEVELOPMENT_STATUS.md
+
+
+14. CONCLUZIE
+-------------
+
+My Assistant v5.8 este o aplicație local-first, în engleză, cu date pe
+dispozitiv, EUR pentru activitatea financiară nouă, Search global,
+backup cu parolă și aspect Paper & Ink.
+
+Auditul din 2026-12-28 confirmă livrarea pe GitHub și pe GitHub Pages,
+trecerea testelor automate actuale și încărcarea modulelor pe baza
+izolată, fără overflow și fără atingerea datelor personale din Brave.
+
+Rămân de verificat pe mediul proprietarului: datele reale, fluxurile
+financiare cu scriere, backup/restore real, notificările de browser și
+cele două observații din 10.1.
+
+Sfârșit audit.
