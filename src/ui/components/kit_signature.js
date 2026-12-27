@@ -9,7 +9,8 @@ export function svgIcon(name, cls = "icon") {
     spark: "M12 3l2.2 5.3L20 10.5l-5.8 2.2L12 18l-2.2-5.3L4 10.5l5.8-2.2z",
     calendar: "M4 6h16v14H4zM8 3v4M16 3v4M4 11h16",
     timeline: "M6 5v14M12 8h8M12 13h6M12 18h7",
-    target: "M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 2 0"
+    target: "M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 2 0",
+    search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM16.2 16.2L21 21"
   };
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

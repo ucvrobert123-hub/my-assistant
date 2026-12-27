@@ -1,50 +1,58 @@
 # Test Results
 
 Date: 2026-12-27  
-Build: V5.2 Omega  
+Build: V5.3  
 Environment: isolated Cursor browser at `http://127.0.0.1:8765/`  
 Owner Brave / GitHub Pages data was not opened.
 
 ## Unit checks (`tests.html`)
 
-All 22 checks passed, including:
+All 23 checks passed, including:
 
 - `12.50`, `12,50`, `1.000,50`, `12,345`
 - EUR formatting and historical RON formatting
 - Income, expenses, debt repayments, adjustments, savings allocations, and net cash flow
 - Debt principal from opening entries
+- No assistant command remains
 
-## Isolated finance workflow
+## AI removal
 
-Passed on temporary test accounts, then restored:
+- Application started without AI modules
+- No `#ai-bubble` remained
+- Settings had no provider, endpoint, model, or API key controls
+- Version label `v5.3 EUR`
 
-- Create accounts, income, expense, transfer
-- Reject income with an expense category
-- Reject transfer amount `abc` with a handled error
-- Savings allocation, debt repayment, budget spend
-- Duplicate account write is no longer silent
-- Debt slides showed Paid to Date `€10.00` and recorded principal `€80.00`
+## Floating Search
 
-## Other workflows
+- Icon present on Dashboard, Finance, Health, Goals, Planning, Calendar, Journal, Shopping, Reminders, Weekly Review, and Settings
+- Idle opacity `0.3`
+- First tap armed the icon at opacity `1` and did not open Search
+- Immediate second tap was ignored by the short lock
+- Later second tap opened Search and focused the input
+- Escape closed Search
+- Outside click closed Search
+- Close restored idle opacity
+- Next opening required two taps again
+- Only one Search popup opened
+- Finance navigation was blocked while Search was open
+- Header Search and the existing command list still opened
 
-- Shopping checkout `€3.50` reduced the test balance, then reversal restored the item, balance, and marked purchase history reversed
-- Tasks could be completed, reopened, and edited
-- Routines could be edited and deleted
-- Invalid personal-goal deadline `not-a-date` was rejected
-- Timeline included the personal goal
-- Backup validation accepted the Keep EUR account with no ledger rows
+## Record Search
 
-## Screens
+Isolated `V53 Probe` records were found and opened for:
 
-Dashboard, Finance, Health, Goal Center, Shopping, Reminders, Planning, Weekly Review, Calendar, Journal, and Settings loaded without `[object HTML…]` and without active RON labels.
+- Transaction, account, savings goal, budget, debt, repayment
+- Task, routine, reminder, journal, personal goal
+- Shopping list, shopping item
+- Weight, food, meal, workout
 
-Journal period picker was present. Health tabs were Food, Workouts, and Profile.
+A nonsense query returned no records.
 
 ## Viewports
 
-- 320px: no horizontal overflow on Dashboard, Finance, Health, Shopping, Journal, Settings, Planning
-- 320px: floating assistant button did not cover the last visible control after scrolling to the bottom
-- 1366px desktop layout checked after the mobile pass
+- 320, 360, 390, 430, 768, 1366, 1440, 1920: Search icon on screen, no horizontal overflow
+- 320: Search popup stayed on screen and focused the input
+- 320: after scrolling to the bottom, the last control was clear of the floating icon
 
 ## Data safety
 
@@ -53,4 +61,5 @@ Isolated baseline restored after tests:
 - Account: Keep EUR, no ledger rows, balance €0.00
 - Weight: 81 kg on 2026-12-27
 - Default shopping list preserved
-- No test accounts, debts, tasks, or ledger rows remained
+- `legacy-keep` meta preserved
+- No V53 Probe records remained

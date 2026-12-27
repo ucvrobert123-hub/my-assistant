@@ -31,6 +31,7 @@ export function openOverlay(title, content, onClose, { kind } = {}) {
   };
   const dismiss = () => close();
   const trap = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
     if (e.key !== "Tab") return;
     const items = focusables(dialog);
     if (!items.length) return;

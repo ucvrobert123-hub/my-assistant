@@ -10,6 +10,7 @@
   <script type="module">
     import { parseAmount, formatAmount, isCurrency } from "./src/finance/money.js";
     import { between, debtPrincipal, debtPaid, remaining, balance } from "./src/finance/service.js";
+    import { COMMANDS } from "./src/commands/registry.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -67,6 +68,7 @@
 
       const validDeadline = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00`).toLocaleDateString("en-CA") === value;
       check("personal goal rejects invalid date", !validDeadline("not-a-date") && validDeadline("2026-12-27"));
+      check("no assistant command", !COMMANDS.some((c) => c.id === "open.assistant" || /assistant/i.test(`${c.label} ${c.keywords}`)));
     } catch (error) {
       check("suite crashed", false, error.message);
     }

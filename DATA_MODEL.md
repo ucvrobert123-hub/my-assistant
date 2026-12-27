@@ -15,17 +15,19 @@ Version: `3`
 | `reminders` | Title, date, time, priority, category, recurrence, completion. |
 | `tasks` | Daily planning tasks. |
 | `notifications` | In-app notification history. |
-| `conversations` | Assistant messages stored on this device. |
+| `conversations` | Unused historical assistant messages. Kept so existing databases and backups still open. |
 
-## Meta records used by the new modules
+## Meta records used by the modules
 
 - `shop_tpl:*` reusable shopping items
 - `routine:*` user-created routines
 - `rules:config` rule toggles
-- `ai:config` endpoint and model
-- `ai:secret` optional API key stored only in this browser
 - `notify:permission` last browser permission result
 - existing `weight:*`, `goal:*`, `journal:*`, `review:*`, `profile`
+
+## Obsolete AI data
+
+V5.3 removes `ai:config` and `ai:secret` from `meta` on startup, and clears the session API key. Other personal records are left unchanged. Historical `conversations` rows are not deleted automatically.
 
 ## Shopping compatibility
 

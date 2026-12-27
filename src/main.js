@@ -13,6 +13,7 @@ import { planningView } from "./ui/views/planningView.js";
 import { shoppingRouteView } from "./ui/views/shoppingView.js";
 import { openMenu } from "./ui/components/overlay.js";
 import { mountShell } from "./ui/shell.js";
+import { retireObsoleteAiData } from "./core/ai-retire.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -87,6 +88,7 @@ function initApp() {
   document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
   router.start();
   mountShell({ getRoute: () => currentRoute });
+  retireObsoleteAiData().catch(() => {});
   registerServiceWorker();
 }
 

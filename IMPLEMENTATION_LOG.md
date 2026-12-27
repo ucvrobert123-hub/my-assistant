@@ -47,3 +47,14 @@ Known limitations:
 - Direct browser calls to many model APIs fail without a proxy
 - Background push is not implemented
 - Native Android packaging is not built
+
+## 2026-12-27 — Version 5.3
+
+Why: the owner removed the AI assistant and asked for a global two-tap floating Search control.
+
+- Removed assistant UI, provider, retrieval, tools, proxy, and Settings provider panel
+- Startup deletes obsolete `ai:config` and `ai:secret` only
+- Historical `conversations` rows stay stored and unused
+- Floating Search uses idle / armed / open states
+- Search covers stored finance, planning, shopping, journal, and health records
+- Cache bumped to `my-assistant-v5.3`

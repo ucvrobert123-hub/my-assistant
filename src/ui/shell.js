@@ -1,6 +1,7 @@
 import { h } from "./views/shared.js";
 import { openOverlay, openMenu, toast, confirmAction } from "./components/overlay.js";
 import { formSheet, input, select } from "./components/forms.js";
+import { svgIcon } from "./components/kit_signature.js";
 import { searchCommands } from "../commands/registry.js";
 import { unreadCount, listNotifications, markRead, markAllRead } from "../notifications/center.js";
 import { evaluateRules } from "../rules/engine.js";
@@ -13,10 +14,15 @@ import { rank } from "./views/foodTools.js";
 import { createReminder } from "../reminders/reminders.js";
 import { createTask } from "../tasks/tasks.js";
 import { createList } from "../shopping/lists.js";
-import { focusShoppingList } from "./views/shoppingView.js";
+import { persistList } from "./views/shoppingView.js";
 import { save } from "../health/records.js";
 import { todayIso } from "../core/locale.js";
-import { openAssistant } from "./assistant.js";
+
+const FAB = { idle: "idle", armed: "armed", open: "open" };
+let fabState = FAB.idle;
+let fabLockUntil = 0;
+let commandOpen = false;
+let fabButton = null;
 
 async function refreshBadge() {
   const count = await unreadCount();
@@ -24,6 +30,24 @@ async function refreshBadge() {
     el.textContent = count ? String(count) : "";
     el.hidden = !count;
   }
+}
+
+function paintFab() {
+  if (!fabButton) return;
+  fabButton.dataset.state = fabState;
+  fabButton.setAttribute("aria-pressed", fabState === FAB.armed ? "true" : "false");
+  fabButton.setAttribute("aria-expanded", fabState === FAB.open ? "true" : "false");
+  fabButton.setAttribute("aria-label", fabState === FAB.armed ? "Open search" : "Activate search");
+}
+
+function setFabState(next) {
+  fabState = next;
+  paintFab();
+}
+
+function resetFab() {
+  fabLockUntil = 0;
+  setFabState(FAB.idle);
 }
 
 export async function openNotifications() {
@@ -47,17 +71,62 @@ export async function openNotifications() {
 }
 
 export async function openCommandCenter() {
-  const field = h("input", { className: "field", ariaLabel: "Search commands and records", placeholder: "Search or type a command" });
-  const list = h("div", { className: "stack" });
-  const draw = async () => {
-    const results = await searchCommands(field.value);
-    list.replaceChildren(...results.slice(0, 16).map((item) => h("button", {
-      type: "button", className: "btn", textContent: item.label,
-      onclick: async () => { close(); try { await item.run?.(); } catch (e) { toast(e.message, "error"); } }
-    })));
+  if (commandOpen || document.querySelector("dialog.overlay--command[open]")) return;
+  commandOpen = true;
+  setFabState(FAB.open);
+  const field = h("input", { className: "field", ariaLabel: "Search commands and records", placeholder: "Search records or type a command", autocomplete: "off" });
+  const list = h("div", { className: "stack search-results", role: "listbox", ariaLabel: "Search results" });
+  let hits = [];
+  let active = 0;
+  const close = () => overlayClose();
+  const paint = () => {
+    const buttons = [...list.querySelectorAll(".search-hit")];
+    buttons.forEach((button, index) => button.classList.toggle("is-active", index === active));
+    buttons[active]?.scrollIntoView({ block: "nearest" });
   };
+  const draw = async () => {
+    const query = field.value.trim();
+    hits = await searchCommands(field.value);
+    active = 0;
+    if (!hits.length) {
+      list.replaceChildren(h("p", { className: "empty-state", textContent: query ? "No matching records or commands." : "Type to search records, or pick a command." }));
+      return;
+    }
+    if (!query) {
+      list.replaceChildren(
+        h("p", { className: "kpi-sub", textContent: "Type to search your records, or choose a command." }),
+        ...hits.slice(0, 16).map((item, index) => resultButton(item, index))
+      );
+      paint();
+      return;
+    }
+    list.replaceChildren(...hits.slice(0, 18).map((item, index) => resultButton(item, index)));
+    paint();
+  };
+  const resultButton = (item, index) => h("button", {
+    type: "button", className: "search-hit", role: "option",
+    onclick: async () => { close(); try { await item.run?.(); } catch (e) { toast(e.message, "error"); } }
+  },
+    h("span", { className: "badge-domain", textContent: item.type || (item.kind === "command" ? "Command" : "Record") }),
+    h("strong", { textContent: item.title || item.label }),
+    item.detail ? h("span", { className: "kpi-sub", textContent: item.detail }) : null
+  );
   field.oninput = () => { draw(); };
-  const close = openOverlay("Search", h("div", { className: "stack" }, field, list), undefined, { kind: "command" });
+  field.onkeydown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, Math.max(hits.length, 1) - 1); paint(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); paint(); }
+    if (e.key === "Enter") {
+      const item = hits[active];
+      if (!item) return;
+      e.preventDefault();
+      close();
+      Promise.resolve(item.run?.()).catch((err) => toast(err.message, "error"));
+    }
+  };
+  const overlayClose = openOverlay("Search", h("div", { className: "stack search-panel" }, field, list), () => {
+    commandOpen = false;
+    resetFab();
+  }, { kind: "command" });
   await draw();
   field.focus();
 }
@@ -101,7 +170,7 @@ export async function openQuickAdd() {
       ], savePersonalGoal, () => { location.hash = "#/goals"; });
     }],
     ["Reminder", () => formSheet("Add reminder", [input("title", "Title"), h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }), h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" })], createReminder, () => { location.hash = "#/reminders"; })],
-    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); focusShoppingList(id); }, () => { location.hash = "#/shopping"; })],
+    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; })],
     ["Journal entry", () => formSheet("Add journal entry", [
       h("input", { type: "date", name: "date", className: "field", ariaLabel: "Journal date", value: todayIso() }),
       input("title", "Journal title"),
@@ -116,10 +185,25 @@ export async function openQuickAdd() {
   ]);
 }
 
-export function mountShell({ getRoute }) {
-  const bubble = h("button", { type: "button", id: "ai-bubble", className: "ai-bubble", ariaLabel: "Open assistant", textContent: "AI" });
-  bubble.onclick = () => openAssistant({ route: getRoute?.() });
-  document.body.append(bubble);
+function onFabClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (Date.now() < fabLockUntil) return;
+  if (fabState === FAB.open || commandOpen) return;
+  if (fabState === FAB.idle) {
+    setFabState(FAB.armed);
+    fabLockUntil = Date.now() + 280;
+    return;
+  }
+  openCommandCenter();
+}
+
+export function mountShell() {
+  fabButton = h("button", { type: "button", id: "search-fab", className: "search-fab", ariaLabel: "Activate search", ariaPressed: "false", ariaExpanded: "false" });
+  fabButton.append(svgIcon("search", "search-fab__icon"));
+  fabButton.addEventListener("click", onFabClick);
+  document.body.append(fabButton);
+  paintFab();
 
   document.getElementById("open-command")?.addEventListener("click", openCommandCenter);
   document.getElementById("open-notify")?.addEventListener("click", openNotifications);
@@ -133,6 +217,9 @@ export function mountShell({ getRoute }) {
       e.preventDefault();
       openCommandCenter();
     }
+  });
+  addEventListener("hashchange", () => {
+    if (fabState === FAB.armed) resetFab();
   });
 
   on("*", (payload) => {

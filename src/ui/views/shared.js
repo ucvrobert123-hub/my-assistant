@@ -16,7 +16,7 @@ const LEADS = {
   "Weekly Review": "Ten slides built from this week’s stored records.",
   "Activity Calendar": "Days with records, shown without treating missing data as inactivity.",
   "Timeline & Journal": "A chronological record of activity and private notes.",
-  "Settings & Backup": "Local backup, restore, assistant provider, and notification controls.",
+  "Settings & Backup": "Local backup, restore, and notification controls.",
   Reminders: "One-time and recurring reminders stored on this device.",
   Planning: "Tasks, priorities, and routines for the days ahead.",
   Shopping: "Lists, templates, and optional Finance recording after you confirm."

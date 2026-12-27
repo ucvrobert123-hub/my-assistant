@@ -10,7 +10,7 @@ import { ensureDefaultList, createList, renameList, archiveList, duplicateList, 
 let currentListId = DEFAULT_LIST_ID;
 export const focusShoppingList = (id) => { if (id) currentListId = id; };
 
-async function persistList(id) {
+export async function persistList(id) {
   currentListId = id;
   await save("meta", { id: "shop:currentList", listId: id, updatedAt: new Date().toISOString() });
 }

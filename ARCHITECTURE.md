@@ -5,12 +5,12 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.2`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.3`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
 
-`index.html` provides the Obsidian shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, Notifications, and a floating assistant button mounted by `src/ui/shell.js`.
+`index.html` provides the Obsidian shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, and Notifications. `src/ui/shell.js` mounts one global floating Search control for every route.
 
 Primary routes: dashboard, finance, health.  
 Secondary routes: goals, shopping, reminders, planning, review, calendar, journal, settings.
@@ -21,7 +21,13 @@ Database name: `my-assistant-db`
 Current version: `3`  
 All stores use `keyPath: "id"`.
 
-Version 3 only creates missing stores. It does not delete existing records. V5.2 did not bump the schema. New settings live in `meta`. New financial writes use EUR. Historical RON records, if present, stay stored with their original currency.
+Version 3 only creates missing stores. It does not delete existing records. V5.3 did not bump the schema. New financial writes use EUR. Historical RON records, if present, stay stored with their original currency.
+
+On startup, V5.3 removes obsolete `ai:config` and `ai:secret` meta records and the session API key. Historical `conversations` rows, if present, stay in IndexedDB and in backups. The unused store is kept so existing databases and restore files still open.
+
+## Search
+
+`src/commands/registry.js` searches commands and stored records. `src/search/records.js` opens the matching record detail. The floating Search control uses one idle / armed / open state machine: first tap activates, second tap opens Search.
 
 ## Cross-module flow
 
@@ -35,18 +41,7 @@ Version 3 only creates missing stores. It does not delete existing records. V5.2
 
 ## Planning
 
-`src/planning/daily.js` builds a deterministic daily plan from open reminders, tasks, and goal deadlines. Planning and Dashboard use that plan when AI is unavailable.
-
-## Assistant
-
-- Provider config: `src/ai/provider.js`
-- Base context: `src/ai/context.js`
-- Query retrieval: `src/ai/retrieval.js`
-- Tools: `src/ai/tools.js`
-- UI: `src/ui/assistant.js`
-- Optional local proxy: `tools/ai-proxy.ps1`
-
-The assistant never receives unrestricted IndexedDB access. Tools call existing application services. Required tool arguments are validated. Non-read actions ask for confirmation in the assistant UI. Sensitive tools also refuse execution without confirmation. If no endpoint or proxy is configured, the UI shows an unavailable state.
+`src/planning/daily.js` builds a deterministic daily plan from open reminders, tasks, and goal deadlines.
 
 ## Backup
 

@@ -2,8 +2,6 @@
 
 ## External dependency
 
-- No AI provider is configured by default. The assistant correctly reports that it is unavailable.
-- Direct browser calls to many model APIs fail because of CORS or missing server-side secrets. Use `tools/ai-proxy.ps1` with `MY_ASSISTANT_AI_ENDPOINT` and `MY_ASSISTANT_AI_KEY`, then set the Settings proxy URL to `http://127.0.0.1:8787/v1/chat`.
 - Browser notifications depend on permission and browser support. Closed-app delivery is not guaranteed.
 - Background push is unavailable without a push server.
 
@@ -12,8 +10,13 @@
 - Historical RON records, if present in an older database, are preserved and shown with their original currency. They are not converted. New writes use EUR only.
 - Existing RON debts created before the V5.0 repair may still have opening entries stored with currency `EUR`. Those original records are left unchanged.
 - Backup JSON is not encrypted. Anyone with the file can read it.
-- An API key saved on this device remains readable to anyone who can open the same browser profile. Session-only storage is available only if the key is entered again after the tab closes.
 - Native Android packaging has not been built or tested.
+- Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
+
+## Resolved in V5.3
+
+- AI assistant, provider settings, proxy, and floating AI button removed
+- Global two-tap floating Search control added
 
 ## Resolved in V5.2
 

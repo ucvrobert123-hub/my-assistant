@@ -1,8 +1,8 @@
 # Development Status
 
-- Version: 5.2 Omega
+- Version: 5.3
 - Branch: `feature/omega-os`
-- Recovery point: `recovery/v5.1-fe3c054` at `fe3c05473ebbe4a3d8ada79752059e281365b752`
+- Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
 - Desktop copy: `C:\Users\Fasswhole\Desktop\MY ASSISTANT`
 
@@ -22,15 +22,16 @@
 - Shopping confirmations, persisted list selection, and reversed purchase history
 - Search and Quick Add open the actual creation workflows
 - Health no longer embeds Shopping
-- Service worker cache `my-assistant-v5.2`
+- AI assistant, provider settings, and proxy removed
+- Global two-tap floating Search control
+- Service worker cache `my-assistant-v5.3`
 
 ## Partial
 
-- Real model connection remains blocked until the user configures an endpoint, model, and optionally a proxy
 - Backup files remain unencrypted
 - Owner Brave / GitHub Pages IndexedDB was not opened or modified from this isolated browser session
+- Historical `conversations` rows, if present, stay stored and unused
 
 ## Not started or blocked
 
 - Native Android package
-- Connecting a live AI provider

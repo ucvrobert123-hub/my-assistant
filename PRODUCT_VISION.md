@@ -21,8 +21,6 @@ My Assistant is a local-first personal operating system. It stores money, health
 
 ## Current implementation boundary
 
-Version 5.0 adds reminders, planning, multi-list shopping, notifications, search, quick add, and a provider-based assistant shell on top of the working V4.2 finance, health, goals, calendar, journal, and weekly review modules.
+Version 5.3 keeps reminders, planning, multi-list shopping, notifications, search, and quick add on top of the working finance, health, goals, calendar, journal, and weekly review modules. The product has no AI assistant.
 
-A real language model is used only after the user configures an endpoint. Without that configuration the assistant reports that it is unavailable. Local search and commands still work.
-
-Version 5.0 is intended for daily use on this device: records persist, related modules stay in sync, and backup restore can recover a known-good file. External AI, background push, and native packaging remain outside the current local app.
+Local search and commands still work. Version 5.3 is intended for daily use on this device: records persist, related modules stay in sync, and backup restore can recover a known-good file. Background push and native packaging remain outside the current local app.

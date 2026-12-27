@@ -29,9 +29,9 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 ## Shell
 
 - Search, Quick add, and Notifications controls
-- Floating assistant button
+- Floating Search button with reduced idle opacity
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.2 EUR`
+- Version label `v5.3 EUR`
 
 ## Overlays
 

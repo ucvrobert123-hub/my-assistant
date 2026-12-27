@@ -1,14 +1,16 @@
 import { loadJournalData, events } from "../journal/journal.js";
 import { listReminders, createReminder } from "../reminders/reminders.js";
-import { listTasks } from "../tasks/tasks.js";
+import { listTasks, listRoutines } from "../tasks/tasks.js";
 import { all } from "../health/records.js";
 import { formSheet, input, select } from "../ui/components/forms.js";
 import { createList } from "../shopping/lists.js";
-import { focusShoppingList } from "../ui/views/shoppingView.js";
-import { load, post } from "../finance/service.js";
+import { persistList } from "../ui/views/shoppingView.js";
+import { load, post, remaining } from "../finance/service.js";
+import { formatAmount } from "../finance/money.js";
 import { todayIso } from "../core/locale.js";
 import { savePersonalGoal } from "../goals/personal.js";
 import { h } from "../ui/views/shared.js";
+import { openSearchRecord } from "../search/records.js";
 
 async function createExpense() {
   const data = await load();
@@ -48,38 +50,88 @@ export const COMMANDS = [
     select("category", "Category", [["personal", "Personal"], ["financial", "Financial"], ["health", "Health"]]),
     h("input", { type: "date", name: "deadline", className: "field", ariaLabel: "Deadline, optional" })
   ], savePersonalGoal, () => { location.hash = "#/goals"; }) },
-  { id: "create.list", label: "Create shopping list", keywords: "create shopping list", run: () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); focusShoppingList(id); }, () => { location.hash = "#/shopping"; }) },
-  { id: "show.weight", label: "Show my weight history", keywords: "weight history", run: () => { location.hash = "#/health"; } },
-  { id: "open.assistant", label: "Launch assistant", keywords: "assistant ai chat", run: () => document.getElementById("ai-bubble")?.click() }
+  { id: "create.list", label: "Create shopping list", keywords: "create shopping list", run: () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; }) },
+  { id: "show.weight", label: "Show my weight history", keywords: "weight history", run: () => { location.hash = "#/health"; } }
 ];
 
-const DOMAIN_HREF = {
-  Finance: "#/finance", Shopping: "#/shopping", Journal: "#/journal", Goals: "#/goals",
-  Health: "#/health", Food: "#/health", Workouts: "#/health", Reminders: "#/reminders", Planning: "#/planning"
-};
+const hit = (q, ...parts) => parts.filter(Boolean).join(" ").toLowerCase().includes(q);
+const take = (rows, n = 6) => rows.slice(0, n);
+const record = (kind, id, type, title, detail) => ({
+  kind: "record", id, type, title, detail, label: `${type}: ${title}`,
+  run: () => openSearchRecord(kind, id)
+});
 
 export async function searchCommands(query) {
   const q = String(query || "").trim().toLowerCase();
-  const commands = COMMANDS.filter((c) => !q || `${c.label} ${c.keywords}`.toLowerCase().includes(q)).map((c) => ({ kind: "command", ...c }));
+  const commands = COMMANDS.filter((c) => !q || `${c.label} ${c.keywords}`.toLowerCase().includes(q))
+    .map((c) => ({ kind: "command", type: "Command", title: c.label, detail: "Action", label: c.label, run: c.run }));
   if (!q) return commands;
-  const [journal, reminders, tasks, meta] = await Promise.all([loadJournalData(), listReminders(), listTasks(), all("meta")]);
-  const hits = [
-    ...events(journal).filter((e) => `${e.title} ${e.detail}`.toLowerCase().includes(q)).slice(0, 8).map((e) => ({ kind: "record", id: e.id, label: `${e.domain}: ${e.title}`, run: () => { location.hash = DOMAIN_HREF[e.domain] || "#/journal"; } })),
-    ...reminders.filter((r) => r.title.toLowerCase().includes(q)).slice(0, 5).map((r) => ({ kind: "record", id: r.id, label: `Reminder: ${r.title}`, run: () => { location.hash = "#/reminders"; } })),
-    ...tasks.filter((t) => t.title.toLowerCase().includes(q)).slice(0, 5).map((t) => ({ kind: "record", id: t.id, label: `Task: ${t.title}`, run: () => { location.hash = "#/planning"; } })),
-    ...meta.filter((m) => m.id.startsWith("goal:") && m.name.toLowerCase().includes(q)).slice(0, 5).map((g) => ({ kind: "record", id: g.id, label: `Goal: ${g.name}`, run: () => { location.hash = "#/goals"; } }))
-  ];
-  return [...commands, ...hits];
-}
 
-export function matchSpokenCommand(text) {
-  const q = String(text || "").trim().toLowerCase();
-  if (!q) return null;
-  if (/create (an )?expense|i spent/.test(q)) return COMMANDS.find((c) => c.id === "create.expense");
-  if (/open my debts|show debts/.test(q)) return COMMANDS.find((c) => c.id === "nav.finance");
-  if (/add a reminder|remind me/.test(q)) return COMMANDS.find((c) => c.id === "create.reminder");
-  if (/create shopping list/.test(q)) return COMMANDS.find((c) => c.id === "create.list");
-  if (/weight history/.test(q)) return COMMANDS.find((c) => c.id === "show.weight");
-  if (/weekly review/.test(q)) return COMMANDS.find((c) => c.id === "nav.review");
-  return COMMANDS.find((c) => q.includes(c.label.toLowerCase()) || c.keywords.split(" ").some((k) => q === k));
+  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts] = await Promise.all([
+    loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
+    all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions")
+  ]);
+
+  const records = [
+    ...take(finance.operations.filter((op) => hit(q, op.description, op.type, op.occurredOn)).map((op) => {
+      const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
+      const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
+      return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
+    })),
+    ...take(finance.accounts.filter((account) => hit(q, account.name, account.currency, account.type)).map((account) =>
+      record("account", account.id, "Account", account.name, `${account.currency}${account.archived ? " · archived" : ""}`))),
+    ...take(finance.savings_goals.filter((goal) => hit(q, goal.name, goal.kind)).map((goal) =>
+      record("savings", goal.id, "Savings goal", goal.name, goal.currency))),
+    ...take(finance.budgets.filter((budget) => {
+      const category = finance.categories.find((row) => row.id === budget.categoryId)?.name;
+      return hit(q, category, budget.period, budget.categoryId);
+    }).map((budget) => {
+      const category = finance.categories.find((row) => row.id === budget.categoryId)?.name || "Budget";
+      return record("budget", budget.id, "Budget", category, budget.period || "Current period");
+    })),
+    ...take(finance.debts.filter((debt) => hit(q, debt.name, debt.direction, debt.currency)).map((debt) =>
+      record("debt", debt.id, "Debt", debt.name, `${debt.direction === "receivable" ? "Owed to me" : "I owe"} · ${formatAmount(remaining(finance.debt_entries, debt.id), debt.currency)} left`))),
+    ...take(finance.debt_entries.filter((entry) => {
+      const op = finance.operations.find((row) => row.id === entry.operationId);
+      const debt = finance.debts.find((row) => row.id === entry.debtId);
+      return op && (op.type === "debt_payment" || op.type === "debt_receipt") && hit(q, debt?.name, op.description, op.occurredOn, "repayment");
+    }).map((entry) => {
+      const op = finance.operations.find((row) => row.id === entry.operationId);
+      const debt = finance.debts.find((row) => row.id === entry.debtId);
+      return record("repayment", entry.id, "Repayment", debt?.name || "Repayment", [op?.occurredOn, formatAmount(entry.deltaMinor, debt?.currency || "EUR")].filter(Boolean).join(" · "));
+    })),
+    ...take(tasks.filter((task) => hit(q, task.title, task.notes, task.priority)).map((task) =>
+      record("task", task.id, "Task", task.title, [task.completed ? "Completed" : "Open", task.dueDate].filter(Boolean).join(" · ")))),
+    ...take(routines.filter((routine) => hit(q, routine.name, ...(routine.items || []))).map((routine) =>
+      record("routine", routine.id, "Routine", routine.name, `${(routine.items || []).length} items`))),
+    ...take(reminders.filter((reminder) => hit(q, reminder.title, reminder.description, reminder.category)).map((reminder) =>
+      record("reminder", reminder.id, "Reminder", reminder.title, [reminder.date, reminder.time].filter(Boolean).join(" · ")))),
+    ...take(meta.filter((row) => row.id.startsWith("journal:") && hit(q, row.title, row.body, row.mood)).map((entry) =>
+      record("journal", entry.id, "Journal", entry.title, entry.date))),
+    ...take(meta.filter((row) => row.id.startsWith("goal:") && hit(q, row.name, row.description, row.category)).map((goal) =>
+      record("goal", goal.id, "Goal", goal.name, goal.status || "active"))),
+    ...take(lists.filter((list) => hit(q, list.name)).map((list) =>
+      record("shopping-list", list.id, "Shopping list", list.name, list.archived ? "Archived" : "Active"))),
+    ...take(items.filter((item) => hit(q, item.name, item.category, item.notes, item.quantity)).map((item) =>
+      record("shopping-item", item.id, "Shopping item", item.name, [item.quantity, item.unit, item.category].filter(Boolean).join(" · ")))),
+    ...take(meta.filter((row) => row.id.startsWith("weight:") && hit(q, row.kg, row.date, "weight")).map((row) =>
+      record("weight", row.id, "Weight", `${row.kg} kg`, row.date))),
+    ...take(foods.filter((food) => hit(q, food.name)).map((food) =>
+      record("food", food.id, "Food", food.name, food.estimate ? "Estimate" : "Food"))),
+    ...take(meals.filter((meal) => hit(q, meal.name, meal.meal, meal.date)).map((meal) =>
+      record("meal", meal.id, "Meal", meal.name, `${meal.meal} · ${meal.date}`))),
+    ...take(workouts.filter((session) => hit(q, session.name, session.date, session.status)).map((session) =>
+      record("workout", session.id, "Workout", session.name || "Workout", [session.date, session.status].filter(Boolean).join(" · ")))),
+    ...take(events(journal).filter((event) => event.domain === "Finance" && hit(q, event.title, event.detail)).map((event) =>
+      record("transaction", event.id, "Transaction", event.title, event.detail)), 4)
+  ];
+
+  const seen = new Set();
+  const unique = records.filter((row) => {
+    const key = `${row.type}:${row.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return [...commands, ...unique];
 }
