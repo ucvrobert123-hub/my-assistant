@@ -27,7 +27,7 @@ export const journalView = {
       const all = events(data).sort((a, b) => b.date.localeCompare(a.date));
       const journals = data.meta.filter((m) => m.id.startsWith("journal:"));
       const search = input("search", "Search timeline & journal");
-      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Journal"].map((d) => [d, d]));
+      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Journal", "Reminders", "Planning"].map((d) => [d, d]));
       const grouping = select("group", "Group by", [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]]);
       const period = periodPicker(() => draw());
       const list = h("div", { className: "stack" });

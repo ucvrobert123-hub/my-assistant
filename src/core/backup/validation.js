@@ -1,4 +1,6 @@
-export const STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines".split(" ");
+export const LEGACY_STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines".split(" ");
+export const EXTRA_STORES = "shopping_lists reminders tasks notifications conversations".split(" ");
+export const STORES = [...LEGACY_STORES, ...EXTRA_STORES];
 
 export async function checksum(data) {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
@@ -6,12 +8,21 @@ export async function checksum(data) {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+const recordsOk = (rows) => Array.isArray(rows) && rows.every((r) => typeof r?.id === "string" && r.id.length > 0);
+
 export async function validate(backup) {
   const check = (ok, message) => { if (!ok) throw new Error(`Backup rejected: ${message}.`); };
-  check(backup?.app === "my-assistant" && backup.format === 1 && backup.dbVersion === 1, "unsupported file or version");
-  const data = backup.data;
-  check(data && STORES.every((n) => Array.isArray(data[n]) && data[n].every((r) => typeof r?.id === "string" && r.id.length > 0)), "missing or malformed data");
-  check(backup.checksum === await checksum(data), "checksum does not match");
+  check(backup?.app === "my-assistant" && backup.format === 1 && (backup.dbVersion === 1 || backup.dbVersion === 3), "unsupported file or version");
+  const data = { ...(backup.data || {}) };
+  check(LEGACY_STORES.every((n) => recordsOk(data[n])), "missing or malformed data");
+  for (const n of EXTRA_STORES) {
+    if (data[n] == null) data[n] = [];
+    check(recordsOk(data[n]), `malformed ${n} data`);
+  }
+  const checksumSource = backup.dbVersion === 1
+    ? Object.fromEntries(LEGACY_STORES.map((n) => [n, backup.data[n]]))
+    : Object.fromEntries(STORES.map((n) => [n, data[n]]));
+  check(backup.checksum === await checksum(checksumSource), "checksum does not match");
   const ids = (n) => new Set(data[n].map((r) => r.id));
   const operations = ids("operations"), accounts = ids("accounts");
   check(data.ledger_transactions.every((r) => operations.has(r.operationId) && accounts.has(r.accountId) && Number.isSafeInteger(r.amountMinor)), "invalid ledger entry");

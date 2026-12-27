@@ -15,7 +15,7 @@ export async function exportBackup() {
       req.onerror = () => fail(req.error);
     }
   });
-  const backup = { app: "my-assistant", format: 1, dbVersion: 1, exportedAt: new Date().toISOString(), data, checksum: await checksum(data) };
+  const backup = { app: "my-assistant", format: 1, dbVersion: 3, exportedAt: new Date().toISOString(), data, checksum: await checksum(data) };
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
   Object.assign(document.createElement("a"), { href: url, download: `my-assistant-${backup.exportedAt.replace(/[:.]/g, "-")}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);

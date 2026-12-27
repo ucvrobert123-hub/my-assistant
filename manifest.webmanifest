@@ -1,7 +1,7 @@
 {
   "name": "My Assistant",
   "short_name": "My Assistant",
-  "description": "Personal operating system for Dashboard, Finance, and Health.",
+  "description": "Personal operating system for money, health, planning, and daily decisions.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

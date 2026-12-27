@@ -1,47 +1,105 @@
 import { h } from "./shared.js";
 import { button, line, section, act } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
-import { all, save, remove } from "../../health/records.js";
+import { all } from "../../health/records.js";
 import { checkout } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
-import { toast } from "../components/overlay.js";
+import { confirmAction, toast, openMenu } from "../components/overlay.js";
+import { ensureDefaultList, createList, renameList, archiveList, duplicateList, addItem, updateItem, setPurchased, removeItem, applyTemplate, TEMPLATES, DEFAULT_LIST_ID } from "../../shopping/lists.js";
 
-async function addItem(id, { name, category, quantity }) {
-  if (!name.trim()) throw new Error("Enter an item name.");
-  const record = { id, name: name.trim(), category: category.trim() || "Other", quantity: quantity.trim(), purchased: false, linkedTransactionId: null };
-  await save("shopping_items", record);
-  await save("meta", { id: `shop_tpl:${record.name.toLowerCase()}`, name: record.name, category: record.category, quantity: record.quantity });
+let currentListId = DEFAULT_LIST_ID;
+
+async function addShoppingItem(id, data) {
+  await addItem(id, { ...data, listId: currentListId });
 }
 
 export const shoppingView = () => section(async (refresh) => {
-  const [items, accounts, meta] = [
+  await ensureDefaultList();
+  const [lists, items, accounts, meta] = [
+    await all("shopping_lists"),
     await all("shopping_items"),
     (await all("accounts")).filter((a) => a.currency === BASE_CURRENCY),
     await all("meta")
   ];
-  const templates = meta.filter((m) => m.id.startsWith("shop_tpl:"));
-  const open = items.filter((i) => !i.linkedTransactionId).sort((a, b) => a.category.localeCompare(b.category));
+  const activeLists = lists.filter((l) => !l.archived);
+  if (!activeLists.some((l) => l.id === currentListId)) currentListId = activeLists[0]?.id || DEFAULT_LIST_ID;
+  const current = lists.find((l) => l.id === currentListId);
+  const open = items.filter((i) => (i.listId || DEFAULT_LIST_ID) === currentListId && !i.linkedTransactionId)
+    .sort((a, b) => a.category.localeCompare(b.category) || (a.sort || 0) - (b.sort || 0));
   const bought = open.filter((i) => i.purchased);
-  const parts = [button("Add item", () => formSheet("Add item", [input("name", "Item name"), input("category", "Category"), input("quantity", "Quantity and unit")], addItem, refresh))];
-  if (bought.length && accounts.length) parts.push(button("Record purchase (EUR)", () => formSheet("Record purchase (EUR)",
-    [select("accountId", "Paid from", accounts.map((a) => [a.id, `${a.name} (EUR)`])), ...bought.map((i) => input(i.id, `Price paid for ${i.name} (EUR)`, "decimal"))], checkout, refresh)));
-  parts.push(...open.map((i) => {
-    const box = h("input", { type: "checkbox", checked: i.purchased, ariaLabel: `Bought ${i.name}`, onchange: act(refresh, () => save("shopping_items", { ...i, purchased: box.checked })) });
-    return line(`${i.category}: ${i.name} ${i.quantity}`, h("label", { className: "btn" }, box), button("Delete", act(refresh, () => remove("shopping_items", i.id))));
-  }));
-  if (!open.length) parts.push(h("p", { textContent: "Your list is empty." }));
-
+  const remaining = open.length - bought.length;
+  const templates = meta.filter((m) => m.id.startsWith("shop_tpl:"));
+  const parts = [
+    h("div", { className: "row" },
+      select("listId", "List", activeLists.map((l) => [l.id, l.name])),
+      button("New list", () => formSheet("New shopping list", [input("name", "List name")], createList, refresh)),
+      button("Templates", () => openMenu("List templates", Object.entries(TEMPLATES).map(([key, t]) => [t.name, async () => { currentListId = await applyTemplate(null, key); toast("Template list created."); await refresh(); }])))
+    ),
+    h("div", { className: "panel" },
+      h("div", { className: "row" }, h("strong", { textContent: current?.name || "Shopping list" }), h("span", { className: "kpi-sub", textContent: `${bought.length} done · ${remaining} remaining` })),
+      h("progress", { max: Math.max(open.length, 1), value: bought.length, ariaLabel: "List completion" }),
+      h("div", { className: "row" },
+        button("Add item", () => formSheet("Add item", [input("name", "Item name"), input("quantity", "Quantity"), input("unit", "Unit, optional"), input("category", "Category"), input("notes", "Notes, optional")], addShoppingItem, refresh)),
+        button("List actions", () => openMenu(current?.name || "List", [
+          ["Rename", () => formSheet("Rename list", [input("name", "List name")], (_, d) => renameList(currentListId, d.name), refresh)],
+          ["Duplicate", async () => { currentListId = await duplicateList(currentListId); toast("List duplicated."); await refresh(); }],
+          ["Archive", async () => { await archiveList(currentListId, true); toast("List archived."); await refresh(); }]
+        ]))
+      )
+    )
+  ];
+  const listSelect = parts[0].querySelector("select");
+  if (listSelect) {
+    listSelect.value = currentListId;
+    listSelect.onchange = async () => { currentListId = listSelect.value; await refresh(); };
+  }
+  if (bought.length && accounts.length) {
+    parts.push(button("Record purchase in Finance (EUR)", () => formSheet("Record purchase (EUR)",
+      [select("accountId", "Paid from", accounts.map((a) => [a.id, `${a.name} (EUR)`])), ...bought.map((i) => input(i.id, `Price paid for ${i.name} (EUR)`, "decimal"))],
+      async (id, data) => {
+        if (!(await confirmAction("Record spending", "This creates one Finance expense for the purchased items. It will not be recorded twice.", "Record"))) throw new Error("Recording cancelled.");
+        await checkout(id, data);
+      }, refresh)));
+  }
+  const groups = new Map();
+  for (const item of open) groups.set(item.category, [...(groups.get(item.category) || []), item]);
+  for (const [category, rows] of groups) {
+    parts.push(h("h2", { className: "section-heading", textContent: category }));
+    for (const item of rows) {
+      const box = h("input", { type: "checkbox", checked: item.purchased, ariaLabel: `Bought ${item.name}`, onchange: act(refresh, () => setPurchased(item.id, box.checked)) });
+      parts.push(line(`${item.name} ${[item.quantity, item.unit].filter(Boolean).join(" ")}`.trim(),
+        h("label", { className: "btn" }, box),
+        button("Edit", () => {
+          const fields = [input("name", "Item name"), input("quantity", "Quantity"), input("unit", "Unit, optional"), input("category", "Category"), input("notes", "Notes, optional")];
+          fields.forEach((f) => { if (item[f.name] != null) f.value = item[f.name]; });
+          formSheet("Edit item", fields, (_, d) => updateItem(item.id, d), refresh);
+        }),
+        button("Delete", act(refresh, () => removeItem(item.id)))));
+    }
+  }
+  if (!open.length) parts.push(h("p", { className: "empty-state", textContent: "This list is empty." }));
   if (templates.length) {
     parts.push(h("h2", { className: "section-heading", textContent: "Reusable items" }),
       ...templates.slice(0, 12).map((t) => line(`${t.category}: ${t.name} ${t.quantity}`, button("Re-add", async () => {
-        await save("shopping_items", { id: crypto.randomUUID(), name: t.name, category: t.category, quantity: t.quantity, purchased: false, linkedTransactionId: null });
+        await addItem(crypto.randomUUID(), { listId: currentListId, name: t.name, category: t.category, quantity: t.quantity });
         toast("Added to shopping list.");
         await refresh();
       }))));
   }
-
   const history = (await all("shopping_checkouts")).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   parts.push(h("h2", { className: "section-heading", textContent: "Purchase history" }),
     ...history.map((c) => line(`${c.createdAt.slice(0, 10)}: ${formatAmount(c.totalMinor, c.currency)}`)));
   return parts;
 });
+
+export const shoppingRouteView = {
+  id: "shopping", label: "Shopping", title: "Shopping — My Assistant",
+  render() {
+    return h("section", { className: "view" },
+      h("header", { className: "view-header" },
+        h("h1", { className: "view-title", textContent: "Shopping" }),
+        h("p", { className: "view-lead", textContent: "Lists, templates, and optional Finance recording after you confirm." })
+      ),
+      shoppingView());
+  }
+};

@@ -45,7 +45,7 @@ export const goalCenterView = {
       cards.push(h("div", { className: "row" },
         h("button", { type: "button", className: "btn btn--primary", textContent: "Add personal goal", onclick: () => formSheet("Add personal goal", [
           input("name", "Title"), input("description", "Description, optional"),
-          select("category", "Category", [["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
+          select("category", "Category", [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
           input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"), input("deadline", "Deadline YYYY-MM-DD, optional")
         ], async (id, d) => {
           if (!d.name?.trim()) throw new Error("Enter a goal title.");
@@ -60,7 +60,7 @@ export const goalCenterView = {
           h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => {
             const fields = [
               input("name", "Title"), input("description", "Description, optional"),
-              select("category", "Category", [["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
+              select("category", "Category", [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
               input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"), input("deadline", "Deadline YYYY-MM-DD, optional")
             ];
             fields.forEach((f) => { if (g[f.name] != null) f.value = g[f.name]; });

@@ -10,12 +10,11 @@ import { openOverlay, openMenu } from "../components/overlay.js";
 import { financeOverviewSlides } from "./financeSlides.js";
 import { healthOverviewSlides } from "./healthSlides.js";
 import { svgSparkline } from "../components/kit_signature.js";
-
-function greetingForHour(hour) {
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
+import { greetingForHour, formatDate, todayIso } from "../../core/locale.js";
+import { listReminders, dueState } from "../../reminders/reminders.js";
+import { listTasks } from "../../tasks/tasks.js";
+import { all as readStore } from "../../health/records.js";
+import { ensureDefaultList } from "../../shopping/lists.js";
 
 function dailySlides({ fin, food, meta, sessions, programs, today }) {
   const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
@@ -45,15 +44,20 @@ export const dashboardView = {
   id: "dashboard", label: "Dashboard", title: "Dashboard — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingSkeleton(4));
-    const now = new Date();
-    const today = now.toLocaleDateString("en-CA");
-    const month = today.slice(0, 7);
-    const dateLabel = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    let now = new Date();
+    let today = todayIso(now);
+    let month = today.slice(0, 7);
+    let dateLabel = formatDate(now);
 
     const loadAll = async () => {
       try {
-        const [fin, food, meta, sessions, programs, jData] = await Promise.all([
-          load(), loadFood(), all("meta"), all("workout_sessions"), all("workout_programs"), loadJournalData()
+        now = new Date();
+        today = todayIso(now);
+        month = today.slice(0, 7);
+        dateLabel = formatDate(now);
+        await ensureDefaultList();
+        const [fin, food, meta, sessions, programs, jData, reminders, tasks, shopItems] = await Promise.all([
+          load(), loadFood(), all("meta"), all("workout_sessions"), all("workout_programs"), loadJournalData(), listReminders(), listTasks(), readStore("shopping_items")
         ]);
         const currencyTotals = CURRENCIES.map(([currency]) => {
           const accounts = fin.accounts.filter((a) => a.currency === currency);
@@ -94,7 +98,10 @@ export const dashboardView = {
               ["Record weight", () => { location.hash = "#/health"; }],
               ["Add income or expense", () => { location.hash = "#/finance"; }],
               ["Write journal", () => { location.hash = "#/journal"; }],
-              ["Open goals", () => { location.hash = "#/goals"; }]
+              ["Open goals", () => { location.hash = "#/goals"; }],
+              ["Add reminder", () => { location.hash = "#/reminders"; }],
+              ["Open shopping", () => { location.hash = "#/shopping"; }],
+              ["Open planning", () => { location.hash = "#/planning"; }]
             ]) }),
             h("button", { type: "button", className: "btn", textContent: "Financial Briefing", onclick: () => present("Financial Briefing", financeOverviewSlides(fin)) }),
             h("a", { className: "ghost-link", href: "#/finance", textContent: "Open Finance" }),
@@ -191,6 +198,18 @@ export const dashboardView = {
           weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : h("p", { className: "kpi-sub", textContent: weights.length ? "Add another measurement to draw the weight trend." : "Record a weight to start the journey." })
         );
 
+        const dueReminders = reminders.filter((r) => !r.completed && ["overdue", "due", "today"].includes(dueState(r, today)));
+        const openTasks = tasks.filter((t) => !t.completed);
+        const openShop = shopItems.filter((i) => !i.purchased && !i.linkedTransactionId);
+        const planCard = h("section", { className: "panel" },
+          h("h2", { className: "section-heading", textContent: "Today" }),
+          h("div", { className: "stat-grid" },
+            h("a", { className: "stat-card", href: "#/reminders" }, h("span", { className: "kpi-sub", textContent: "Reminders due" }), h("strong", { className: "kpi-value", textContent: String(dueReminders.length) }), h("span", { className: "kpi-sub", textContent: dueReminders[0]?.title || "None due" })),
+            h("a", { className: "stat-card", href: "#/planning" }, h("span", { className: "kpi-sub", textContent: "Open tasks" }), h("strong", { className: "kpi-value", textContent: String(openTasks.length) }), h("span", { className: "kpi-sub", textContent: openTasks[0]?.title || "No open tasks" })),
+            h("a", { className: "stat-card", href: "#/shopping" }, h("span", { className: "kpi-sub", textContent: "Shopping remaining" }), h("strong", { className: "kpi-value", textContent: String(openShop.length) }), h("span", { className: "kpi-sub", textContent: openShop[0]?.name || "List is clear" }))
+          )
+        );
+
         const quickActions = h("section", { className: "panel" },
           h("h2", { className: "section-heading", textContent: "Quick Destinations" }),
           h("div", { className: "shortcut-grid" },
@@ -198,7 +217,10 @@ export const dashboardView = {
               ["Goal Center", "#/goals", "target"],
               ["Weekly Review", "#/review", "spark"],
               ["Life Timeline", "#/journal", "timeline"],
-              ["Activity Calendar", "#/calendar", "calendar"]
+              ["Activity Calendar", "#/calendar", "calendar"],
+              ["Reminders", "#/reminders", "calendar"],
+              ["Shopping", "#/shopping", "spark"],
+              ["Planning", "#/planning", "target"]
             ].map(([label, href, icon]) => h("a", { className: "ghost-link", href }, svgIcon(icon, "nav-link__icon"), h("span", { textContent: label })))
           )
         );
@@ -220,13 +242,18 @@ export const dashboardView = {
             : emptyState({ title: "No recent activity", description: "Transactions, meals, workouts, and goals appear here automatically.", actionLabel: "Open Timeline", onAction: () => { location.hash = "#/journal"; } })
         );
 
-        body.replaceChildren(hero, financeCards, bento, healthCard, goalsCard, quickActions, activityCard);
+        body.replaceChildren(hero, planCard, financeCards, bento, healthCard, goalsCard, quickActions, activityCard);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }
     };
 
     loadAll();
+    const tick = setInterval(() => {
+      const hour = new Date().getHours();
+      if (hour !== now.getHours() || todayIso() !== today) loadAll();
+    }, 60000);
+    body.addEventListener("dashboard-stop", () => clearInterval(tick));
     return view("Dashboard", body);
   }
 };

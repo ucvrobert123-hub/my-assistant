@@ -8,7 +8,11 @@ import { settingsView } from "./ui/views/settingsView.js";
 import { goalCenterView } from "./ui/views/goalCenterView.js";
 import { weeklyReviewView } from "./ui/views/weeklyReviewView.js";
 import { activityCalendarView } from "./ui/views/activityCalendarView.js";
+import { remindersView } from "./ui/views/remindersView.js";
+import { planningView } from "./ui/views/planningView.js";
+import { shoppingRouteView } from "./ui/views/shoppingView.js";
 import { openMenu } from "./ui/components/overlay.js";
+import { mountShell } from "./ui/shell.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -18,11 +22,14 @@ const routes = Object.freeze({
   [journalView.id]: journalView,
   [goalCenterView.id]: goalCenterView,
   [weeklyReviewView.id]: weeklyReviewView,
-  [activityCalendarView.id]: activityCalendarView
+  [activityCalendarView.id]: activityCalendarView,
+  [remindersView.id]: remindersView,
+  [planningView.id]: planningView,
+  [shoppingRouteView.id]: shoppingRouteView
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
-const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings"]);
+const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "planning", "shopping"]);
 
 function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
   for (const link of navLinks) {
@@ -54,16 +61,21 @@ function initApp() {
   document.getElementById("nav-more")?.addEventListener("click", () => {
     openMenu("More", [
       ["Goal Center", () => { location.hash = "#/goals"; }],
+      ["Shopping", () => { location.hash = "#/shopping"; }],
+      ["Reminders", () => { location.hash = "#/reminders"; }],
+      ["Planning", () => { location.hash = "#/planning"; }],
       ["Weekly Review", () => { location.hash = "#/review"; }],
       ["Activity Calendar", () => { location.hash = "#/calendar"; }],
       ["Timeline & Journal", () => { location.hash = "#/journal"; }],
       ["Settings & Backup", () => { location.hash = "#/settings"; }]
     ]);
   });
+  let currentRoute = DEFAULT_ROUTE;
   const router = createRouter({
     routes,
     defaultRoute: DEFAULT_ROUTE,
     onRouteChange(route, { isInitial }) {
+      currentRoute = route.id;
       updateNavigation(route, navLinks, mobileSectionLabel, shell);
       renderView(route, contentContainer);
       if (!isInitial) window.scrollTo({ top: 0, behavior: "auto" });
@@ -71,6 +83,7 @@ function initApp() {
   });
   document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
   router.start();
+  mountShell({ getRoute: () => currentRoute });
   registerServiceWorker();
 }
 

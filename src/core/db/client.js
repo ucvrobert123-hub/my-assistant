@@ -1,6 +1,6 @@
-const STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines".split(" ");
+const STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines shopping_lists reminders tasks notifications conversations".split(" ");
 const DB_NAME = "my-assistant-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 let opening;
 
 function ensureIndexes(store, name) {

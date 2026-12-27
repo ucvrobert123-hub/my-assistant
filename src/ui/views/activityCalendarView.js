@@ -2,7 +2,7 @@ import { h, view } from "./shared.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { openOverlay } from "../components/overlay.js";
 
-const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals"];
+const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Reminders", "Planning", "Journal"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 

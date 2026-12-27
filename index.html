@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -26,6 +26,11 @@
         <span class="brand__name">My Assistant</span>
       </a>
       <span class="mobile-header__section" id="mobile-section-label">Dashboard</span>
+      <div class="shell-actions">
+        <button type="button" class="icon-btn" id="open-command" aria-label="Search">Search</button>
+        <button type="button" class="icon-btn" id="open-quick" aria-label="Quick add">Add</button>
+        <button type="button" class="icon-btn" id="open-notify" aria-label="Notifications">Alerts<span class="notify-count" data-notify-count hidden></span></button>
+      </div>
     </header>
 
     <aside class="app-sidebar" aria-label="Primary navigation">
@@ -75,14 +80,22 @@
       </nav>
 
       <div class="sidebar-footer">
+        <div class="shell-actions shell-actions--desktop">
+          <button type="button" class="btn" id="open-command-desktop">Search</button>
+          <button type="button" class="btn" id="open-quick-desktop">Quick add</button>
+          <button type="button" class="btn" id="open-notify-desktop">Notifications<span class="notify-count" data-notify-count hidden></span></button>
+        </div>
         <a class="sidebar-secondary-link" href="#/goals" data-route="goals">Goal Center</a>
+        <a class="sidebar-secondary-link" href="#/shopping" data-route="shopping">Shopping</a>
+        <a class="sidebar-secondary-link" href="#/reminders" data-route="reminders">Reminders</a>
+        <a class="sidebar-secondary-link" href="#/planning" data-route="planning">Planning</a>
         <a class="sidebar-secondary-link" href="#/review" data-route="review">Weekly Review</a>
         <a class="sidebar-secondary-link" href="#/calendar" data-route="calendar">Activity Calendar</a>
         <a class="sidebar-secondary-link" href="#/journal" data-route="journal">Timeline &amp; Journal</a>
         <a class="sidebar-secondary-link" href="#/settings" data-route="settings">Settings &amp; Backup</a>
         <div class="sidebar-footer__meta">
           <span class="sidebar-footer__label">Obsidian</span>
-          <span class="sidebar-footer__version">v4.2 EUR/RON</span>
+          <span class="sidebar-footer__version">v5.0 EUR/RON</span>
         </div>
       </div>
     </aside>

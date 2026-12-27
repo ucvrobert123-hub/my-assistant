@@ -271,3 +271,20 @@ progress::-moz-progress-bar { background: linear-gradient(90deg, #A88B4E, #D8BE8
 .skeleton--row { height: 48px; width: 100%; }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .icon { width: 18px; height: 18px; flex-shrink: 0; }
+.ai-bubble {
+  position: fixed; right: 16px; bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px);
+  z-index: var(--z-bubble); width: 56px; height: 56px; border-radius: 50%;
+  border: 1px solid var(--color-accent-border); background: linear-gradient(160deg, #2a261c, #1b1c20);
+  color: var(--color-accent-bright); font-weight: var(--weight-semibold); letter-spacing: 0.08em;
+  box-shadow: 0 0 0 6px rgba(198, 169, 108, 0.08), 0 16px 32px rgba(0, 0, 0, 0.4);
+}
+.ai-bubble:hover { box-shadow: 0 0 0 8px rgba(198, 169, 108, 0.14), 0 18px 36px rgba(0, 0, 0, 0.46); }
+.assistant-log { max-height: 46vh; overflow: auto; }
+.assistant-msg { padding: 10px 12px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.assistant-msg--user { background: rgba(198, 169, 108, 0.08); }
+.assistant-composer { min-height: 84px; resize: vertical; }
+.timeline-item.is-unread { border-color: var(--color-accent-border); }
+.status-pill--warn { color: var(--color-warning); }
+@media (min-width: 768px) {
+  .ai-bubble { bottom: 24px; right: 24px; }
+}
