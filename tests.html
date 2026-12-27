@@ -13,6 +13,7 @@
     import { COMMANDS } from "./src/commands/registry.js";
     import { encryptBackup, decryptBackup } from "./src/core/backup/backup.js";
     import { countdownNotices, daysUntil } from "./src/planning/countdown.js";
+    import { readThemePreference, resolvedTheme, setThemePreference } from "./src/core/theme.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -84,6 +85,28 @@
       check("no countdown 4 days ahead", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-31", today: "2026-12-27", hour: 9, href: "#/planning" }).length === 0);
       check("due day waits for first slot", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-27", today: "2026-12-27", hour: 7, href: "#/planning" }).length === 0);
       check("due day repeats after later slots", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-27", today: "2026-12-27", hour: 16, href: "#/planning" }).length === 3);
+
+      const previousTheme = readThemePreference();
+      setThemePreference("light");
+      check("light theme persists", readThemePreference() === "light" && document.documentElement.dataset.theme === "light");
+      setThemePreference("dark");
+      check("dark theme persists", readThemePreference() === "dark" && document.documentElement.dataset.theme === "dark");
+      setThemePreference("system");
+      check("system theme follows device", readThemePreference() === "system" && ["light", "dark"].includes(resolvedTheme()));
+      setThemePreference(previousTheme);
+
+      const shell = await fetch("./src/ui/shell.js").then((r) => r.text());
+      const overlay = await fetch("./src/ui/components/overlay.js").then((r) => r.text());
+      const base = await fetch("./src/styles/base.css").then((r) => r.text());
+      const tokens = await fetch("./src/styles/tokens.css").then((r) => r.text());
+      const layout = await fetch("./src/styles/layout.css").then((r) => r.text());
+      check("search arm timeout stays 2.5s", shell.includes("FAB_ARM_MS = 2500") && shell.includes("openCommandCenter"));
+      check("search field keeps a dedicated class", shell.includes("field search-field"));
+      check("reduced motion stylesheet", base.includes("prefers-reduced-motion: reduce"));
+      check("overlay close skips motion when reduced", overlay.includes("prefers-reduced-motion: reduce") && overlay.includes("reduce ? 0 : 180"));
+      check("confirm dialogs keep a dedicated action row", overlay.includes("confirm-actions"));
+      check("paper and ink tokens remain", tokens.includes("--color-bg: #f3efe6") && tokens.includes("--color-bg: #161411"));
+      check("touch targets stay 44px", tokens.includes("--touch-min: 44px") && layout.includes("min-height: var(--touch-min)"));
     } catch (error) {
       check("suite crashed", false, error.message);
     }

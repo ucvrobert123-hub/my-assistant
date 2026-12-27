@@ -31,7 +31,9 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Search, Quick add, and Notifications controls
 - Floating Search button with reduced idle opacity
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.7 EUR`
+- Version label `v5.8 EUR`
+- Shared spacing, 44px touch targets, theme-aware borders, and short motion
+- Search overlay keeps the two-tap control and 2.5-second arm timeout
 - Appearance: Light, Dark, or System
 
 ## Overlays

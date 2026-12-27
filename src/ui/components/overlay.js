@@ -21,13 +21,14 @@ export function openOverlay(title, content, onClose, { kind } = {}) {
     dialog.classList.add("is-closing");
     removeEventListener("hashchange", dismiss);
     dialog.removeEventListener("keydown", trap);
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     setTimeout(() => {
       dialog.close();
       dialog.remove();
       if (!document.querySelector("dialog[open]")) document.body.style.overflow = "";
       opener?.focus?.();
       onClose?.(value);
-    }, 180);
+    }, reduce ? 0 : 180);
   };
   const dismiss = () => close();
   const trap = (e) => {
@@ -54,7 +55,7 @@ export function openOverlay(title, content, onClose, { kind } = {}) {
 export const confirmAction = (title, message, label) => new Promise((resolve) => {
   const yes = h("button", { type: "button", className: "btn btn--danger", textContent: label });
   const no = h("button", { type: "button", className: "btn", textContent: "Cancel" });
-  const close = openOverlay(title, h("div", { className: "stack" }, h("p", { textContent: message }), h("div", { className: "row" }, no, yes)), (v) => resolve(v === true), { kind: "confirm" });
+  const close = openOverlay(title, h("div", { className: "stack" }, h("p", { textContent: message }), h("div", { className: "confirm-actions" }, no, yes)), (v) => resolve(v === true), { kind: "confirm" });
   yes.onclick = () => close(true);
   no.onclick = () => close(false);
 });

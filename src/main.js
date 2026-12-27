@@ -101,7 +101,7 @@ function initApp() {
           syncThemeControls();
         }
       })
-    ));
+    ), undefined, { kind: "menu" });
   });
   let currentRoute = DEFAULT_ROUTE;
   const router = createRouter({

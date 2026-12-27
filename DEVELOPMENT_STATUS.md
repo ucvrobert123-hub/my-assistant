@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.7
+- Version: 5.8
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -40,7 +40,8 @@
 - New compass app icon
 - Dated planning items notify from 3 days ahead until completed or deleted
 - Dashboard focuses on goals, food, and today's spending
-- Service worker cache `my-assistant-v5.7`
+- Shared visual polish for spacing, touch targets, overlays, Search, and theme switching
+- Service worker cache `my-assistant-v5.8`
 
 ## Partial
 

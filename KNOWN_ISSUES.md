@@ -13,6 +13,11 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Resolved in V5.8
+
+- Shared controls used mixed touch sizes, hardcoded status colours, and abrupt theme changes
+- Search overlay and toasts sat inconsistently on mobile and desktop
+
 ## Resolved in V5.7
 
 - Header Search stayed beside Add and Alerts after the floating Search control

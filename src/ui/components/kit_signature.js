@@ -52,6 +52,10 @@ export function emptyState({ title, description, actionLabel, onAction }) {
   );
 }
 
+export function loadingState(text = "Loading…") {
+  return h("p", { className: "loading-state", textContent: text, ariaBusy: "true" });
+}
+
 export function loadingSkeleton(lines = 3) {
   return h("div", { className: "panel stack", "aria-busy": "true" },
     ...Array.from({ length: lines }, (_, i) => h("div", { className: `skeleton skeleton--${i === 0 ? "title" : "row"}` }))

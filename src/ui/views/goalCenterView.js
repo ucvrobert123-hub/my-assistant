@@ -5,7 +5,7 @@ import { input, select, formSheet } from "../components/forms.js";
 import { present } from "../components/presentation.js";
 import { openOverlay, openMenu, confirmAction, toast } from "../components/overlay.js";
 import { goalSlides } from "./goalSlides.js";
-import { emptyState } from "../components/kit_signature.js";
+import { emptyState, loadingState } from "../components/kit_signature.js";
 import { listPersonalGoals, savePersonalGoal, setPersonalGoalStatus, deletePersonalGoal } from "../../goals/personal.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
@@ -35,7 +35,7 @@ function goalFields() {
 export const goalCenterView = {
   id: "goals", label: "Goal Center", title: "Goal Center — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading goals…"));
     const refresh = () => Promise.all([load(), listPersonalGoals()]).then(([data, personal]) => {
       const cards = [];
       const openCenter = () => present("Goal Center", [

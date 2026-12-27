@@ -90,3 +90,10 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Dated tasks and reminders notify 3 days ahead, daily, then several times on the due date until done or deleted
 - Dashboard now leads with goals, food eaten, and today's spendings
 - Cache bumped to `my-assistant-v5.7`
+
+## 2026-12-28 — Version 5.8
+
+- Polished shared Paper & Ink components without changing Dashboard layout
+- Raised touch targets, aligned overlays, Search, forms, and empty states
+- Theme switching now eases between Paper and Ink and still respects reduced motion
+- Cache bumped to `my-assistant-v5.8`

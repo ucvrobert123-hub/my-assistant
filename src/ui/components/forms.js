@@ -25,6 +25,8 @@ export function formSheet(title, fields, action, done) {
     event.preventDefault();
     saveBtn.disabled = true;
     saveBtn.classList.add("is-loading");
+    saveBtn.setAttribute("aria-busy", "true");
+    saveBtn.textContent = "Saving…";
     error.textContent = "";
     const data = Object.fromEntries(new FormData(form));
     for (const el of form.querySelectorAll("input, select, textarea")) {
@@ -37,6 +39,8 @@ export function formSheet(title, fields, action, done) {
       for (const el of form.querySelectorAll("input, select, textarea")) el.setAttribute("aria-invalid", "true");
       saveBtn.disabled = false;
       saveBtn.classList.remove("is-loading");
+      saveBtn.removeAttribute("aria-busy");
+      saveBtn.textContent = "Save";
       return;
     }
     close();

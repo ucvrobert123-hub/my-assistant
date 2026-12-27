@@ -7,6 +7,7 @@ import { save, remove } from "../../health/records.js";
 import { emit } from "../../core/events.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
+import { loadingState } from "../components/kit_signature.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -23,7 +24,7 @@ function groupKey(dateStr, mode) {
 export const journalView = {
   id: "journal", label: "Life Timeline", title: "Timeline & Journal — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { textContent: "Loading timeline…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading timeline…"));
 
     async function refresh() {
       const data = await loadJournalData();

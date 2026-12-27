@@ -1,7 +1,7 @@
 import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
-import { emptyState } from "../components/kit_signature.js";
+import { emptyState, loadingState } from "../components/kit_signature.js";
 import { listReminders, createReminder, updateReminder, completeReminder, deleteReminder, rescheduleReminder, dueState } from "../../reminders/reminders.js";
 import { todayIso } from "../../core/locale.js";
 import { bindLive } from "../../core/live.js";
@@ -26,7 +26,7 @@ const fields = (reminder = {}) => {
 export const remindersView = {
   id: "reminders", label: "Reminders", title: "Reminders — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading reminders…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading reminders…"));
     const refresh = async () => {
       const reminders = (await listReminders()).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
       const open = reminders.filter((r) => !r.completed);

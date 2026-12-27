@@ -9,7 +9,7 @@ import { present } from "../components/presentation.js";
 import { debtSlides, emergencyFundSlides, savingsSlides, budgetSlides, financeOverviewSlides } from "./financeSlides.js";
 import { load, openAccount, post, reverse, correct, balance, move, adjust, addCategory, monthly, updateAccount, archiveAccount, activeAccounts } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
-import { heroCard } from "../components/kit_signature.js";
+import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
@@ -27,7 +27,7 @@ function operationAmount(data, op) {
 export const financeView = {
   id: "finance", label: "Finance", title: "Finance — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading money…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading money…"));
     async function refresh() {
       const data = await load();
       const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
@@ -220,7 +220,7 @@ export const financeView = {
         ["Reports", reportSection(data)],
         ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list)]
       ].map(([title, el]) => h("details", { className: "card", "data-finance-section": title, open: true },
-        h("summary", { className: "row" }, h("strong", { textContent: title })), h("div", { className: "stack", style: "padding-bottom:16px" }, el)));
+        h("summary", { className: "row" }, h("strong", { textContent: title })), h("div", { className: "stack card-body" }, el)));
 
       const notes = historical.length
         ? [h("p", { className: "warning", textContent: `${historical.length} historical non-EUR account${historical.length === 1 ? "" : "s"} preserved. New activity uses EUR only.` })]

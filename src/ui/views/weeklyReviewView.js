@@ -10,6 +10,7 @@ import { periodRange } from "../components/period.js";
 import { present } from "../components/presentation.js";
 import { toast } from "../components/overlay.js";
 import { bindLive } from "../../core/live.js";
+import { loadingState } from "../components/kit_signature.js";
 
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 function deltaPct(curr, prev) {
@@ -21,7 +22,7 @@ function deltaPct(curr, prev) {
 export const weeklyReviewView = {
   id: "review", label: "Weekly Review", title: "Weekly Review — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { textContent: "Preparing your weekly review…" }));
+    const body = h("div", { className: "stack" }, loadingState("Preparing your weekly review…"));
     const draw = async () => {
       const [fin, jData, meta, reminders, tasks, food] = await Promise.all([load(), loadJournalData(), all("meta"), listReminders(), listTasks(), loadFood()]);
       const now = new Date();

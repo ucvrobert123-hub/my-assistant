@@ -35,9 +35,11 @@
   --color-sheet-fade: rgba(251, 248, 242, 0.96);
 
   --color-success: #1f6b4a;
+  --color-success-soft: rgba(31, 107, 74, 0.12);
   --color-warning: #9a5b12;
   --color-danger: #a33b3b;
   --color-danger-soft: rgba(163, 59, 59, 0.1);
+  --color-danger-border: rgba(163, 59, 59, 0.42);
   --color-info: #2f5d78;
 
   --shadow-card: 0 1px 0 rgba(28, 25, 21, 0.04), 0 10px 28px rgba(28, 25, 21, 0.05);
@@ -100,6 +102,7 @@
   --transition-modal: 240ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-slide: 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px rgba(31, 107, 74, 0.45);
+  --touch-min: 44px;
   --z-nav: 40;
   --z-bubble: 45;
   --z-overlay: 60;
@@ -144,9 +147,11 @@ html[data-theme="dark"] {
   --color-sheet-fade: rgba(34, 31, 27, 0.96);
 
   --color-success: #4caf7d;
+  --color-success-soft: rgba(76, 175, 125, 0.16);
   --color-warning: #d4a15a;
   --color-danger: #e08a8a;
   --color-danger-soft: rgba(224, 138, 138, 0.14);
+  --color-danger-border: rgba(224, 138, 138, 0.46);
   --color-info: #7eabc4;
 
   --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.28);

@@ -7,7 +7,7 @@ import { all } from "../../health/records.js";
 import { loadFood, totals } from "../../health/nutrition.js";
 import { openMenu } from "../components/overlay.js";
 import { bindSearchOpen, peekSearchOpen } from "../../search/pending.js";
-import { svgSparkline } from "../components/kit_signature.js";
+import { loadingState, svgSparkline } from "../components/kit_signature.js";
 import { todayIso } from "../../core/locale.js";
 
 const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView]];
@@ -16,7 +16,7 @@ let current = 0;
 export const healthView = {
   id: "health", label: "Health", title: "Health — My Assistant",
   render() {
-    const summary = h("section", { className: "panel" }, h("p", { className: "kpi-sub", textContent: "Loading health summary…" }));
+    const summary = h("section", { className: "panel" }, loadingState("Loading health summary…"));
     const bar = h("div", { className: "tab-bar" });
     const host = h("div", { className: "stack" });
 
@@ -62,7 +62,7 @@ export const healthView = {
             h("p", { className: "kpi-sub", textContent: `${meal.meal}: ${meal.name}, ${meal.quantity / 100} g` })
           ))
           : h("p", { className: "kpi-sub", textContent: "No food logged today." }),
-        weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : null
+        ...(weights.length > 1 ? [svgSparkline(weights.map((w) => w.kg))] : [])
       );
     };
 

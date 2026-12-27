@@ -15,10 +15,19 @@ export function resolvedTheme(preference = readThemePreference()) {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+let themeTimer = 0;
+
 export function applyTheme(preference = readThemePreference()) {
   const theme = resolvedTheme(preference);
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
+  const root = document.documentElement;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (!reduce) {
+    root.classList.add("theme-animate");
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(() => root.classList.remove("theme-animate"), 200);
+  }
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#161411" : "#f3efe6");
   const label = document.querySelector(".sidebar-footer__label");

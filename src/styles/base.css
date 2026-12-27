@@ -23,9 +23,26 @@ h1, h2, h3, .view-title, .hero-card__title, .panel__title, .brand__name {
 }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { color-scheme: inherit; }
+input[type="checkbox"] { accent-color: var(--color-accent); width: 18px; height: 18px; flex-shrink: 0; }
 img, svg { max-width: 100%; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 ::selection { background: var(--color-selection); color: var(--color-text); }
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-animate,
+  html.theme-animate body,
+  html.theme-animate .app-sidebar,
+  html.theme-animate .mobile-header,
+  html.theme-animate .app-nav,
+  html.theme-animate .panel,
+  html.theme-animate .hero-card,
+  html.theme-animate .btn,
+  html.theme-animate .field,
+  html.theme-animate .ghost-link,
+  html.theme-animate .stat-card {
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

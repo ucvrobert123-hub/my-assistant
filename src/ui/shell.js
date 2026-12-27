@@ -96,7 +96,7 @@ export async function openCommandCenter() {
   clearFabTimer();
   fabArmToken += 1;
   setFabState(FAB.open);
-  const field = h("input", { className: "field", ariaLabel: "Search commands and records", placeholder: "Search records or type a command", autocomplete: "off" });
+  const field = h("input", { className: "field search-field", ariaLabel: "Search commands and records", placeholder: "Search records or type a command", autocomplete: "off" });
   const list = h("div", { className: "stack search-results", role: "listbox", ariaLabel: "Search results" });
   let hits = [];
   let active = 0;

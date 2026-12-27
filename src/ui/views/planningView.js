@@ -1,7 +1,7 @@
 import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
-import { emptyState } from "../components/kit_signature.js";
+import { emptyState, loadingState } from "../components/kit_signature.js";
 import { listTasks, createTask, completeTask, deleteTask, updateTask, listRoutines, saveRoutine, deleteRoutine } from "../../tasks/tasks.js";
 import { todayIso } from "../../core/locale.js";
 import { buildDailyPlan } from "../../planning/daily.js";
@@ -12,7 +12,7 @@ import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 export const planningView = {
   id: "planning", label: "Planning", title: "Planning — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading plan…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading plan…"));
     const refresh = async () => {
       const today = todayIso();
       const [tasks, routines, plan, goals] = await Promise.all([listTasks(), listRoutines(), buildDailyPlan(today), listPersonalGoals()]);

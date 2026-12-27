@@ -2,6 +2,7 @@ import { h, view } from "./shared.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { openOverlay } from "../components/overlay.js";
 import { bindLive } from "../../core/live.js";
+import { loadingState } from "../components/kit_signature.js";
 
 const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Reminders", "Planning", "Journal"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -10,7 +11,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export const activityCalendarView = {
   id: "calendar", label: "Activity Calendar", title: "Activity Calendar — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { textContent: "Loading calendar…" }));
+    const body = h("div", { className: "stack" }, loadingState("Loading calendar…"));
     const now = new Date();
     const todayKey = now.toLocaleDateString("en-CA");
     let y = now.getFullYear(), m = now.getMonth();
