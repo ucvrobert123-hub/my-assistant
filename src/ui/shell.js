@@ -19,8 +19,10 @@ import { save } from "../health/records.js";
 import { todayIso } from "../core/locale.js";
 
 const FAB = { idle: "idle", armed: "armed", open: "open" };
+const FAB_ARM_MS = 2500;
 let fabState = FAB.idle;
-let fabLockUntil = 0;
+let fabArmTimer = 0;
+let fabArmToken = 0;
 let commandOpen = false;
 let fabButton = null;
 
@@ -45,9 +47,27 @@ function setFabState(next) {
   paintFab();
 }
 
+function clearFabTimer() {
+  if (!fabArmTimer) return;
+  clearTimeout(fabArmTimer);
+  fabArmTimer = 0;
+}
+
 function resetFab() {
-  fabLockUntil = 0;
+  clearFabTimer();
+  fabArmToken += 1;
   setFabState(FAB.idle);
+}
+
+function armFab() {
+  clearFabTimer();
+  const token = ++fabArmToken;
+  setFabState(FAB.armed);
+  fabArmTimer = setTimeout(() => {
+    fabArmTimer = 0;
+    if (token !== fabArmToken || fabState !== FAB.armed) return;
+    resetFab();
+  }, FAB_ARM_MS);
 }
 
 export async function openNotifications() {
@@ -73,6 +93,8 @@ export async function openNotifications() {
 export async function openCommandCenter() {
   if (commandOpen || document.querySelector("dialog.overlay--command[open]")) return;
   commandOpen = true;
+  clearFabTimer();
+  fabArmToken += 1;
   setFabState(FAB.open);
   const field = h("input", { className: "field", ariaLabel: "Search commands and records", placeholder: "Search records or type a command", autocomplete: "off" });
   const list = h("div", { className: "stack search-results", role: "listbox", ariaLabel: "Search results" });
@@ -188,13 +210,14 @@ export async function openQuickAdd() {
 function onFabClick(event) {
   event.preventDefault();
   event.stopPropagation();
-  if (Date.now() < fabLockUntil) return;
   if (fabState === FAB.open || commandOpen) return;
   if (fabState === FAB.idle) {
-    setFabState(FAB.armed);
-    fabLockUntil = Date.now() + 280;
+    armFab();
     return;
   }
+  if (fabState !== FAB.armed) return;
+  clearFabTimer();
+  fabArmToken += 1;
   openCommandCenter();
 }
 
@@ -221,6 +244,7 @@ export function mountShell() {
   addEventListener("hashchange", () => {
     if (fabState === FAB.armed) resetFab();
   });
+  addEventListener("pagehide", () => { clearFabTimer(); });
 
   on("*", (payload) => {
     if (String(payload.type || "").startsWith("notification.")) { refreshBadge(); return; }

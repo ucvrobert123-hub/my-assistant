@@ -24,7 +24,8 @@
 - Health no longer embeds Shopping
 - AI assistant, provider settings, and proxy removed
 - Global two-tap floating Search control
-- Service worker cache `my-assistant-v5.3`
+- Armed Search icon resets after 2.5 seconds
+- Service worker cache `my-assistant-v5.3.1`
 
 ## Partial
 

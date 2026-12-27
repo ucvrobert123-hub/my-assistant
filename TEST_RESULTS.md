@@ -27,15 +27,17 @@ All 23 checks passed, including:
 - Icon present on Dashboard, Finance, Health, Goals, Planning, Calendar, Journal, Shopping, Reminders, Weekly Review, and Settings
 - Idle opacity `0.3`
 - First tap armed the icon at opacity `1` and did not open Search
-- Immediate second tap was ignored by the short lock
-- Later second tap opened Search and focused the input
+- Second tap at 1 second opened Search and focused the input
+- Second tap at 2.4 seconds opened Search and focused the input
+- With no second tap, the icon returned to idle after 2.5 seconds
+- A tap after timeout armed the icon again and did not open Search
 - Escape closed Search
 - Outside click closed Search
 - Close restored idle opacity
 - Next opening required two taps again
 - Only one Search popup opened
 - Finance navigation was blocked while Search was open
-- Header Search and the existing command list still opened
+- Header Search and Ctrl/Cmd+K still opened Search directly
 
 ## Record Search
 
