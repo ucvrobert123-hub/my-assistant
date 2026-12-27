@@ -1,0 +1,29 @@
+import { run } from "../core/db/client.js";
+import { formatAmount } from "../finance/money.js";
+
+const NAMES = ["operations", "ledger_transactions", "debt_entries", "savings_allocations", "shopping_checkouts", "savings_goals", "meal_logs", "workout_sessions", "meta"];
+const local = (iso) => new Date(iso).toLocaleDateString("en-CA");
+
+export const loadJournalData = () => run(NAMES, "readonly", (tx, done) => {
+  const data = {};
+  for (const n of NAMES) tx.objectStore(n).getAll().onsuccess = (e) => { data[n] = e.target.result; done(data); };
+});
+
+// A read-only projection of source records: nothing is stored twice.
+export function events(data) {
+  const shopping = new Set(data.shopping_checkouts.map((c) => c.id));
+  const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
+  const amount = (op) => {
+    const rows = [data.ledger_transactions, data.savings_allocations, data.debt_entries].map((list) => list.filter((r) => r.operationId === op.id)).find((r) => r.length) || [];
+    return rows.map((r) => formatAmount(r.amountMinor ?? r.deltaMinor, r.currency)).join(" → ");
+  };
+  const out = data.operations.map((op) => ({
+    id: op.id, date: op.occurredOn, time: op.createdAt, domain: shopping.has(op.id) ? "Shopping" : "Finance",
+    title: `${op.type.replaceAll("_", " ")}${reversed.has(op.id) ? " (reversed)" : ""}`, detail: [op.description, amount(op)].filter(Boolean).join(", ")
+  }));
+  for (const g of data.savings_goals) out.push({ id: g.id, date: local(g.createdAt), time: g.createdAt, domain: "Goals", title: "Goal created", detail: g.name });
+  for (const m of data.meal_logs) out.push({ id: m.id, date: m.date, time: "", domain: "Food", title: m.meal, detail: `${m.name}, ${m.quantity / 100} g` });
+  for (const w of data.meta.filter((x) => x.id.startsWith("weight:"))) out.push({ id: w.id, date: w.date, time: "", domain: "Health", title: "Weight recorded", detail: `${w.kg} kg` });
+  for (const s of data.workout_sessions.filter((x) => x.status === "completed")) out.push({ id: s.id, date: s.date, time: s.finishedAt, domain: "Workouts", title: "Workout completed", detail: `${s.name}, ${s.sets.length} sets` });
+  return out.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+}

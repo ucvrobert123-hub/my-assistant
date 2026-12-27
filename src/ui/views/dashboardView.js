@@ -22,7 +22,7 @@ function panels(data) {
       if (total) debts.push(row(label, formatAmount(total, c)));
     }
   }
-  const savings = data.savings_goals.map((g) => row(g.name, `${formatAmount(goalTotal(data.savings_allocations, g.id), g.currency)} of ${formatAmount(g.targetMinor, g.currency)}`));
+  const savings = data.savings_goals.map((g) => row(g.name, formatAmount(goalTotal(data.savings_allocations, g.id), g.currency) + (g.targetMinor ? ` of ${formatAmount(g.targetMinor, g.currency)}` : "")));
   const budgets = data.budgets.filter((b) => b.period === month).map((b) => row(data.categories.find((c) => c.id === b.categoryId)?.name,
     `${formatAmount(spent(data, b), b.currency)} of ${formatAmount(b.amountMinor, b.currency)}`));
   const recent = [...data.operations].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5)
@@ -40,6 +40,6 @@ export const dashboardView = {
     load().then((data) => body.replaceChildren(...panels(data)))
       .catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     return view(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening",
-      link("Open Finance", "#/finance"), body, link("Settings and backup", "#/settings"));
+      link("Open Finance", "#/finance"), link("Journal", "#/journal"), body, link("Settings and backup", "#/settings"));
   }
 };

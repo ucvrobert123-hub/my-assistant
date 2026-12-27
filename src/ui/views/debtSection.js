@@ -1,4 +1,6 @@
 import { h } from "./shared.js";
+import { present } from "../components/presentation.js";
+import { goalSlides } from "./goalSlides.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { openDebt, changeDebt, reverse, remaining } from "../../finance/service.js";
@@ -35,6 +37,12 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
         return row;
       });
 
+    actions.unshift(button("Open presentation", () => present(debt.name, goalSlides({ currency: debt.currency, current: paid, target: owed || 1n,
+      currentLabel: `Settled so far. ${money(left)} still ${debt.direction === "payable" ? "to pay" : "to receive"}.`,
+      entries: entries.filter((e) => e.debtId === debt.id).map((e) => ({ e, op: operations.find((o) => o.id === e.operationId) }))
+        .filter(({ e, op }) => op.type === "debt_payment" || op.type === "debt_receipt" || (op.type === "reversal" && e.deltaMinor > 0))
+        .sort((a, b) => a.op.createdAt.localeCompare(b.op.createdAt)).map(({ e, op }) => ({ date: op.occurredOn, amount: -BigInt(e.deltaMinor) })),
+      actions: actions.slice(1).map((b) => [b.textContent, () => b.click()]) }))));
     return h("details", { className: "card" },
       h("summary", { className: "row" }, h("span", { textContent: `${debt.name} (${debt.direction === "payable" ? "I owe" : "owed to me"})` }), h("strong", { textContent: `${money(left)} left` })),
       h("div", { className: "stack" }, h("progress", { max: Number(owed) || 1, value: Number(paid), ariaLabel: "Repaid" }),

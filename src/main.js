@@ -8,13 +8,15 @@ import { createRouter } from "./core/router.js";
 import { dashboardView } from "./ui/views/dashboardView.js";
 import { financeView } from "./ui/views/financeView.js";
 import { healthView } from "./ui/views/healthView.js";
+import { journalView } from "./ui/views/journalView.js";
 import { settingsView } from "./ui/views/settingsView.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
   [financeView.id]: financeView,
   [healthView.id]: healthView,
-  [settingsView.id]: settingsView
+  [settingsView.id]: settingsView,
+  [journalView.id]: journalView
 });
 
 const DEFAULT_ROUTE = dashboardView.id;

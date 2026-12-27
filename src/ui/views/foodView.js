@@ -1,7 +1,8 @@
 import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
-import { NUTRIENTS, loadFood, addFood, logMeal, removeMeal, setTargets, totals } from "../../health/nutrition.js";
+import { foodLibrary, scanButton, foodForm, rank } from "./foodTools.js";
+import { editMeal, NUTRIENTS, loadFood, logMeal, removeMeal, setTargets, totals } from "../../health/nutrition.js";
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 const heading = (text) => h("h2", { className: "section-heading", textContent: text });
@@ -30,6 +31,11 @@ export const foodView = {
         const mine = today.filter((l) => l.meal === meal);
         return mine.length ? [heading(meal), ...mine.map((l) => h("div", { className: "row" },
           h("span", { textContent: `${l.name}, ${l.quantity / 100} g${l.estimate ? " (estimate)" : ""}` }),
+          button("Edit", () => {
+            const grams = input("grams", "Quantity (g)", "decimal"), kind = select("meal", "Meal", ["Breakfast", "Lunch", "Dinner", "Snacks"].map((m) => [m, m]));
+            grams.value = l.quantity / 100; kind.value = l.meal;
+            formSheet("Edit entry", [grams, kind], (_, d) => editMeal(l, d), refresh);
+          }),
           button("Remove", async () => {
             if (!(await confirmAction("Remove entry", `Remove ${l.name} from this day?`, "Remove"))) return;
             try { await removeMeal(l.id); toast("Entry removed."); await refresh(); }
@@ -42,15 +48,14 @@ export const foodView = {
         .map((d) => [d, logs.filter((l) => l.date === d)]).filter(([, l]) => l.length)
         .map(([d, l]) => { const k = totals(l).kcal; return h("div", { className: "row" }, h("span", { textContent: d }), h("strong", { textContent: `${k.unknown ? "at least " : ""}${show(k.value)} kcal` })); });
 
-      const actions = [button("Add food", () => formSheet("Add food",
-        [input("name", "Food name"), ...fields(), select("estimate", "Values are", [["no", "Exact (per 100 g)"], ["yes", "Estimated (per 100 g)"]])], addFood, refresh)),
+      const actions = [button("Add food", () => foodForm(refresh)), scanButton(refresh),
       button("Daily targets", () => formSheet("Daily targets", fields(), setTargets, refresh))];
       if (foods.length) actions.unshift(button("Log meal", () => formSheet("Log meal",
-        [select("foodId", "Food", foods.sort((a, b) => a.name.localeCompare(b.name)).map((f) => [f.id, f.name])),
+        [select("foodId", "Food", rank(foods, logs).map((f) => [f.id, f.name])),
           select("meal", "Meal", ["Breakfast", "Lunch", "Dinner", "Snacks"].map((m) => [m, m])), input("grams", "Quantity (g)", "decimal")],
         (id, d) => logMeal(id, { ...d, date: picker.value }), refresh)));
       body.replaceChildren(...actions, ...progress, ...(diary.length ? diary : [h("p", { textContent: "Nothing logged for this day." })]),
-        heading("Last 7 days"), ...week);
+        heading("Last 7 days"), ...week, heading("My foods"), foodLibrary(foods, refresh));
     }
     const reload = () => refresh().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     picker.onchange = reload;

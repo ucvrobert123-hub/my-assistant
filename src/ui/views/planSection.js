@@ -1,4 +1,6 @@
 import { h } from "./shared.js";
+import { present } from "../components/presentation.js";
+import { goalSlides } from "./goalSlides.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { addGoal, allocate, addBudget, reverse, goalTotal, available, spent } from "../../finance/service.js";
@@ -31,12 +33,17 @@ export function planSection(data, refresh) {
       }));
       return row;
     });
+    const allocateForm = () => formSheet(g.name,
+      [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", "Amount", "decimal")],
+      (id, d) => allocate(id, { ...d, goalId: g.id }), refresh);
+    const open = () => present(g.name, goalSlides({ currency: g.currency, current: total, target: BigInt(g.targetMinor), currentLabel: "Allocated to this goal",
+      entries: data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => ({ op: data.operations.find((o) => o.id === r.operationId), r }))
+        .sort((a, b) => a.op.createdAt.localeCompare(b.op.createdAt)).map(({ op, r }) => ({ date: op.occurredOn, amount: BigInt(r.amountMinor) })),
+      actions: [["Allocate or withdraw", allocateForm]] }));
     return h("details", { className: "card" },
-      h("summary", { className: "row" }, h("span", { textContent: g.name }), ring(total, BigInt(g.targetMinor)).el),
-      h("div", { className: "stack" }, h("p", { textContent: `${money(total)} of ${money(g.targetMinor)}. Unallocated: ${money(available(data, g.currency))}` }),
-        button("Allocate or withdraw", () => formSheet(g.name,
-          [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", "Amount", "decimal")],
-          (id, d) => allocate(id, { ...d, goalId: g.id }), refresh)), ...history));
+      h("summary", { className: "row" }, h("span", { textContent: g.name }), g.targetMinor ? ring(total, BigInt(g.targetMinor)).el : h("strong", { textContent: money(total) })),
+      h("div", { className: "stack" }, h("p", { textContent: `${money(total)}${g.targetMinor ? ` of ${money(g.targetMinor)}` : " saved"}. Unallocated: ${money(available(data, g.currency))}` }),
+        button("Open presentation", open), button("Allocate or withdraw", allocateForm), ...history));
   });
 
   const expense = data.categories.filter((c) => c.kind === "expense").map((c) => [c.id, c.name]);
@@ -49,7 +56,7 @@ export function planSection(data, refresh) {
 
   return [
     heading("Savings"),
-    button("Add goal", () => formSheet("Add goal", [input("name", "Goal name"), select("currency", "Currency", currencies), input("amount", "Target", "decimal")], addGoal, refresh)),
+    button("Add goal", () => formSheet("Add goal", [input("name", "Goal name"), select("currency", "Currency", currencies), input("amount", "Target (leave empty for general savings)", "decimal"), select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]])], addGoal, refresh)),
     ...goals, heading("Budgets"),
     expense.length
       ? button("Add budget", () => formSheet("Add budget", [select("categoryId", "Category", expense), input("period", "Month (YYYY-MM)"), select("currency", "Currency", currencies), input("amount", `Monthly amount (this month is ${month})`, "decimal")], addBudget, refresh))

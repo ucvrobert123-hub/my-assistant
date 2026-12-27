@@ -1,7 +1,7 @@
 import { run } from "../core/db/client.js";
 import { parseAmount } from "../finance/money.js";
 
-export const NUTRIENTS = [["kcal", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbohydrates", "g"], ["fat", "Fat", "g"]];
+export const NUTRIENTS = [["kcal", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbohydrates", "g"], ["fat", "Fat", "g"], ["fiber", "Fiber", "g"]];
 const optional = (text) => (String(text).trim() ? parseAmount(text) : null); // null = unknown, not zero
 
 export const loadFood = () => run(["foods", "meal_logs", "meta"], "readonly", (tx, done) => {
@@ -35,9 +35,20 @@ export function totals(logs) {
   return Object.fromEntries(NUTRIENTS.map(([key]) => {
     let sum = 0n, unknown = 0;
     for (const log of logs) {
-      if (log.per100[key] === null) unknown++;
+      if (log.per100[key] == null) unknown++; // also older records without fiber
       else sum += (BigInt(log.per100[key]) * BigInt(log.quantity) + 5000n) / 10000n;
     }
     return [key, { value: Number(sum), unknown }];
   }));
+}
+
+export const saveFood = (food) => put("foods", food);
+export async function editFood(food, input) {
+  if (!input.name.trim()) throw new Error("Enter a food name.");
+  await put("foods", { ...food, name: input.name.trim(), estimate: input.estimate === "yes", per100: values(input) });
+}
+export async function editMeal(log, { grams, meal }) {
+  const quantity = parseAmount(grams);
+  if (!quantity) throw new Error("Enter a quantity above zero.");
+  await put("meal_logs", { ...log, quantity, meal });
 }

@@ -154,10 +154,10 @@ export const goalTotal = (rows, goalId) => rows.reduce((s, r) => (r.goalId === g
 const addAllocation = (tx, operationId, goalId, amountMinor, currency) =>
   tx.objectStore("savings_allocations").add({ id: crypto.randomUUID(), operationId, goalId, amountMinor, currency });
 
-export async function addGoal(id, { name, currency, amount }) {
-  const targetMinor = parseAmount(amount);
-  if (!name.trim() || !targetMinor) throw new Error("Enter a name and a target above zero.");
-  return once(run(["savings_goals"], "readwrite", (tx) => { tx.objectStore("savings_goals").add({ id, name: name.trim(), currency, targetMinor, createdAt: now() }); }));
+export async function addGoal(id, { name, currency, amount, kind = "goal" }) {
+  const targetMinor = kind === "general" ? 0 : parseAmount(amount);
+  if (!name.trim() || (kind !== "general" && !targetMinor)) throw new Error("Enter a name and a target above zero.");
+  return once(run(["savings_goals"], "readwrite", (tx) => { tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency, targetMinor, createdAt: now() }); }));
 }
 
 // Virtual earmark: no cash moves.
@@ -207,12 +207,13 @@ export function spent({ operations, ledger_transactions: rows }, budget) {
 }
 
 // Reversals count against the original type and category, in the original month.
-export function monthly({ operations, ledger_transactions: rows }, month, currency) {
+export const monthly = (data, month, currency) => between(data, `${month}-01`, `${month}-31`, currency);
+export function between({ operations, ledger_transactions: rows }, from, to, currency) {
   const byId = new Map(operations.map((o) => [o.id, o]));
   const out = { income: 0n, expense: 0n, flow: 0n, byCategory: new Map() };
   for (const r of rows) {
     const op = byId.get(r.operationId), source = op.type === "reversal" ? byId.get(op.reversesOperationId) : op;
-    if (r.currency !== currency || !op.occurredOn.startsWith(month) || ["opening_cash", "transfer", "conversion"].includes(source.type)) continue;
+    if (r.currency !== currency || op.occurredOn < from || op.occurredOn > to || ["opening_cash", "transfer", "conversion"].includes(source.type)) continue;
     const v = BigInt(r.amountMinor);
     out.flow += v;
     if (source.type === "income") out.income += v;
@@ -241,6 +242,39 @@ export async function checkout(id, { accountId, ...prices }) {
         tx.objectStore("shopping_checkout_lines").add({ id: crypto.randomUUID(), checkoutId: id, name: item.name, quantity: item.quantity, totalMinor: line.totalMinor });
         tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: id });
       };
+    };
+  }));
+}
+
+// Income, earmarks and repayments from one confirmation, saved together or not at all.
+export async function distribute(id, { accountId, income, parts }) {
+  const received = income ? parseAmount(income) : 0;
+  const planned = parts.reduce((s, p) => s + BigInt(p.value), 0n);
+  if (!planned) throw new Error("Assign an amount to at least one destination.");
+  if (received && planned > BigInt(received)) throw new Error("You assigned more than the income.");
+  return once(run(ALL, "readwrite", (tx, done, fail) => {
+    const names = ["accounts", "ledger_transactions", "savings_allocations", "savings_goals", "debts", "debt_entries"], data = {};
+    let left = names.length;
+    for (const n of names) tx.objectStore(n).getAll().onsuccess = (e) => {
+      data[n] = e.target.result;
+      if (--left) return;
+      const account = data.accounts.find((a) => a.id === accountId);
+      if (!account) return fail(new Error("Account not found."));
+      const { currency } = account;
+      if (BigInt(received) + available(data, currency) < planned) return fail(new Error("Not enough unallocated money."));
+      if (received) write(tx, id, "income", [{ accountId, amountMinor: received, currency }], { description: "Income", batchId: id });
+      parts.forEach((p, i) => {
+        const opId = `${id}:${i}`;
+        const target = (p.type === "goal" ? data.savings_goals : data.debts).find((x) => x.id === p.targetId);
+        if (target?.currency !== currency) return fail(new Error("Currency mismatch."));
+        if (p.type === "goal") {
+          write(tx, opId, "savings_earmark", [], { description: target.name, batchId: id });
+          return addAllocation(tx, opId, target.id, p.value, currency);
+        }
+        if (remaining(data.debt_entries, target.id) < BigInt(p.value)) return fail(new Error(`${target.name}: more than the remaining debt.`));
+        write(tx, opId, "debt_payment", [{ accountId, amountMinor: -p.value, currency }], { description: target.name, batchId: id });
+        addDebtEntry(tx, opId, target.id, -p.value, currency);
+      });
     };
   }));
 }

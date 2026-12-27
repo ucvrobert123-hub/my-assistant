@@ -1,5 +1,6 @@
 import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
+import { distributeButton } from "./distribute.js";
 import { planSection } from "./planSection.js";
 import { reportSection } from "./reportSection.js";
 import { debtSection } from "./debtSection.js";
@@ -50,6 +51,7 @@ export const financeView = {
             h("strong", { textContent: formatAmount(total, a.currency) + (total < 0n ? " (negative)" : "") })),
           ...sorted.flatMap((op) => rows.filter((r) => r.operationId === op.id && r.accountId === a.id).map((r) => line(op, r))));
       });
+      if (accounts.length) actions.unshift(distributeButton(data, refresh));
       body.replaceChildren(...actions, ...(cards.length ? cards : [h("p", { textContent: "No accounts yet." })]), ...debtSection(data, refresh), ...planSection(data, refresh), ...reportSection(data));
     }
     refresh().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));

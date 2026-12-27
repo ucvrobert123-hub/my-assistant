@@ -3,8 +3,9 @@ import { button } from "./kit.js";
 import { foodView } from "./foodView.js";
 import { workoutView } from "./workoutView.js";
 import { shoppingView } from "./shoppingView.js";
+import { profileView } from "./profileView.js";
 
-const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Shopping", shoppingView]];
+const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Shopping", shoppingView], ["Profile", profileView]];
 let current = 0;
 
 export const healthView = {
