@@ -15,7 +15,11 @@ export async function validate(backup) {
   const ids = (n) => new Set(data[n].map((r) => r.id));
   const operations = ids("operations"), accounts = ids("accounts");
   check(data.ledger_transactions.every((r) => operations.has(r.operationId) && accounts.has(r.accountId) && Number.isSafeInteger(r.amountMinor)), "invalid ledger entry");
-  const used = new Set(data.ledger_transactions.map((r) => r.operationId));
-  check([...operations].every((id) => used.has(id)), "operation without ledger entry");
+  const debts = ids("debts");
+  check(data.debt_entries.every((r) => operations.has(r.operationId) && debts.has(r.debtId) && Number.isSafeInteger(r.deltaMinor)), "invalid debt entry");
+  const goals = ids("savings_goals");
+  check(data.savings_allocations.every((r) => operations.has(r.operationId) && goals.has(r.goalId) && Number.isSafeInteger(r.amountMinor)), "invalid savings entry");
+  const used = new Set([...data.ledger_transactions, ...data.debt_entries, ...data.savings_allocations].map((r) => r.operationId));
+  check([...operations].every((id) => used.has(id)), "operation without entries");
   return data;
 }

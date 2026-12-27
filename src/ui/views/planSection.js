@@ -1,0 +1,59 @@
+import { h } from "./shared.js";
+import { input, select, formSheet } from "../components/forms.js";
+import { confirmAction, toast } from "../components/overlay.js";
+import { addGoal, allocate, addBudget, reverse, goalTotal, available, spent } from "../../finance/service.js";
+import { formatAmount } from "../../finance/money.js";
+
+const currencies = [["EUR", "EUR"], ["RON", "RON"]];
+const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
+const heading = (text) => h("h2", { className: "section-heading", textContent: text });
+
+function ring(part, whole) {
+  const percent = Number((part * 100n) / whole);
+  const state = percent >= 100 ? "full" : percent >= 80 ? "warn" : "ok";
+  const el = h("span", { className: `ring ring--${state}`, textContent: `${percent}%` });
+  el.style.setProperty("--p", Math.min(percent, 100));
+  return { el, state };
+}
+
+export function planSection(data, refresh) {
+  const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
+  const goals = data.savings_goals.map((g) => {
+    const money = (v) => formatAmount(v, g.currency);
+    const total = goalTotal(data.savings_allocations, g.id);
+    const history = data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => {
+      const op = data.operations.find((o) => o.id === r.operationId);
+      const row = h("div", { className: "row" }, h("span", { textContent: `${op.occurredOn}${reversed.has(op.id) ? " (reversed)" : ""}` }), h("span", { textContent: money(r.amountMinor) }));
+      if (op.type === "savings_earmark" && !reversed.has(op.id)) row.append(button("Reverse", async () => {
+        if (!(await confirmAction("Reverse entry", "The earmark will be undone.", "Reverse"))) return;
+        try { await reverse(op.id); toast("Entry reversed."); await refresh(); }
+        catch (e) { toast(e.message, "error"); }
+      }));
+      return row;
+    });
+    return h("details", { className: "card" },
+      h("summary", { className: "row" }, h("span", { textContent: g.name }), ring(total, BigInt(g.targetMinor)).el),
+      h("div", { className: "stack" }, h("p", { textContent: `${money(total)} of ${money(g.targetMinor)}. Unallocated: ${money(available(data, g.currency))}` }),
+        button("Allocate or withdraw", () => formSheet(g.name,
+          [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", "Amount", "decimal")],
+          (id, d) => allocate(id, { ...d, goalId: g.id }), refresh)), ...history));
+  });
+
+  const expense = data.categories.filter((c) => c.kind === "expense").map((c) => [c.id, c.name]);
+  const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
+  const budgets = data.budgets.sort((a, b) => b.period.localeCompare(a.period)).map((b) => {
+    const used = spent(data, b), { el, state } = ring(used, BigInt(b.amountMinor));
+    const label = { ok: "Normal", warn: "Warning", full: "Exceeded" }[state];
+    return h("div", { className: "row" }, h("span", { textContent: `${data.categories.find((c) => c.id === b.categoryId)?.name}, ${b.period}: ${formatAmount(used, b.currency)} of ${formatAmount(b.amountMinor, b.currency)} (${label})` }), el);
+  });
+
+  return [
+    heading("Savings"),
+    button("Add goal", () => formSheet("Add goal", [input("name", "Goal name"), select("currency", "Currency", currencies), input("amount", "Target", "decimal")], addGoal, refresh)),
+    ...goals, heading("Budgets"),
+    expense.length
+      ? button("Add budget", () => formSheet("Add budget", [select("categoryId", "Category", expense), input("period", "Month (YYYY-MM)"), select("currency", "Currency", currencies), input("amount", `Monthly amount (this month is ${month})`, "decimal")], addBudget, refresh))
+      : h("p", { textContent: "Add an expense category to create a budget." }),
+    ...budgets
+  ];
+}

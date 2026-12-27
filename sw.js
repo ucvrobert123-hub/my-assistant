@@ -1,0 +1,19 @@
+const PREFIX = "my-assistant-";
+const CACHE = PREFIX + "bcdb852d2b";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./src/core/backup/backup.js", "./src/core/backup/validation.js", "./src/core/db/client.js", "./src/core/pwa.js", "./src/core/router.js", "./src/finance/money.js", "./src/finance/service.js", "./src/health/nutrition.js", "./src/health/records.js", "./src/main.js", "./src/styles/base.css", "./src/styles/components.css", "./src/styles/layout.css", "./src/styles/tokens.css", "./src/ui/components/forms.js", "./src/ui/components/overlay.js", "./src/ui/views/dashboardView.js", "./src/ui/views/debtSection.js", "./src/ui/views/financeView.js", "./src/ui/views/foodView.js", "./src/ui/views/healthView.js", "./src/ui/views/kit.js", "./src/ui/views/planSection.js", "./src/ui/views/reportSection.js", "./src/ui/views/settingsView.js", "./src/ui/views/shared.js", "./src/ui/views/shoppingView.js", "./src/ui/views/workoutView.js"];
+
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))));
+self.addEventListener("message", (e) => { if (e.data === "skipWaiting") self.skipWaiting(); });
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys()
+  .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+  .then(() => self.clients.claim())));
+self.addEventListener("fetch", (e) => {
+  const { request } = e;
+  if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
+  e.respondWith(caches.open(CACHE).then(async (cache) => {
+    const hit = await cache.match(request, { ignoreSearch: true });
+    if (hit) return hit;
+    // Only page navigations fall back to HTML, never scripts or styles.
+    return fetch(request).catch(async () => (request.mode === "navigate" ? cache.match("./index.html") : Response.error()));
+  }));
+});

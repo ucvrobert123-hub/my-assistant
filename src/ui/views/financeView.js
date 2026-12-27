@@ -1,60 +1,58 @@
 import { h, view } from "./shared.js";
-import { load, openAccount, post, reverse, balance } from "../../finance/service.js";
+import { input, select, formSheet } from "../components/forms.js";
+import { planSection } from "./planSection.js";
+import { reportSection } from "./reportSection.js";
+import { debtSection } from "./debtSection.js";
+import { confirmAction, toast } from "../components/overlay.js";
+import { load, openAccount, post, reverse, balance, move, adjust, addCategory } from "../../finance/service.js";
 import { formatAmount } from "../../finance/money.js";
-
-const input = (name, label) => h("input", { name, placeholder: label, ariaLabel: label, className: "field", autocomplete: "off" });
-const select = (name, label, options) => h("select", { name, className: "field", ariaLabel: label },
-  ...options.map(([value, text]) => h("option", { value, textContent: text })));
-
-function form(title, fields, action, done, status) {
-  const id = crypto.randomUUID();
-  const button = h("button", { className: "btn", textContent: title });
-  const el = h("form", { className: "panel stack" }, h("h2", { className: "panel__title", textContent: title }), ...fields, button);
-  el.onsubmit = async (event) => {
-    event.preventDefault();
-    button.disabled = true;
-    try {
-      await action(id, Object.fromEntries(new FormData(el)));
-      status.textContent = "Saved.";
-      await done();
-    } catch (e) { status.textContent = e.message; button.disabled = false; }
-  };
-  return el;
-}
 
 export const financeView = {
   id: "finance", label: "Finance", title: "Finance — My Assistant",
   render() {
-    const status = h("p", { role: "status" });
-    const body = h("div", { className: "stack" });
+    const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
+    const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
     async function refresh() {
-      const { accounts, operations, ledger_transactions: rows } = await load();
+      const data = await load();
+      const { categories, accounts, operations, ledger_transactions: rows } = data;
+      accounts.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const reversed = new Set(operations.map((o) => o.reversesOperationId));
-      const parts = accounts.map((a) => h("div", { className: "row" }, h("span", { textContent: a.name }),
-        h("strong", { textContent: formatAmount(balance(rows, a.id), a.currency) + (balance(rows, a.id) < 0n ? " (negative balance)" : "") })));
-      parts.push(form("Add account", [input("name", "Account name"), select("currency", "Currency", [["EUR", "EUR"], ["RON", "RON"]]), input("amount", "Opening balance")], openAccount, refresh, status));
-      if (accounts.length) {
-        parts.push(form("Add entry", [select("accountId", "Account", accounts.map((a) => [a.id, `${a.name} (${a.currency})`])),
-          select("type", "Type", [["expense", "Expense"], ["income", "Income"]]), input("amount", "Amount"), input("description", "Description")], post, refresh, status));
-      }
-      for (const op of operations.sort((x, y) => y.createdAt.localeCompare(x.createdAt))) {
-        const row = rows.find((r) => r.operationId === op.id);
-        const note = op.description || op.type.replace("_", " ");
-        const line = h("div", { className: "row" },
-          h("span", { textContent: `${op.occurredOn}, ${note}${reversed.has(op.id) ? " (reversed)" : ""}` }),
+      const line = (op, row) => {
+        const el = h("div", { className: "row" },
+          h("span", { textContent: `${op.occurredOn}, ${op.description || op.type.replace("_", " ")}${op.categoryId ? ` [${categories.find((c) => c.id === op.categoryId)?.name}]` : ""}${reversed.has(op.id) ? " (reversed)" : ""}` }),
           h("span", { textContent: formatAmount(row.amountMinor, row.currency) }));
-        if (["income", "expense"].includes(op.type) && !reversed.has(op.id)) {
-          line.append(h("button", { className: "btn", textContent: "Reverse", onclick: async () => {
-            if (!confirm("Reverse this entry?")) return;
-            try { await reverse(op.id); status.textContent = "Reversed."; await refresh(); }
-            catch (e) { status.textContent = e.message; }
-          } }));
-        }
-        parts.push(line);
-      }
-      body.replaceChildren(...parts);
+        if (op.type !== "opening_cash" && op.type !== "reversal" && !reversed.has(op.id)) el.append(button("Reverse", async () => {
+          if (!(await confirmAction("Reverse entry", "A counter-entry will be added. The original stays in history.", "Reverse"))) return;
+          try { await reverse(op.id); toast("Entry reversed."); await refresh(); }
+          catch (e) { toast(e.message, "error"); }
+        }));
+        return el;
+      };
+      const sorted = operations.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const actions = [button("Add account", () => formSheet("Add account",
+        [input("name", "Account name"), select("currency", "Currency", [["EUR", "EUR"], ["RON", "RON"]]), input("amount", "Opening balance", "decimal")], openAccount, refresh))];
+      if (accounts.length) actions.push(button("Add entry", () => formSheet("Add entry",
+        [select("accountId", "Account", accounts.map((a) => [a.id, `${a.name} (${a.currency})`])),
+          select("type", "Type", [["expense", "Expense"], ["income", "Income"]]), input("amount", "Amount", "decimal"), input("description", "Description"), select("categoryId", "Category", [["", "No category"], ...categories.map((c) => [c.id, `${c.name} (${c.kind})`])])], post, refresh)));
+      const list = accounts.map((a) => [a.id, `${a.name} (${a.currency})`]);
+      const moving = (type, title, extra) => button(title, () => formSheet(title,
+        [select("from", "From account", list), select("to", "To account", list), input("amount", "Amount sent", "decimal"), ...extra()],
+        (id, data) => move(id, type, data), refresh));
+      if (accounts.length > 1) actions.push(moving("transfer", "Transfer", () => []), moving("conversion", "Convert", () => [input("received", "Amount received", "decimal")]));
+      if (accounts.length) actions.push(button("Adjust cash", () => formSheet("Adjust cash",
+        [select("accountId", "Account", list), input("amount", "Change (+ or -)"), input("reason", "Reason")], adjust, refresh)));
+      actions.push(button("Add category", () => formSheet("Add category",
+        [input("name", "Category name"), select("kind", "Category kind", [["expense", "Expense"], ["income", "Income"]])], addCategory, refresh)));
+      const cards = accounts.map((a) => {
+        const total = balance(rows, a.id);
+        return h("details", { className: "card" },
+          h("summary", { className: "row" }, h("span", { textContent: a.name }),
+            h("strong", { textContent: formatAmount(total, a.currency) + (total < 0n ? " (negative)" : "") })),
+          ...sorted.flatMap((op) => rows.filter((r) => r.operationId === op.id && r.accountId === a.id).map((r) => line(op, r))));
+      });
+      body.replaceChildren(...actions, ...(cards.length ? cards : [h("p", { textContent: "No accounts yet." })]), ...debtSection(data, refresh), ...planSection(data, refresh), ...reportSection(data));
     }
-    refresh().catch((e) => (status.textContent = `Storage error: ${e.message}`));
-    return view("Finance", status, body);
+    refresh().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
+    return view("Finance", body);
   }
 };

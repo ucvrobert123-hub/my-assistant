@@ -3,6 +3,7 @@
  * Wires the three core views to the hash router and synchronizes navigation state.
  */
 
+import { registerServiceWorker } from "./core/pwa.js";
 import { createRouter } from "./core/router.js";
 import { dashboardView } from "./ui/views/dashboardView.js";
 import { financeView } from "./ui/views/financeView.js";
@@ -70,6 +71,7 @@ function initApp() {
 
   document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
   router.start();
+  registerServiceWorker();
 }
 
 if (document.readyState === "loading") {
