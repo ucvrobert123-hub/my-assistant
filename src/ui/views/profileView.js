@@ -6,37 +6,107 @@ import { all, save, remove } from "../../health/records.js";
 import { setTargets } from "../../health/nutrition.js";
 import { ACTIVITY, calculate } from "../../health/metabolism.js";
 
-const number = (text, min, max, label) => {
-  const v = Number(String(text ?? "").trim().replace(",", "."));
-  if (!String(text ?? "").trim() || !(v >= min && v <= max)) throw new Error(`${label} must be between ${min} and ${max}.`);
-  return v;
-};
+export function localTodayIso(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDecimal(raw, min, max, label) {
+  const cleaned = String(raw ?? "").trim().replace(",", ".");
+  if (!cleaned) throw new Error(`${label} is required.`);
+  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(cleaned)) {
+    throw new Error(`${label} must be a valid number.`);
+  }
+  const value = Number(cleaned);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`${label} must be greater than zero.`);
+  }
+  if (value < min || value > max) {
+    throw new Error(`${label} must be between ${min} and ${max}.`);
+  }
+  return Math.round(value * 10) / 10;
+}
+
+function isValidCalendarDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
+export function normalizeDate(raw, todayIso = localTodayIso()) {
+  const s = String(raw ?? "").trim();
+  if (!s) return todayIso;
+
+  let year, month, day;
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else {
+    const localMatch = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (!localMatch) {
+      throw new Error("Invalid date format. Use YYYY-MM-DD or DD.MM.YYYY.");
+    }
+    day = Number(localMatch[1]);
+    month = Number(localMatch[2]);
+    year = Number(localMatch[3]);
+  }
+
+  if (!isValidCalendarDate(year, month, day)) {
+    throw new Error("Invalid calendar date.");
+  }
+
+  const iso = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (iso > todayIso) {
+    throw new Error("Future dates are not allowed.");
+  }
+  return iso;
+}
 
 async function saveProfile(_, d) {
   await save("meta", {
     id: "profile",
-    age: number(d.age, 13, 120, "Age"),
-    height: number(d.height, 100, 250, "Height in cm"),
+    age: parseDecimal(d.age, 13, 120, "Age"),
+    height: parseDecimal(d.height, 100, 250, "Height in cm"),
     sex: d.sex,
     activity: d.activity,
     goal: d.goal,
-    pace: d.goal === "maintain" ? 0 : number(d.pace, 0.05, 2, "Weekly pace in kg"),
-    desired: String(d.desired ?? "").trim() ? number(d.desired, 30, 300, "Desired weight") : null
+    pace: d.goal === "maintain" ? 0 : parseDecimal(d.pace, 0.1, 2, "Weekly pace in kg"),
+    desired: String(d.desired ?? "").trim() ? parseDecimal(d.desired, 30, 300, "Desired weight") : null
   });
 }
 
-async function saveWeight(_, d) {
-  const date = String(d?.date || "").trim() || new Date().toLocaleDateString("en-CA");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > new Date().toLocaleDateString("en-CA")) {
-    throw new Error("Choose today or an earlier date.");
+export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save, confirmOverwrite = confirmAction, todayIso } = {}) {
+  const today = todayIso || localTodayIso();
+  const date = normalizeDate(d?.date, today);
+  const kg = parseDecimal(d?.kg, 30, 300, "Weight in kg");
+  const waist = String(d?.waist ?? "").trim() ? parseDecimal(d.waist, 40, 250, "Waist in cm") : null;
+  const id = `weight:${date}`;
+
+  const existingRecords = await readAll("meta");
+  const existing = existingRecords.find((m) => m.id === id);
+  if (existing) {
+    const ok = await confirmOverwrite(
+      "Update measurement",
+      `An entry already exists for ${date} (${existing.kg} kg). Replace with ${kg} kg?`,
+      "Replace"
+    );
+    if (!ok) {
+      throw new Error("Update cancelled.");
+    }
   }
-  const record = {
-    id: `weight:${date}`,
-    date,
-    kg: number(d.kg, 30, 300, "Weight in kg"),
-    waist: String(d.waist ?? "").trim() ? number(d.waist, 40, 250, "Waist in cm") : null
-  };
-  await save("meta", record);
+
+  const record = { id, date, kg, waist };
+  await writeRecord("meta", record);
+  return record;
+}
+
+async function saveWeight(_, d) {
+  return saveWeightRecord(_, d);
 }
 
 function chart(weights) {
@@ -66,7 +136,7 @@ export const profileView = () => section(async (refresh) => {
     formSheet("Health profile", fields, saveProfile, refresh);
   };
   const addWeight = () => {
-    const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: new Date().toLocaleDateString("en-CA") });
+    const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: localTodayIso() });
     formSheet("Record weight", [date, input("kg", "Weight (kg)", "decimal"), input("waist", "Waist (cm), optional", "decimal")], saveWeight, refresh);
   };
   const parts = [button(profile ? "Edit profile" : "Set up profile", editProfile), button("Record weight", addWeight)];

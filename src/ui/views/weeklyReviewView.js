@@ -1,5 +1,5 @@
 import { h, view } from "./shared.js";
-import { load, between } from "../../finance/service.js";
+import { load, between, goalTotal } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { all, save } from "../../health/records.js";
@@ -10,15 +10,14 @@ import { toast } from "../components/overlay.js";
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 function deltaPct(curr, prev) {
   if (!prev) return curr ? "New (no prior)" : "No data";
-  const diff = Number(curr - prev);
-  const pct = Math.round((diff / Number(prev)) * 100);
+  const pct = Math.round((Number(curr - prev) / Number(prev)) * 100);
   return `${pct >= 0 ? "+" : ""}${pct}%`;
 }
 
 export const weeklyReviewView = {
   id: "review", label: "Weekly Review", title: "Weekly Review — My Assistant",
   render() {
-    const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
+    const body = h("div", { className: "stack" }, h("p", { textContent: "Preparing your weekly review…" }));
     const draw = async () => {
       const [fin, jData, meta] = await Promise.all([load(), loadJournalData(), all("meta")]);
       const now = new Date();
@@ -36,85 +35,59 @@ export const weeklyReviewView = {
       const prevWorkouts = prevEvs.filter((e) => e.domain === "Workouts").length;
       const foodLogs = evs.filter((e) => e.domain === "Food").length;
       const prevFoodLogs = prevEvs.filter((e) => e.domain === "Food").length;
+      const activeDays = new Set(evs.map((e) => e.date)).size;
+      const prevActiveDays = new Set(prevEvs.map((e) => e.date)).size;
 
-      const archive = meta
-        .filter((m) => m.id.startsWith("review:"))
-        .sort((a, b) => b.periodTo.localeCompare(a.periodTo));
+      const goals = fin.savings_goals.filter((g) => g.currency === BASE_CURRENCY);
+      const goalRows = goals.length
+        ? goals.map((g) => row(g.name, `${formatAmount(goalTotal(fin.savings_allocations, g.id), BASE_CURRENCY)}${g.targetMinor ? ` / ${formatAmount(g.targetMinor, BASE_CURRENCY)}` : ""}`))
+        : [h("p", { className: "kpi-sub", textContent: "No EUR savings goals configured yet." })];
 
-      const snapshot = {
-        id: `review:${from}:${to}`,
-        periodFrom: from,
-        periodTo: to,
-        savedAt: new Date().toISOString(),
-        incomeMinor: String(fCurr.income),
-        expenseMinor: String(fCurr.expense),
-        flowMinor: String(fCurr.flow),
-        foodLogs,
-        workouts,
-        eventsCount: evs.length
-      };
-
-      const openSlides = () => present(`Weekly Review (${from} to ${to})`, [
-        { title: "Your Week", render: () => [h("p", { className: "figure", textContent: `${evs.length} events` }), h("p", { textContent: `${from} to ${to} (vs ${deltaPct(BigInt(evs.length), BigInt(prevEvs.length))})` })] },
-        { title: "Financial Performance (EUR)", render: () => [
-          row("Income", formatAmount(fCurr.income, BASE_CURRENCY)),
-          row("Expenses", `${formatAmount(fCurr.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),
-          row("Cash flow", formatAmount(fCurr.flow, BASE_CURRENCY))
+      const slides = [
+        { title: "1. Your Week", render: () => [h("p", { className: "figure", textContent: `${evs.length} events` }), h("p", { className: "kpi-sub", textContent: `${from} to ${to} · ${activeDays} active days` })] },
+        { title: "2. Finance (EUR)", render: () => [row("Income", formatAmount(fCurr.income, BASE_CURRENCY)), row("Expenses", formatAmount(fCurr.expense, BASE_CURRENCY)), row("Net flow", formatAmount(fCurr.flow, BASE_CURRENCY))] },
+        { title: "3. Nutrition", render: () => [row("Meals logged", String(foodLogs)), h("p", { className: "kpi-sub", textContent: foodLogs ? "Recorded in Health food diary." : "No meals logged this week." })] },
+        { title: "4. Fitness", render: () => [row("Completed workouts", String(workouts)), h("p", { className: "kpi-sub", textContent: workouts ? "Keep momentum steady." : "No completed workouts this week." })] },
+        { title: "5. Goals", render: () => goalRows },
+        { title: "6. Activity", render: () => [row("Active days", `${activeDays} of 7`), row("Journal entries", String(evs.length))] },
+        { title: "7. Comparison", render: () => [
+          row("Journal entries (raw count)", `${evs.length} vs ${prevEvs.length}`),
+          row("Expenses vs prev week", `${formatAmount(fCurr.expense, BASE_CURRENCY)} vs ${formatAmount(fPrev.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),
+          row("Active days vs prev week", `${activeDays} vs ${prevActiveDays}`)
         ] },
-        { title: "Health & Activity", render: () => [
-          row("Food entries", `${foodLogs} (${deltaPct(BigInt(foodLogs), BigInt(prevFoodLogs))})`),
-          row("Workouts completed", `${workouts} (${deltaPct(BigInt(workouts), BigInt(prevWorkouts))})`)
-        ] },
-        { title: "Previous Week Baseline", render: () => [
-          row("Period", `${pFrom} to ${pTo}`),
-          row("Prev Expenses", formatAmount(fPrev.expense, BASE_CURRENCY)),
-          row("Prev Events", String(prevEvs.length))
+        { title: "8. Next Week", render: () => [
+          h("p", { textContent: fCurr.flow < 0n ? "Prioritize expense control and review monthly budgets." : "Maintain positive cash flow and allocate surplus to goals." }),
+          h("p", { className: "kpi-sub", textContent: workouts === 0 ? "Schedule at least one workout session." : "Repeat your strongest workout program." })
         ] }
-      ]);
+      ];
 
-      const saveSnapshotBtn = h("button", {
-        type: "button",
-        className: "btn",
-        textContent: "Save review snapshot",
-        onclick: async () => {
-          try {
-            await save("meta", snapshot);
-            toast("Weekly review saved to archive.");
-            await draw();
-          } catch (e) {
-            toast(e.message, "error");
-          }
-        }
-      });
-
-      const archiveRows = archive.length
-        ? archive.map((a) => h("div", { className: "row" },
-            h("span", { textContent: `${a.periodFrom} to ${a.periodTo}` }),
-            h("strong", { textContent: `${formatAmount(BigInt(a.flowMinor || 0), BASE_CURRENCY)} · ${a.workouts}w · ${a.foodLogs}f` })
-          ))
-        : [h("p", { textContent: "No saved weekly reviews yet." })];
+      const archive = meta.filter((m) => m.id.startsWith("review:")).sort((a, b) => b.periodTo.localeCompare(a.periodTo));
+      const snapshot = {
+        id: `review:${from}:${to}`, periodFrom: from, periodTo: to, savedAt: new Date().toISOString(),
+        incomeMinor: String(fCurr.income), expenseMinor: String(fCurr.expense), flowMinor: String(fCurr.flow),
+        foodLogs, workouts, eventsCount: evs.length
+      };
 
       body.replaceChildren(
         h("div", { className: "panel" },
-          h("h2", { className: "section-heading", textContent: `${from} to ${to}` }),
-          row("Income (EUR)", formatAmount(fCurr.income, BASE_CURRENCY)),
-          row("Expenses (EUR)", `${formatAmount(fCurr.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),
-          row("Net cash flow (EUR)", formatAmount(fCurr.flow, BASE_CURRENCY)),
-          row("Food entries logged", `${foodLogs} (${deltaPct(BigInt(foodLogs), BigInt(prevFoodLogs))})`),
-          row("Workouts completed", `${workouts} (${deltaPct(BigInt(workouts), BigInt(prevWorkouts))})`),
-          row("Total journal events", `${evs.length} (prev: ${prevEvs.length})`),
+          h("h2", { className: "panel__title", textContent: `Weekly Review · ${from} to ${to}` }),
+          h("p", { className: "kpi-sub", textContent: "Explore all 8 sections in the interactive presentation or archive a snapshot." }),
           h("div", { className: "row" },
-            h("button", { type: "button", className: "btn", textContent: "Open Weekly Presentation", onclick: openSlides }),
-            saveSnapshotBtn
+            h("button", { type: "button", className: "btn btn--primary", textContent: "Open 8-Slide Review", onclick: () => present(`Weekly Review (${from} to ${to})`, slides) }),
+            h("button", { type: "button", className: "btn", textContent: "Save snapshot", onclick: async () => {
+              try { await save("meta", snapshot); toast("Snapshot saved."); await draw(); }
+              catch (e) { toast(e.message, "error"); }
+            } })
           )
         ),
         h("div", { className: "panel" },
-          h("h2", { className: "section-heading", textContent: `Saved Review Archive (${archive.length})` }),
-          ...archiveRows
+          h("h2", { className: "section-heading", textContent: `Saved Archive (${archive.length})` }),
+          ...(archive.length ? archive.map((a) => row(`${a.periodFrom} → ${a.periodTo}`, `${formatAmount(BigInt(a.flowMinor || 0), BASE_CURRENCY)} · ${a.workouts}w · ${a.foodLogs}f`))
+            : [h("p", { className: "kpi-sub", textContent: "No saved snapshots yet." })])
         )
       );
     };
-    draw().catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
+    draw().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     return view("Weekly Review", body);
   }
 };
