@@ -1,8 +1,10 @@
 import { h, view } from "./shared.js";
 import { loadJournalData, events } from "../../journal/journal.js";
-import { present } from "../components/presentation.js";
+import { openOverlay } from "../components/overlay.js";
 
 const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export const activityCalendarView = {
   id: "calendar", label: "Activity Calendar", title: "Activity Calendar — My Assistant",
@@ -15,6 +17,7 @@ export const activityCalendarView = {
       let y = now.getFullYear(), m = now.getMonth();
       let mode = "month";
       let domain = "All";
+      let selected = todayKey;
 
       const filteredEvents = () => domain === "All" ? all : all.filter((e) => e.domain === domain);
       const byDayMap = () => {
@@ -24,18 +27,28 @@ export const activityCalendarView = {
       };
 
       const openDay = (key, byDay) => {
+        selected = key;
         const list = byDay.get(key) || [];
         const isFuture = key > todayKey;
-        const slides = list.length
-          ? [
-              { title: "Daily Summary", render: () => [h("p", { className: "figure", textContent: `${list.length} records` }), h("p", { className: "kpi-sub", textContent: key })] },
-              ...list.slice(0, 8).map((ev) => ({
-                title: `${ev.domain} · ${ev.date}`,
-                render: () => [h("h4", { className: "panel__title", textContent: ev.title }), h("p", { textContent: ev.detail || "No notes." })]
-              }))
-            ]
-          : [{ title: isFuture ? "No data yet" : "No records", render: () => [h("p", { className: "kpi-sub", textContent: isFuture ? "Future date — no records yet." : "No records logged for this day. Missing data is not the same as inactivity." })] }];
-        present(`Day: ${key}`, slides);
+        openOverlay(`Day: ${key}`, h("div", { className: "stack" },
+          h("p", { className: "figure", textContent: list.length ? `${list.length} records` : "No records" }),
+          ...(list.length
+            ? list.map((ev) => h("div", { className: "timeline-item" },
+              h("div", { className: "timeline-item__meta" }, h("span", { className: "badge-domain", textContent: ev.domain }), h("span", { textContent: ev.date })),
+              h("strong", { textContent: ev.title }),
+              h("span", { className: "kpi-sub", textContent: ev.detail || "No notes." })
+            ))
+            : [h("p", { className: "kpi-sub", textContent: isFuture ? "Future date — no records yet." : "No records logged for this day. Missing data is not the same as inactivity." })])
+        ), undefined, { kind: "detail" });
+      };
+
+      const dayClass = (key, count) => {
+        const cls = ["cal-day"];
+        if (count >= 3) cls.push("cal-day--high");
+        else if (count > 0) cls.push("cal-day--active");
+        if (key === todayKey) cls.push("cal-day--today");
+        if (key === selected) cls.push("cal-day--selected");
+        return cls.join(" ");
       };
 
       const draw = () => {
@@ -53,29 +66,34 @@ export const activityCalendarView = {
           domainSelect
         );
 
-        const grid = h("div", { className: "heatmap" });
         let activeDays = 0;
         if (mode === "month") {
+          const labels = h("div", { className: "heatmap heatmap--labels" }, ...WEEKDAYS.map((d) => h("span", { className: "heatmap__label", textContent: d })));
+          const grid = h("div", { className: "heatmap" });
+          const pad = (new Date(y, m, 1).getDay() + 6) % 7;
+          for (let i = 0; i < pad; i++) grid.append(h("span", { className: "cal-day cal-day--empty", ariaHidden: "true" }));
           const daysInMonth = new Date(y, m + 1, 0).getDate();
           for (let d = 1; d <= daysInMonth; d++) {
             const key = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
             const list = byDay.get(key) || [];
             if (list.length) activeDays++;
-            const cls = list.length >= 3 ? "cal-day cal-day--high" : list.length > 0 ? "cal-day cal-day--active" : "cal-day";
-            grid.append(h("button", { type: "button", className: cls, textContent: `${d}${list.length ? ` (${list.length})` : ""}`, onclick: () => openDay(key, byDay) }));
+            grid.append(h("button", { type: "button", className: dayClass(key, list.length), textContent: `${d}${list.length ? ` (${list.length})` : ""}`, onclick: () => { openDay(key, byDay); draw(); } }));
           }
-          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `${y}-${String(m + 1).padStart(2, "0")} · ${activeDays} active days (${domain})` }), grid));
+          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `${MONTHS[m]} ${y} · ${activeDays} days with records (${domain})` }), labels, grid));
         } else {
-          const start = new Date(y, 0, 1, 12);
-          const end = new Date(y, 11, 31, 12);
-          for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-            const key = dt.toLocaleDateString("en-CA");
-            const count = (byDay.get(key) || []).length;
-            if (count > 0) activeDays++;
-            const cls = count >= 3 ? "cal-day cal-day--high" : count > 0 ? "cal-day cal-day--active" : "cal-day";
-            grid.append(h("button", { type: "button", className: cls, title: `${key}: ${count}`, textContent: count ? String(count) : "·", onclick: () => openDay(key, byDay) }));
+          const wrap = h("div", { className: "year-heatmap" });
+          for (let month = 0; month < 12; month++) {
+            const grid = h("div", { className: "heatmap heatmap--year" });
+            const daysInMonth = new Date(y, month + 1, 0).getDate();
+            for (let d = 1; d <= daysInMonth; d++) {
+              const key = `${y}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+              const count = (byDay.get(key) || []).length;
+              if (count > 0) activeDays++;
+              grid.append(h("button", { type: "button", className: dayClass(key, count), title: `${key}: ${count ? `${count} records` : "no records"}`, textContent: count ? String(count) : "·", onclick: () => { openDay(key, byDay); draw(); } }));
+            }
+            wrap.append(h("div", { className: "year-month" }, h("p", { className: "section-heading", textContent: MONTHS[month] }), grid));
           }
-          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `Year ${y} · ${activeDays} active days (${domain})` }), grid));
+          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `Year ${y} · ${activeDays} days with records (${domain}). Empty days mean no data, not inactivity.` }), wrap));
         }
       };
       draw();

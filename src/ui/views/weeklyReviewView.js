@@ -52,7 +52,7 @@ export const weeklyReviewView = {
         { title: "3. Nutrition", render: () => [row("Meals logged", String(foodLogs)), h("p", { className: "kpi-sub", textContent: foodLogs ? "Recorded in Health food diary." : "No meals logged this week." })] },
         { title: "4. Fitness", render: () => [row("Completed workouts", String(workouts)), h("p", { className: "kpi-sub", textContent: workouts ? "Keep momentum steady." : "No completed workouts this week." })] },
         { title: "5. Goals", render: () => goalRows },
-        { title: "6. Activity", render: () => [row("Active days", `${activeDays} of 7`), row("Journal entries", String(evs.length))] },
+        { title: "6. Activity", render: () => [row("Days with records", `${activeDays} of 7`), row("Events this week", String(evs.length)), h("p", { className: "kpi-sub", textContent: "Days without records are shown as no data, not as inactivity." })] },
         { title: "7. Comparison", render: () => [
           row("Journal entries (raw count)", `${evs.length} vs ${prevEvs.length}`),
           row("Expenses vs prev week", `${formatAmount(fCurr.expense, BASE_CURRENCY)} vs ${formatAmount(fPrev.expense, BASE_CURRENCY)} (${deltaPct(fCurr.expense, fPrev.expense)})`),

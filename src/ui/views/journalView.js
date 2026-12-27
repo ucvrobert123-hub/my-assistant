@@ -1,5 +1,5 @@
 import { h, view } from "./shared.js";
-import { input, select } from "../components/forms.js";
+import { input, select, labeled } from "../components/forms.js";
 import { periodPicker } from "../components/period.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { confirmAction, openOverlay, toast } from "../components/overlay.js";
@@ -105,10 +105,10 @@ export const journalView = {
       const mood = input("mood", "Mood, optional");
       let editingId = null;
       body.replaceChildren(
-        h("div", { className: "panel stack" },
+        h("div", { className: "panel stack journal-editor" },
           h("h2", { className: "section-heading", textContent: "Journal" }),
           h("p", { className: "kpi-sub", textContent: "Journal notes stay in this browser. They are not sent to any server." }),
-          date, title, mood, note,
+          labeled(date, "Date"), labeled(title, "Title"), labeled(mood, "Mood, optional"), labeled(note, "Note"),
           h("button", { type: "button", className: "btn btn--primary", textContent: "Save journal entry", onclick: async () => {
             try {
               if (!title.value.trim() || !note.value.trim()) throw new Error("Enter a title and a note.");
@@ -121,7 +121,7 @@ export const journalView = {
           } })
         ),
         h("div", { className: "panel" },
-          h("div", { className: "row" }, search, domain, grouping),
+          h("div", { className: "row" }, labeled(search, "Search"), labeled(domain, "Area"), labeled(grouping, "Group by")),
           period.el
         ),
         list

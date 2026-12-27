@@ -1,11 +1,18 @@
 import { h } from "../views/shared.js";
 
-export function openOverlay(title, content, onClose) {
-  const x = h("button", { type: "button", className: "btn", textContent: "✕", ariaLabel: "Close" });
-  const dialog = h("dialog", { className: "overlay", ariaLabel: title },
+const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+function focusables(root) {
+  return [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.disabled && el.offsetParent !== null);
+}
+
+export function openOverlay(title, content, onClose, { kind } = {}) {
+  const x = h("button", { type: "button", className: "btn overlay__close", textContent: "✕", ariaLabel: "Close" });
+  const dialog = h("dialog", { className: kind ? `overlay overlay--${kind}` : "overlay", ariaLabel: title },
     h("div", { className: "overlay__body stack" },
-      h("div", { className: "overlay__handle" }),
-      h("div", { className: "row" }, h("h2", { className: "panel__title", textContent: title }), x), content));
+      h("div", { className: "overlay__handle", ariaHidden: "true" }),
+      h("div", { className: "row overlay__head" }, h("h2", { className: "panel__title", textContent: title }), x),
+      content));
   const opener = document.activeElement;
   let closing = false;
   const close = (value) => {
@@ -13,29 +20,63 @@ export function openOverlay(title, content, onClose) {
     closing = true;
     dialog.classList.add("is-closing");
     removeEventListener("hashchange", dismiss);
-    setTimeout(() => { dialog.close(); dialog.remove(); if (!document.querySelector("dialog.overlay")) document.body.style.overflow = ""; opener?.focus?.(); onClose?.(value); }, 180);
+    dialog.removeEventListener("keydown", trap);
+    setTimeout(() => {
+      dialog.close();
+      dialog.remove();
+      if (!document.querySelector("dialog[open]")) document.body.style.overflow = "";
+      opener?.focus?.();
+      onClose?.(value);
+    }, 180);
   };
   const dismiss = () => close();
+  const trap = (e) => {
+    if (e.key !== "Tab") return;
+    const items = focusables(dialog);
+    if (!items.length) return;
+    const first = items[0], last = items.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
   x.onclick = dismiss;
   dialog.onclick = (e) => { if (e.target === dialog) close(); };
   dialog.oncancel = (e) => { e.preventDefault(); close(); };
+  dialog.addEventListener("keydown", trap);
   addEventListener("hashchange", dismiss);
   document.body.append(dialog);
   document.body.style.overflow = "hidden";
   dialog.showModal();
+  (focusables(dialog)[0] || x).focus();
   return close;
 }
 
 export const confirmAction = (title, message, label) => new Promise((resolve) => {
   const yes = h("button", { type: "button", className: "btn btn--danger", textContent: label });
-  const close = openOverlay(title, h("div", { className: "stack" }, h("p", { textContent: message }), yes), (v) => resolve(v === true));
+  const no = h("button", { type: "button", className: "btn", textContent: "Cancel" });
+  const close = openOverlay(title, h("div", { className: "stack" }, h("p", { textContent: message }), h("div", { className: "row" }, no, yes)), (v) => resolve(v === true), { kind: "confirm" });
   yes.onclick = () => close(true);
+  no.onclick = () => close(false);
 });
 
 export function toast(message, type = "ok") {
   let region = document.querySelector(".toasts");
-  if (!region) document.body.append((region = h("div", { className: "toasts", role: "status" })));
+  if (!region) document.body.append((region = h("div", { className: "toasts", role: "status", ariaLive: "polite" })));
   const item = h("div", { className: `toast toast--${type}`, textContent: message });
   region.append(item);
-  setTimeout(() => item.remove(), 4000);
+  const ttl = type === "saving" ? 1600 : 4000;
+  setTimeout(() => item.remove(), ttl);
+  return () => item.remove();
+}
+
+export function openMenu(title, items) {
+  const list = h("div", { className: "stack context-menu" },
+    ...items.map(([label, run, kind]) => h("button", {
+      type: "button",
+      className: kind === "danger" ? "btn btn--danger" : "btn",
+      textContent: label,
+      onclick: () => { close(); setTimeout(() => run?.(), 40); }
+    }))
+  );
+  const close = openOverlay(title, list, undefined, { kind: "menu" });
+  return close;
 }

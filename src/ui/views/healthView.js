@@ -7,7 +7,8 @@ import { profileView } from "./profileView.js";
 import { present } from "../components/presentation.js";
 import { all } from "../../health/records.js";
 import { loadFood } from "../../health/nutrition.js";
-import { weightJourneySlides, nutritionSlides, fitnessSlides } from "./healthSlides.js";
+import { weightJourneySlides, nutritionSlides, fitnessSlides, healthOverviewSlides } from "./healthSlides.js";
+import { openMenu } from "../components/overlay.js";
 
 const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Shopping", shoppingView], ["Profile", profileView]];
 let current = 0;
@@ -15,10 +16,22 @@ let current = 0;
 export const healthView = {
   id: "health", label: "Health", title: "Health — My Assistant",
   render() {
-    const bar = h("div", { className: "row" });
+    const bar = h("div", { className: "tab-bar" });
     const host = h("div", { className: "stack" });
 
+    const openHealthPresentation = async () => {
+      const [meta, food, programs, sessions] = await Promise.all([all("meta"), loadFood(), all("workout_programs"), all("workout_sessions")]);
+      present("Health and Fitness", healthOverviewSlides({
+        profile: meta.find((m) => m.id === "profile"),
+        weights: meta.filter((m) => m.id.startsWith("weight:")),
+        mealLogs: food.meal_logs,
+        targets: meta.find((m) => m.id === "nutrition_targets"),
+        programs, sessions,
+        goals: meta.filter((m) => m.id.startsWith("goal:"))
+      }));
+    };
     const slideBar = h("div", { className: "shortcut-grid" },
+      button("Health Presentation", openHealthPresentation),
       button("Weight Journey Slides", async () => {
         const meta = await all("meta");
         const profile = meta.find((m) => m.id === "profile");
@@ -33,7 +46,13 @@ export const healthView = {
       button("Fitness Slides", async () => {
         const [programs, sessions] = await Promise.all([all("workout_programs"), all("workout_sessions")]);
         present("Fitness Presentation", fitnessSlides(programs, sessions));
-      })
+      }),
+      button("Health actions", () => openMenu("Health actions", [
+        ["Open health presentation", openHealthPresentation],
+        ["Record weight", () => show(3)],
+        ["Log food", () => show(0)],
+        ["Open workouts", () => show(1)]
+      ]))
     );
 
     const show = (i) => {
