@@ -1,7 +1,7 @@
 import { h, view } from "./shared.js";
-import { heroCard, emptyState, loadingSkeleton, errorCard, svgIcon } from "../components/kit_signature.js";
-import { load, balance, monthly, remaining, goalTotal } from "../../finance/service.js";
-import { formatAmount, CURRENCIES } from "../../finance/money.js";
+import { heroCard, emptyState, loadingSkeleton, errorCard, svgIcon, svgSparkline } from "../components/kit_signature.js";
+import { load, balance, monthly, remaining, goalTotal, activeAccounts } from "../../finance/service.js";
+import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { loadFood, totals } from "../../health/nutrition.js";
 import { all } from "../../health/records.js";
 import { loadJournalData, events } from "../../journal/journal.js";
@@ -9,13 +9,11 @@ import { present } from "../components/presentation.js";
 import { openOverlay, openMenu } from "../components/overlay.js";
 import { financeOverviewSlides } from "./financeSlides.js";
 import { healthOverviewSlides } from "./healthSlides.js";
-import { svgSparkline } from "../components/kit_signature.js";
 import { greetingForHour, formatDate, todayIso } from "../../core/locale.js";
 import { listReminders, dueState } from "../../reminders/reminders.js";
 import { listTasks } from "../../tasks/tasks.js";
-import { all as readStore } from "../../health/records.js";
 import { ensureDefaultList } from "../../shopping/lists.js";
-import { on } from "../../core/events.js";
+import { bindLive } from "../../core/live.js";
 import { buildDailyPlan } from "../../planning/daily.js";
 
 function dailySlides({ fin, food, meta, sessions, programs, today }) {
@@ -24,23 +22,24 @@ function dailySlides({ fin, food, meta, sessions, programs, today }) {
   const dayTotals = totals(food.meal_logs.filter((l) => l.date === today));
   const kcal = Math.round(dayTotals.kcal.value / 100);
   const doneToday = sessions.filter((s) => s.status === "completed" && s.date === today);
-  const currencyRows = CURRENCIES.flatMap(([currency]) => {
-    const accounts = fin.accounts.filter((a) => a.currency === currency);
-    if (!accounts.length) return [];
-    const total = accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n);
-    const flow = monthly(fin, today.slice(0, 7), currency);
-    return [`${currency}: ${formatAmount(total, currency)} · month flow ${formatAmount(flow.flow, currency)}`];
-  });
+  const accounts = activeAccounts(fin.accounts).filter((a) => a.currency === BASE_CURRENCY);
+  const total = accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n);
+  const flow = monthly(fin, today.slice(0, 7), BASE_CURRENCY);
   return [
     { title: "Today", render: () => [h("p", { className: "figure", textContent: today }), h("p", { className: "kpi-sub", textContent: "A guided overview from your stored records." })] },
-    { title: "Finance", render: () => currencyRows.length ? currencyRows.map((t) => h("p", { textContent: t })) : [h("p", { className: "empty-state", textContent: "No accounts yet." })] },
+    { title: "Finance", render: () => accounts.length ? [h("p", { textContent: `Available ${formatAmount(total, BASE_CURRENCY)}` }), h("p", { textContent: `Income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)} · net cash flow ${formatAmount(flow.flow, BASE_CURRENCY)}` })] : [h("p", { className: "empty-state", textContent: "No accounts yet." })] },
     { title: "Nutrition", render: () => [h("p", { className: "figure", textContent: `${kcal} kcal` }), h("p", { textContent: `${food.meal_logs.filter((l) => l.date === today).length} meals logged today.` })] },
     { title: "Weight", render: () => weights.length ? [h("p", { className: "figure", textContent: `${weights.at(-1).kg} kg` }), h("p", { textContent: `Recorded ${weights.at(-1).date}` })] : [h("p", { className: "empty-state", textContent: "No weight logs yet." })] },
     { title: "Activity", render: () => [h("p", { textContent: `${doneToday.length} workouts completed today.` }), h("p", { textContent: `${programs.length} programs configured.` })] },
     { title: "Goals", render: () => goals.length ? goals.map((g) => h("p", { textContent: `${g.name}${g.deadline ? ` · ${g.deadline}` : ""}` })) : [h("p", { className: "empty-state", textContent: "No active personal goals." })] },
-    { title: "Next step", render: () => [h("p", { textContent: !fin.accounts.length ? "Add an account in Finance." : !weights.length ? "Record today's weight in Health." : "Review today's meals and any open goals." })] }
+    { title: "Next step", render: () => [h("p", { textContent: !accounts.length ? "Add an account in Finance." : !weights.length ? "Record today's weight in Health." : "Review today's meals and any open goals." })] }
   ];
 }
+
+const DOMAIN_HREF = {
+  Finance: "#/finance", Shopping: "#/shopping", Journal: "#/journal", Goals: "#/goals",
+  Health: "#/health", Food: "#/health", Workouts: "#/health", Reminders: "#/reminders", Planning: "#/planning"
+};
 
 export const dashboardView = {
   id: "dashboard", label: "Dashboard", title: "Dashboard — My Assistant",
@@ -59,14 +58,11 @@ export const dashboardView = {
         dateLabel = formatDate(now);
         await ensureDefaultList();
         const [fin, food, meta, sessions, programs, jData, reminders, tasks, shopItems] = await Promise.all([
-          load(), loadFood(), all("meta"), all("workout_sessions"), all("workout_programs"), loadJournalData(), listReminders(), listTasks(), readStore("shopping_items")
+          load(), loadFood(), all("meta"), all("workout_sessions"), all("workout_programs"), loadJournalData(), listReminders(), listTasks(), all("shopping_items")
         ]);
-        const currencyTotals = CURRENCIES.map(([currency]) => {
-          const accounts = fin.accounts.filter((a) => a.currency === currency);
-          return { currency, accounts, total: accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), flow: monthly(fin, month, currency) };
-        }).filter((row) => row.accounts.length);
-        const primary = currencyTotals[0];
-        const mFlow = primary?.flow || { income: 0n, expense: 0n, flow: 0n };
+        const accounts = activeAccounts(fin.accounts).filter((a) => a.currency === BASE_CURRENCY);
+        const total = accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n);
+        const mFlow = monthly(fin, month, BASE_CURRENCY);
         const dayTotals = totals(food.meal_logs.filter((l) => l.date === today));
         const kcal = Math.round(dayTotals.kcal.value / 100);
         const protein = Math.round(dayTotals.protein.value / 100);
@@ -74,22 +70,24 @@ export const dashboardView = {
         const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
         const profile = meta.find((m) => m.id === "profile");
         const targets = meta.find((m) => m.id === "nutrition_targets");
-        const goals = fin.savings_goals;
-        const debts = fin.debts;
+        const goals = fin.savings_goals.filter((g) => !g.archived);
+        const debts = fin.debts.filter((d) => !d.archived);
         const personalGoals = meta.filter((m) => m.id.startsWith("goal:"));
         const recentEvents = events(jData).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
         const openDaily = () => present("Daily overview", dailySlides({ fin, food, meta, sessions, programs, today }));
+        const debtLeft = debts.filter((d) => d.currency === BASE_CURRENCY).reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
+        const saved = fin.savings_allocations.filter((a) => a.currency === BASE_CURRENCY).reduce((s, a) => s + BigInt(a.amountMinor), 0n);
 
         const hero = heroCard({
           eyebrow: `${greetingForHour(now.getHours())} · ${dateLabel}`,
           title: "Personal Command Center",
-          value: primary ? formatAmount(primary.total, primary.currency) : "No balance yet",
-          subtitle: primary
-            ? currencyTotals.map((row) => `${row.currency}: ${formatAmount(row.total, row.currency)} · flow ${formatAmount(row.flow.flow, row.currency)}`).join(" · ")
-            : "Add a EUR or RON account in Finance to activate live treasury tracking.",
+          value: accounts.length ? formatAmount(total, BASE_CURRENCY) : "No balance yet",
+          subtitle: accounts.length
+            ? `Available ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · net cash flow ${formatAmount(mFlow.flow, BASE_CURRENCY)}`
+            : "Add a EUR account in Finance to activate live treasury tracking.",
           meta: [
-            ["Savings goals", String(goals.length)],
-            ["Debts", String(debts.length)],
+            ["Savings allocated", formatAmount(saved, BASE_CURRENCY)],
+            ["Debts remaining", formatAmount(debtLeft, BASE_CURRENCY)],
             ["Calories today", `${kcal} kcal`],
             ["Workouts", String(doneSessions.length)]
           ],
@@ -114,11 +112,11 @@ export const dashboardView = {
         const bento = h("div", { className: "bento-grid bento-grid--command" },
           h("button", {
             type: "button", className: "panel panel--interactive panel--span-2",
-            onclick: () => present("Financial Briefing", financeOverviewSlides(fin))
+            onclick: () => { location.hash = "#/finance"; }
           },
-            h("div", { className: "row" }, h("span", { className: "section-heading", textContent: "Treasury & Obligations" }), h("span", { className: "badge-domain", textContent: "Slides" })),
-            h("div", { className: "kpi-value", textContent: primary ? formatAmount(mFlow.flow, primary.currency) : "—" }),
-            h("p", { className: "kpi-sub", textContent: primary ? `Income ${formatAmount(mFlow.income, primary.currency)} · Expenses ${formatAmount(mFlow.expense, primary.currency)}` : "No accounts yet" })
+            h("div", { className: "row" }, h("span", { className: "section-heading", textContent: "This month" }), h("span", { className: "badge-domain", textContent: "Finance" })),
+            h("div", { className: "kpi-value", textContent: formatAmount(mFlow.flow, BASE_CURRENCY) }),
+            h("p", { className: "kpi-sub", textContent: `Net cash flow · income ${formatAmount(mFlow.income, BASE_CURRENCY)} · expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)} · debt repayments ${formatAmount(mFlow.debtPaid, BASE_CURRENCY)}` })
           ),
           h("button", {
             type: "button", className: "panel panel--interactive",
@@ -130,7 +128,7 @@ export const dashboardView = {
           ),
           h("button", {
             type: "button", className: "panel panel--interactive",
-            onclick: () => present("Weight Journey", healthOverviewSlides({ profile, weights, mealLogs: food.meal_logs, targets, programs, sessions, goals: personalGoals }).filter((s) => /Weight|profile|chart|Measurement|Change|Recent Log/i.test(s.title) || s.title.startsWith("1.") || s.title.startsWith("2.") || s.title.startsWith("3.") || s.title.startsWith("4.") || s.title.startsWith("5.")))
+            onclick: () => { location.hash = "#/health"; }
           },
             h("span", { className: "section-heading", textContent: "Weight" }),
             h("div", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }),
@@ -148,39 +146,33 @@ export const dashboardView = {
 
         const financeCards = h("section", { className: "stack" },
           h("h2", { className: "section-heading", textContent: "Financial overview" }),
-          currencyTotals.length
-            ? h("div", { className: "stat-grid" }, ...currencyTotals.flatMap((row) => {
-              const debtLeft = fin.debts.filter((d) => d.currency === row.currency).reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
-              const saved = fin.savings_allocations.filter((a) => a.currency === row.currency).reduce((s, a) => s + BigInt(a.amountMinor), 0n);
-              const emergency = fin.savings_goals.filter((g) => g.currency === row.currency && (g.kind === "emergency" || /emergency|urgenta|urgență/i.test(g.name)))
-                .reduce((s, g) => s + goalTotal(fin.savings_allocations, g.id), 0n);
-              return [
-                ["Available", formatAmount(row.total, row.currency), `${row.accounts.length} accounts`],
-                ["Income", formatAmount(row.flow.income, row.currency), "This month"],
-                ["Expenses", formatAmount(row.flow.expense, row.currency), "This month"],
-                ["Debt", formatAmount(debtLeft, row.currency), "Remaining"],
-                ["Savings", formatAmount(saved, row.currency), "Allocated"],
-                ["Emergency fund", formatAmount(emergency, row.currency), emergency ? "Current balance" : "No emergency goal yet"]
-              ].map(([label, value, detail]) => h("button", {
-                type: "button", className: "stat-card panel--interactive",
-                onclick: () => present("Financial Briefing", financeOverviewSlides(fin))
-              }, h("span", { className: "section-heading", textContent: `${label} · ${row.currency}` }), h("strong", { className: "kpi-value", textContent: value }), h("span", { className: "kpi-sub", textContent: detail })));
-            }))
-            : emptyState({ title: "No accounts yet", description: "Add a EUR or RON account to activate live treasury tracking.", actionLabel: "Open Finance", onAction: () => { location.hash = "#/finance"; } })
+          accounts.length
+            ? h("div", { className: "stat-grid" }, ...[
+              ["Available", formatAmount(total, BASE_CURRENCY), `${accounts.length} accounts`, "#/finance"],
+              ["Income", formatAmount(mFlow.income, BASE_CURRENCY), "This month", "#/finance"],
+              ["Expenses", formatAmount(mFlow.expense, BASE_CURRENCY), "Operating expenses this month", "#/finance"],
+              ["Debt repayments", formatAmount(mFlow.debtPaid, BASE_CURRENCY), "This month", "#/finance"],
+              ["Net cash flow", formatAmount(mFlow.flow, BASE_CURRENCY), "Income, expenses, repayments, adjustments", "#/finance"],
+              ["Debt", formatAmount(debtLeft, BASE_CURRENCY), "Remaining", "#/finance"],
+              ["Savings", formatAmount(saved, BASE_CURRENCY), "Allocated", "#/finance"]
+            ].map(([label, value, detail, href]) => h("a", {
+              className: "stat-card panel--interactive", href
+            }, h("span", { className: "section-heading", textContent: label }), h("strong", { className: "kpi-value", textContent: value }), h("span", { className: "kpi-sub", textContent: detail }))))
+            : emptyState({ title: "No accounts yet", description: "Add a EUR account to activate live treasury tracking.", actionLabel: "Open Finance", onAction: () => { location.hash = "#/finance"; } })
         );
 
         const goalsCard = h("section", { className: "panel" },
           h("h2", { className: "section-heading", textContent: "Goals" }),
           personalGoals.length || goals.length
             ? h("div", { className: "stack" },
-              ...personalGoals.slice(0, 4).map((g) => h("div", { className: `stat-card${g.status === "completed" ? " panel--complete" : ""}` },
+              ...personalGoals.slice(0, 4).map((g) => h("a", { className: `stat-card${g.status === "completed" ? " panel--complete" : ""}`, href: "#/goals" },
                 h("div", { className: "row" }, h("strong", { textContent: g.name }), h("span", { className: `status-pill${g.status === "completed" ? " status-pill--done" : ""}`, textContent: g.status || "active" })),
                 h("span", { className: "kpi-sub", textContent: [g.category, g.target && `${g.target} ${g.unit || ""}`.trim(), g.deadline && `Deadline ${g.deadline}`].filter(Boolean).join(" · ") })
               )),
               ...goals.slice(0, 3).map((g) => {
                 const cur = goalTotal(fin.savings_allocations, g.id);
                 const pct = g.targetMinor ? Math.min(100, Number((cur * 100n) / BigInt(g.targetMinor))) : 0;
-                return h("div", { className: "stat-card" },
+                return h("a", { className: "stat-card", href: "#/finance" },
                   h("div", { className: "row" }, h("strong", { textContent: g.name }), h("span", { className: "kpi-sub", textContent: g.kind })),
                   h("span", { className: "kpi-value", textContent: formatAmount(cur, g.currency) }),
                   h("span", { className: "kpi-sub", textContent: g.targetMinor ? `${formatAmount(g.targetMinor, g.currency)} target · ${pct}%` : "No target set" }),
@@ -190,7 +182,7 @@ export const dashboardView = {
             : emptyState({ title: "No goals yet", description: "Create a personal or savings goal to track progress here.", actionLabel: "Open Goal Center", onAction: () => { location.hash = "#/goals"; } })
         );
 
-        const healthCard = h("section", { className: "panel" },
+        const healthCard = h("a", { className: "panel", href: "#/health" },
           h("h2", { className: "section-heading", textContent: "Health overview" }),
           h("div", { className: "stat-grid" },
             h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Latest weight" }), h("strong", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }), h("span", { className: "kpi-sub", textContent: weights.length ? weights.at(-1).date : "No weight logs yet" })),
@@ -237,7 +229,7 @@ export const dashboardView = {
                 onclick: () => openOverlay(`${ev.domain} · ${ev.date}`, h("div", { className: "stack" },
                   h("h3", { className: "panel__title", textContent: ev.title }),
                   h("p", { textContent: ev.detail || "No additional notes." }),
-                  h("a", { className: "ghost-link", href: ev.domain === "Finance" || ev.domain === "Shopping" ? "#/finance" : ev.domain === "Journal" ? "#/journal" : ev.domain === "Goals" ? "#/goals" : "#/health", textContent: "Open originating module" })
+                  h("a", { className: "ghost-link", href: DOMAIN_HREF[ev.domain] || "#/journal", textContent: "Open originating module" })
                 ))
               },
                 h("div", { className: "timeline-item__meta" }, h("span", { className: "badge-domain", textContent: ev.domain }), h("span", { textContent: ev.date })),
@@ -257,13 +249,8 @@ export const dashboardView = {
       const hour = new Date().getHours();
       if (hour !== now.getHours() || todayIso() !== today) loadAll();
     }, 60000);
-    let refreshTimer = 0;
-    const stopEvents = on("*", (payload) => {
-      if (String(payload.type || "").startsWith("notification.")) return;
-      clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => { if (document.body.contains(body)) loadAll(); }, 80);
-    });
-    body.addEventListener("dashboard-stop", () => { clearInterval(tick); clearTimeout(refreshTimer); stopEvents(); });
+    body.addEventListener("dashboard-stop", () => { clearInterval(tick); });
+    bindLive(body, loadAll);
     return view("Dashboard", body);
   }
 };

@@ -56,7 +56,9 @@ export async function openAssistant({ route } = {}) {
     retry.hidden = true;
     send.disabled = true;
     status.textContent = "Sending…";
-    await appendMessage("user", prompt);
+    const historyBefore = await loadHistory();
+    const last = historyBefore.at(-1);
+    if (!(last?.role === "user" && last.content === prompt)) await appendMessage("user", prompt);
     input.value = "";
     await draw();
     try {
@@ -87,7 +89,6 @@ export async function openAssistant({ route } = {}) {
     } catch (e) {
       status.textContent = e.message;
       retry.hidden = false;
-      await appendMessage("assistant", e.message);
     } finally {
       send.disabled = false;
       await draw();

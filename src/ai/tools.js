@@ -1,5 +1,6 @@
 import { load, post, balance, remaining, goalTotal, monthly, changeDebt, between } from "../finance/service.js";
-import { formatAmount, CURRENCIES } from "../finance/money.js";
+import { formatAmount, BASE_CURRENCY } from "../finance/money.js";
+import { activeAccounts } from "../finance/service.js";
 import { all } from "../health/records.js";
 import { loadFood, totals, addFood, logMeal } from "../health/nutrition.js";
 import { saveWeightRecord } from "../ui/views/profileView.js";
@@ -35,11 +36,8 @@ export const TOOLS = [
     schema: {},
     async execute() {
       const fin = await load();
-      return CURRENCIES.flatMap(([currency]) => {
-        const accounts = fin.accounts.filter((a) => a.currency === currency);
-        if (!accounts.length) return [];
-        return [{ currency, total: formatAmount(accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), currency), accounts: accounts.map((a) => a.name) }];
-      });
+      const accounts = activeAccounts(fin.accounts).filter((a) => a.currency === BASE_CURRENCY);
+      return accounts.length ? [{ currency: BASE_CURRENCY, total: formatAmount(accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), BASE_CURRENCY), accounts: accounts.map((a) => a.name) }] : [];
     }
   },
   {
@@ -70,7 +68,8 @@ export const TOOLS = [
     async execute() {
       const fin = await load();
       const month = todayIso().slice(0, 7);
-      return CURRENCIES.flatMap(([currency]) => fin.accounts.some((a) => a.currency === currency) ? [{ currency, ...Object.fromEntries(Object.entries(monthly(fin, month, currency)).map(([k, v]) => [k, k === "byCategory" ? undefined : formatAmount(v, currency)])) }] : []);
+      const m = monthly(fin, month, BASE_CURRENCY);
+      return [{ currency: BASE_CURRENCY, income: formatAmount(m.income, BASE_CURRENCY), expense: formatAmount(m.expense, BASE_CURRENCY), debtPaid: formatAmount(m.debtPaid, BASE_CURRENCY), flow: formatAmount(m.flow, BASE_CURRENCY) }];
     }
   },
   {
@@ -297,13 +296,13 @@ export const TOOLS = [
       const fin = await load();
       const journal = events(await loadJournalData());
       const today = todayIso();
-      const fromDate = new Date(`${today}T12:00:00`);
-      fromDate.setDate(fromDate.getDate() - 6);
-      const from = fromDate.toLocaleDateString("en-CA");
+      const now = new Date(`${today}T12:00:00`);
+      const monday = now.getDate() - ((now.getDay() + 6) % 7);
+      const from = new Date(now.getFullYear(), now.getMonth(), monday, 12).toLocaleDateString("en-CA");
       const week = journal.filter((e) => e.date >= from && e.date <= today);
       return {
         from, to: today, events: week.length,
-        finance: CURRENCIES.map(([currency]) => ({ currency, ...Object.fromEntries(Object.entries(between(fin, from, today, currency)).map(([k, v]) => [k, k === "byCategory" ? undefined : formatAmount(v, currency)])) }))
+        finance: (() => { const m = between(fin, from, today, BASE_CURRENCY); return { currency: BASE_CURRENCY, income: formatAmount(m.income, BASE_CURRENCY), expense: formatAmount(m.expense, BASE_CURRENCY), flow: formatAmount(m.flow, BASE_CURRENCY) }; })()
       };
     }
   },
@@ -363,7 +362,7 @@ export async function executeTool(id, input = {}, { confirmed = false, proposalI
   const tool = getTool(id) || TOOLS.find((t) => t.id.replaceAll(".", "_") === id);
   if (!tool) throw new Error("Unknown tool.");
   validateToolInput(tool, input);
-  if (tool.permission === "sensitive" && !confirmed) {
+  if ((tool.permission === "sensitive" || tool.permission === "low") && !confirmed) {
     const error = new Error("Confirmation required.");
     error.code = "CONFIRM";
     error.tool = tool;

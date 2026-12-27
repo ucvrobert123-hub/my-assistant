@@ -25,12 +25,18 @@ export async function validate(backup) {
   check(backup.checksum === await checksum(checksumSource), "checksum does not match");
   const ids = (n) => new Set(data[n].map((r) => r.id));
   const operations = ids("operations"), accounts = ids("accounts");
-  check(data.ledger_transactions.every((r) => operations.has(r.operationId) && accounts.has(r.accountId) && Number.isSafeInteger(r.amountMinor)), "invalid ledger entry");
+  const knownCurrency = (code) => code === "EUR" || code === "RON";
+  check(data.accounts.every((a) => typeof a.name === "string" && a.name.trim() && knownCurrency(a.currency)), "invalid account");
+  check(data.ledger_transactions.every((r) => operations.has(r.operationId) && accounts.has(r.accountId) && Number.isSafeInteger(r.amountMinor) && knownCurrency(r.currency)), "invalid ledger entry");
   const debts = ids("debts");
+  check(data.debts.every((d) => typeof d.name === "string" && knownCurrency(d.currency)), "invalid debt");
   check(data.debt_entries.every((r) => operations.has(r.operationId) && debts.has(r.debtId) && Number.isSafeInteger(r.deltaMinor)), "invalid debt entry");
   const goals = ids("savings_goals");
+  check(data.savings_goals.every((g) => typeof g.name === "string" && knownCurrency(g.currency) && Number.isSafeInteger(g.targetMinor)), "invalid savings goal");
   check(data.savings_allocations.every((r) => operations.has(r.operationId) && goals.has(r.goalId) && Number.isSafeInteger(r.amountMinor)), "invalid savings entry");
   const used = new Set([...data.ledger_transactions, ...data.debt_entries, ...data.savings_allocations].map((r) => r.operationId));
   check([...operations].every((id) => used.has(id)), "operation without entries");
+  const ledgerAccounts = new Set(data.ledger_transactions.map((r) => r.accountId));
+  check(data.accounts.every((a) => ledgerAccounts.has(a.id) || a.currency === "EUR" || a.currency === "RON"), "account without a usable currency");
   return data;
 }

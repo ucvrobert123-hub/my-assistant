@@ -59,7 +59,7 @@
   width: 100%;
   max-width: var(--content-max-width);
   margin: 0 auto;
-  padding: var(--space-5) var(--page-gutter) calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-10));
+  padding: var(--space-5) var(--page-gutter) calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 88px);
 }
 
 .sidebar-secondary-link {

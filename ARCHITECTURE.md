@@ -5,7 +5,7 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.1`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.2`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
@@ -21,7 +21,7 @@ Database name: `my-assistant-db`
 Current version: `3`  
 All stores use `keyPath: "id"`.
 
-Version 3 only creates missing stores. It does not delete existing records. V5.1 did not bump the schema. New settings live in `meta`.
+Version 3 only creates missing stores. It does not delete existing records. V5.2 did not bump the schema. New settings live in `meta`. New financial writes use EUR. Historical RON records, if present, stay stored with their original currency.
 
 ## Cross-module flow
 

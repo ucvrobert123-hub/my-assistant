@@ -42,7 +42,7 @@ export async function evaluateRules() {
   if (rules.budgetWarning !== false) {
     const fin = await load();
     const month = today.slice(0, 7);
-    for (const budget of fin.budgets.filter((b) => b.period === month)) {
+    for (const budget of fin.budgets.filter((b) => b.period === month && !b.archived)) {
       const used = spent(fin, budget);
       if (used * 100n < BigInt(budget.amountMinor) * 80n) continue;
       const category = fin.categories.find((c) => c.id === budget.categoryId)?.name || "Category";

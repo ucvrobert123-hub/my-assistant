@@ -2,7 +2,6 @@ import { h, view } from "./shared.js";
 import { button } from "./kit.js";
 import { foodView } from "./foodView.js";
 import { workoutView } from "./workoutView.js";
-import { shoppingView } from "./shoppingView.js";
 import { profileView } from "./profileView.js";
 import { present } from "../components/presentation.js";
 import { all } from "../../health/records.js";
@@ -10,7 +9,7 @@ import { loadFood } from "../../health/nutrition.js";
 import { weightJourneySlides, nutritionSlides, fitnessSlides, healthOverviewSlides } from "./healthSlides.js";
 import { openMenu } from "../components/overlay.js";
 
-const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Shopping", shoppingView], ["Profile", profileView]];
+const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView]];
 let current = 0;
 
 export const healthView = {
@@ -49,7 +48,8 @@ export const healthView = {
       }),
       button("Health actions", () => openMenu("Health actions", [
         ["Open health presentation", openHealthPresentation],
-        ["Record weight", () => show(3)],
+        ["Record weight", () => show(2)],
+        ["Open shopping", () => { location.hash = "#/shopping"; }],
         ["Log food", () => show(0)],
         ["Open workouts", () => show(1)]
       ]))
@@ -65,6 +65,7 @@ export const healthView = {
       }));
       host.replaceChildren(tabs[i][1]());
     };
+    if (current >= tabs.length) current = 0;
     show(current);
     return view("Health", slideBar, bar, host);
   }

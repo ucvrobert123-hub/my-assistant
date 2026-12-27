@@ -24,14 +24,14 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Display: Manrope
 - Interface: Inter
 - Figures use tabular numerals
-- KPI values stay on one line so currency labels such as `lei` do not wrap away from the amount
+- KPI values stay on one line so currency labels do not wrap away from the amount
 
 ## Shell
 
 - Search, Quick add, and Notifications controls
 - Floating assistant button
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.1 EUR/RON`
+- Version label `v5.2 EUR`
 
 ## Overlays
 

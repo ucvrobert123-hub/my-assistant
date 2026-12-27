@@ -1,12 +1,15 @@
 import { h, view } from "./shared.js";
 import { load, goalTotal, remaining } from "../../finance/service.js";
 import { formatAmount } from "../../finance/money.js";
-import { all, save, remove } from "../../health/records.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { present } from "../components/presentation.js";
 import { openOverlay, openMenu, confirmAction, toast } from "../components/overlay.js";
 import { goalSlides } from "./goalSlides.js";
 import { emptyState } from "../components/kit_signature.js";
+import { listPersonalGoals, savePersonalGoal, setPersonalGoalStatus, deletePersonalGoal } from "../../goals/personal.js";
+import { bindLive } from "../../core/live.js";
+
+const CATEGORIES = [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]];
 
 function personalSlides(goals) {
   if (!goals.length) return [{ title: "Personal goals", render: () => [h("p", { className: "empty-state", textContent: "No personal goals yet." })] }];
@@ -19,16 +22,24 @@ function personalSlides(goals) {
   ]));
 }
 
+function goalFields() {
+  return [
+    input("name", "Title"), input("description", "Description, optional"),
+    select("category", "Category", CATEGORIES),
+    input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"),
+    h("input", { type: "date", name: "deadline", className: "field", ariaLabel: "Deadline, optional" })
+  ];
+}
+
 export const goalCenterView = {
   id: "goals", label: "Goal Center", title: "Goal Center — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, h("p", { textContent: "Loading…" }));
-    const refresh = () => Promise.all([load(), all("meta")]).then(([data, meta]) => {
+    const refresh = () => Promise.all([load(), listPersonalGoals()]).then(([data, personal]) => {
       const cards = [];
-      const personal = meta.filter((m) => m.id.startsWith("goal:"));
       const openCenter = () => present("Goal Center", [
         ...personalSlides(personal.filter((g) => g.status !== "completed")),
-        ...data.savings_goals.flatMap((g) => {
+        ...data.savings_goals.filter((g) => !g.archived).flatMap((g) => {
           const cur = goalTotal(data.savings_allocations, g.id);
           return goalSlides({
             currency: g.currency, current: cur, target: BigInt(g.targetMinor || 0),
@@ -42,14 +53,7 @@ export const goalCenterView = {
         })
       ]);
       cards.push(h("div", { className: "row" },
-        h("button", { type: "button", className: "btn btn--primary", textContent: "Add personal goal", onclick: () => formSheet("Add personal goal", [
-          input("name", "Title"), input("description", "Description, optional"),
-          select("category", "Category", [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
-          input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"), input("deadline", "Deadline YYYY-MM-DD, optional")
-        ], async (id, d) => {
-          if (!d.name?.trim()) throw new Error("Enter a goal title.");
-          await save("meta", { id: `goal:${id}`, name: d.name.trim(), description: d.description?.trim() || "", category: d.category, target: d.target || "", unit: d.unit || "", deadline: d.deadline || "", status: "active", createdAt: new Date().toISOString() });
-        }, refresh) }),
+        h("button", { type: "button", className: "btn btn--primary", textContent: "Add personal goal", onclick: () => formSheet("Add personal goal", goalFields(), savePersonalGoal, refresh) }),
         h("button", { type: "button", className: "btn", textContent: "Goal Center presentation", onclick: openCenter })
       ));
       for (const g of personal) {
@@ -57,19 +61,12 @@ export const goalCenterView = {
           h("p", { textContent: g.description || "No description." }),
           h("p", { className: "kpi-sub", textContent: [g.category, g.target && `${g.target} ${g.unit || ""}`.trim(), g.deadline && `Deadline ${g.deadline}`, g.status].filter(Boolean).join(" · ") }),
           h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => {
-            const fields = [
-              input("name", "Title"), input("description", "Description, optional"),
-              select("category", "Category", [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
-              input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"), input("deadline", "Deadline YYYY-MM-DD, optional")
-            ];
+            const fields = goalFields();
             fields.forEach((f) => { if (g[f.name] != null) f.value = g[f.name]; });
-            formSheet("Edit goal", fields, async (_, d) => {
-              if (!d.name?.trim()) throw new Error("Enter a goal title.");
-              await save("meta", { ...g, name: d.name.trim(), description: d.description?.trim() || "", category: d.category, target: d.target || "", unit: d.unit || "", deadline: d.deadline || "" });
-            }, refresh);
+            formSheet("Edit goal", fields, (_, d) => savePersonalGoal(g.id, d, g), refresh);
           } }),
           h("button", { type: "button", className: "btn btn--primary", textContent: g.status === "completed" ? "Mark active" : "Mark complete", onclick: async () => {
-            await save("meta", { ...g, status: g.status === "completed" ? "active" : "completed" });
+            await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed");
             toast(g.status === "completed" ? "Goal reopened." : "Goal completed.");
             refresh();
           } })
@@ -83,13 +80,13 @@ export const goalCenterView = {
             h("button", { type: "button", className: "btn", textContent: "Actions", onclick: () => openMenu(g.name, [
               ["Open details", openDetails],
               ["Open presentation", openCenter],
-              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await save("meta", { ...g, status: g.status === "completed" ? "active" : "completed" }); refresh(); }],
-              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await remove("meta", g.id); toast("Goal deleted."); refresh(); } }, "danger"]
+              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed"); refresh(); }],
+              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await deletePersonalGoal(g.id); toast("Goal deleted."); refresh(); } }, "danger"]
             ]) })
           )
         ));
       }
-      for (const g of data.savings_goals) {
+      for (const g of data.savings_goals.filter((x) => !x.archived)) {
         const cur = goalTotal(data.savings_allocations, g.id);
         const pct = g.targetMinor ? Math.min(100, Number((cur * 100n) / BigInt(g.targetMinor))) : 0;
         const btn = h("button", { type: "button", className: "btn", textContent: "Open presentation", onclick: () =>
@@ -106,7 +103,7 @@ export const goalCenterView = {
           h("p", { className: "kpi-sub", textContent: g.targetMinor ? `${formatAmount(g.targetMinor, g.currency)} target · ${pct}%` : "Saved" }),
           g.targetMinor ? h("progress", { max: 100, value: pct }) : h("span"), btn));
       }
-      for (const d of data.debts) {
+      for (const d of data.debts.filter((x) => !x.archived)) {
         const left = remaining(data.debt_entries, d.id);
         cards.push(h("div", { className: "panel" },
           h("div", { className: "row" }, h("strong", { textContent: `Debt: ${d.name}` }), h("span", { textContent: d.direction === "payable" ? "I owe" : "Owed to me" })),
@@ -118,6 +115,7 @@ export const goalCenterView = {
       body.replaceChildren(...cards);
     }).catch((e) => body.replaceChildren(h("p", { textContent: `Storage error: ${e.message}` })));
     refresh();
+    bindLive(body, refresh);
     return view("Goal Center", body);
   }
 };

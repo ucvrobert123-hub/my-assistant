@@ -1,5 +1,6 @@
 import { load, balance, remaining, goalTotal } from "../finance/service.js";
-import { formatAmount, CURRENCIES } from "../finance/money.js";
+import { formatAmount, BASE_CURRENCY } from "../finance/money.js";
+import { activeAccounts } from "../finance/service.js";
 import { all } from "../health/records.js";
 import { loadFood, totals } from "../health/nutrition.js";
 import { listReminders, dueState } from "../reminders/reminders.js";
@@ -13,11 +14,12 @@ export async function buildContext({ route } = {}) {
   const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
   const goals = meta.filter((m) => m.id.startsWith("goal:") && m.status !== "completed");
   const dayKcal = Math.round(totals(food.meal_logs.filter((l) => l.date === today)).kcal.value / 100);
-  const balances = CURRENCIES.flatMap(([currency]) => {
-    const accounts = fin.accounts.filter((a) => a.currency === currency);
-    if (!accounts.length) return [];
-    return [`${currency} ${formatAmount(accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), currency)}`];
-  });
+  const accounts = activeAccounts(fin.accounts).filter((a) => a.currency === BASE_CURRENCY);
+  const balances = accounts.length
+    ? [`EUR ${formatAmount(accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), BASE_CURRENCY)}`]
+    : [];
+  const historical = fin.accounts.filter((a) => a.currency !== BASE_CURRENCY);
+  if (historical.length) balances.push(`${historical.length} historical non-EUR account(s) preserved`);
   const debts = fin.debts.map((d) => `${d.name}: ${formatAmount(remaining(fin.debt_entries, d.id), d.currency)}`);
   const savings = fin.savings_goals.map((g) => `${g.name}: ${formatAmount(goalTotal(fin.savings_allocations, g.id), g.currency)}`);
   return {

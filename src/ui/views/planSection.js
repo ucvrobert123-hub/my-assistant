@@ -3,8 +3,8 @@ import { present } from "../components/presentation.js";
 import { goalSlides } from "./goalSlides.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
-import { addGoal, allocate, addBudget, reverse, goalTotal, available, spent } from "../../finance/service.js";
-import { formatAmount, CURRENCIES } from "../../finance/money.js";
+import { addGoal, allocate, addBudget, reverse, goalTotal, available, spent, updateGoal, archiveGoal, updateBudget, archiveBudget } from "../../finance/service.js";
+import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 const heading = (text) => h("h2", { className: "section-heading", textContent: text });
@@ -19,14 +19,15 @@ function ring(part, whole) {
 
 export function planSection(data, refresh) {
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
-  const goals = data.savings_goals.map((g) => {
+  const goals = data.savings_goals.filter((g) => !g.archived).map((g) => {
     const money = (v) => formatAmount(v, g.currency);
     const total = goalTotal(data.savings_allocations, g.id);
+    const remaining = g.targetMinor ? BigInt(g.targetMinor) - total : 0n;
     const history = data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => {
       const op = data.operations.find((o) => o.id === r.operationId);
       if (!op) return null;
       const row = h("div", { className: "row" }, h("span", { textContent: `${op.occurredOn}${reversed.has(op.id) ? " (reversed)" : ""}` }), h("span", { textContent: money(r.amountMinor) }));
-      if (op.type === "savings_earmark" && !reversed.has(op.id)) row.append(button("Reverse", async () => {
+      if (op.type === "savings_earmark" && !reversed.has(op.id) && g.currency === BASE_CURRENCY) row.append(button("Reverse", async () => {
         if (!(await confirmAction("Reverse entry", "The earmark will be undone.", "Reverse"))) return;
         try { await reverse(op.id); toast("Entry reversed."); await refresh(); }
         catch (e) { toast(e.message, "error"); }
@@ -34,7 +35,7 @@ export function planSection(data, refresh) {
       return row;
     }).filter(Boolean);
     const allocateForm = () => formSheet(g.name,
-      [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", `Amount (${g.currency})`, "decimal")],
+      [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", "Amount in EUR", "decimal")],
       (id, d) => allocate(id, { ...d, goalId: g.id }), refresh);
     const open = () => present(g.name, goalSlides({ currency: g.currency, current: total, target: BigInt(g.targetMinor), currentLabel: "Allocated to this goal",
       entries: data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => ({ op: data.operations.find((o) => o.id === r.operationId), r }))
@@ -43,28 +44,53 @@ export function planSection(data, refresh) {
       actions: [["Allocate or withdraw", allocateForm]] }));
     return h("details", { className: "card" },
       h("summary", { className: "row" }, h("span", { textContent: g.name }), g.targetMinor ? ring(total, BigInt(g.targetMinor)).el : h("strong", { textContent: money(total) })),
-      h("div", { className: "stack" }, h("p", { textContent: `${money(total)}${g.targetMinor ? ` of ${money(g.targetMinor)}` : " saved"}. Unallocated: ${money(available(data, g.currency))}` }),
-        button("Open presentation", open), button("Allocate or withdraw", allocateForm), ...history));
+      h("div", { className: "stack" },
+        h("p", { textContent: `${money(total)}${g.targetMinor ? ` of ${money(g.targetMinor)}` : " saved"}. ${g.targetMinor ? `${money(remaining > 0n ? remaining : 0n)} remaining. ` : ""}Unallocated: ${money(available(data, g.currency))}` }),
+        button("Open presentation", open),
+        g.currency === BASE_CURRENCY ? button("Allocate or withdraw", allocateForm) : h("p", { className: "warning", textContent: `Historical ${g.currency} goal. Original values are preserved.` }),
+        g.currency === BASE_CURRENCY ? button("Edit", () => formSheet("Edit goal", [
+          input("name", "Goal name"),
+          select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]]),
+          input("amount", "Target in EUR", "decimal")
+        ], (_, d) => updateGoal(g.id, d), refresh)) : null,
+        button("Archive", async () => {
+          if (!(await confirmAction("Archive goal", "The goal leaves the active list. Allocations stay in history.", "Archive"))) return;
+          try { await archiveGoal(g.id, true); toast("Goal archived."); await refresh(); }
+          catch (e) { toast(e.message, "error"); }
+        }),
+        ...history));
   });
 
   const expense = data.categories.filter((c) => c.kind === "expense").map((c) => [c.id, c.name]);
   const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
-  const budgets = data.budgets.sort((a, b) => b.period.localeCompare(a.period)).map((b) => {
+  const budgets = data.budgets.filter((b) => !b.archived).sort((a, b) => b.period.localeCompare(a.period)).map((b) => {
     const used = spent(data, b), { el, state } = ring(used, BigInt(b.amountMinor));
     const label = { ok: "Normal", warn: "Warning", full: "Exceeded" }[state];
-    return h("div", { className: "row" }, h("span", { textContent: `${data.categories.find((c) => c.id === b.categoryId)?.name}, ${b.period}: ${formatAmount(used, b.currency)} of ${formatAmount(b.amountMinor, b.currency)} (${label})` }), el);
+    const left = BigInt(b.amountMinor) - used;
+    return h("div", { className: "panel" },
+      h("div", { className: "row" }, h("span", { textContent: `${data.categories.find((c) => c.id === b.categoryId)?.name}, ${b.period}: ${formatAmount(used, b.currency)} of ${formatAmount(b.amountMinor, b.currency)} (${label})` }), el),
+      h("p", { className: "kpi-sub", textContent: left >= 0n ? `${formatAmount(left, b.currency)} remaining` : `${formatAmount(-left, b.currency)} over budget` }),
+      h("div", { className: "row" },
+        button("Edit", () => formSheet("Edit budget", [input("amount", "Monthly amount in EUR", "decimal")], (_, d) => updateBudget(b.id, d), refresh)),
+        button("Archive", async () => {
+          if (!(await confirmAction("Archive budget", "The budget leaves the active list. Spending history stays intact.", "Archive"))) return;
+          try { await archiveBudget(b.id, true); toast("Budget archived."); await refresh(); }
+          catch (e) { toast(e.message, "error"); }
+        })
+      )
+    );
   });
 
   return [
     heading("Savings"),
     button("Add goal", () => formSheet("Add goal",
-      [input("name", "Goal name"), select("currency", "Currency", CURRENCIES), input("amount", "Target (empty for general savings)", "decimal"),
+      [input("name", "Goal name"), input("amount", "Target in EUR (empty for general savings)", "decimal"),
         select("kind", "Kind", [["goal", "Goal"], ["emergency", "Emergency fund"], ["general", "General savings, no target"]])], addGoal, refresh)),
     ...goals, heading("Budgets"),
     expense.length
       ? button("Add budget", () => formSheet("Add budget",
-        [select("categoryId", "Category", expense), select("currency", "Currency", CURRENCIES), input("period", "Month (YYYY-MM)"),
-          input("amount", `Monthly amount (this month is ${month})`, "decimal")], addBudget, refresh))
+        [select("categoryId", "Category", expense), input("period", `Month (YYYY-MM), this month is ${month}`),
+          input("amount", "Monthly amount in EUR", "decimal")], addBudget, refresh))
       : h("p", { textContent: "Add an expense category to create a budget." }),
     ...budgets
   ];

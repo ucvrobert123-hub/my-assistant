@@ -26,7 +26,8 @@ export function events(data) {
     id: op.id, date: op.occurredOn, time: op.createdAt, domain: shopping.has(op.id) ? "Shopping" : "Finance",
     title: `${op.type.replaceAll("_", " ")}${reversed.has(op.id) ? " (reversed)" : ""}`, detail: [op.description, amount(op)].filter(Boolean).join(", ")
   }));
-  for (const g of data.savings_goals) out.push({ id: g.id, date: local(g.createdAt), time: g.createdAt, domain: "Goals", title: "Goal created", detail: g.name });
+  for (const g of data.savings_goals) out.push({ id: g.id, date: local(g.createdAt), time: g.createdAt, domain: "Goals", title: "Savings goal created", detail: g.name });
+  for (const g of data.meta.filter((x) => x.id.startsWith("goal:"))) out.push({ id: g.id, date: (g.createdAt || g.updatedAt || "").slice(0, 10) || local(new Date().toISOString()), time: g.updatedAt || g.createdAt || "", domain: "Goals", title: g.status === "completed" ? `Goal completed: ${g.name}` : `Personal goal: ${g.name}`, detail: [g.category, g.deadline && `Deadline ${g.deadline}`, g.description].filter(Boolean).join(" · ") });
   for (const m of data.meal_logs) out.push({ id: m.id, date: m.date, time: "", domain: "Food", title: m.meal, detail: `${m.name}, ${m.quantity / 100} g` });
   for (const w of data.meta.filter((x) => x.id.startsWith("weight:"))) out.push({ id: w.id, date: w.date, time: "", domain: "Health", title: "Weight recorded", detail: `${w.kg} kg` });
   for (const j of data.meta.filter((x) => x.id.startsWith("journal:"))) out.push({ id: j.id, date: j.date, time: j.updatedAt || "", domain: "Journal", title: j.title, detail: j.body });

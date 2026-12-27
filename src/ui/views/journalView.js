@@ -4,6 +4,8 @@ import { periodPicker } from "../components/period.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { confirmAction, openOverlay, toast } from "../components/overlay.js";
 import { save, remove } from "../../health/records.js";
+import { emit } from "../../core/events.js";
+import { bindLive } from "../../core/live.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -42,7 +44,7 @@ export const journalView = {
           } }));
           actions.push(h("button", { type: "button", className: "btn btn--danger", textContent: "Delete", onclick: async () => {
             if (!(await confirmAction("Delete journal entry", "This note will be removed from this device.", "Delete"))) return;
-            try { await remove("meta", entry.id); toast("Journal entry deleted."); await refresh(); }
+            try { await remove("meta", entry.id); emit("journal.updated", { id: entry.id }); toast("Journal entry deleted."); await refresh(); }
             catch (e) { toast(e.message, "error"); }
           } }));
         }
@@ -115,6 +117,7 @@ export const journalView = {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) throw new Error("Choose a valid date.");
               const id = editingId || `journal:${crypto.randomUUID()}`;
               await save("meta", { id, date: date.value, title: title.value.trim(), body: note.value.trim(), mood: mood.value.trim(), tags: [], updatedAt: new Date().toISOString() });
+              emit("journal.updated", { id });
               toast(editingId ? "Journal entry updated." : "Journal entry saved.");
               await refresh();
             } catch (e) { toast(e.message, "error"); }
@@ -122,13 +125,14 @@ export const journalView = {
         ),
         h("div", { className: "panel" },
           h("div", { className: "row" }, labeled(search, "Search"), labeled(domain, "Area"), labeled(grouping, "Group by")),
-          period.el
+          period.element
         ),
         list
       );
     }
 
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
+    bindLive(body, refresh);
     return view("Timeline & Journal", body);
   }
 };

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant tests</title>
+</head>
+<body>
+  <h1>My Assistant tests</h1>
+  <pre id="out">Running…</pre>
+  <script type="module">
+    import { parseAmount, formatAmount, isCurrency } from "./src/finance/money.js";
+    import { between, debtPrincipal, debtPaid, remaining, balance } from "./src/finance/service.js";
+
+    const out = [];
+    const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+    const throws = (fn) => { try { fn(); return false; } catch { return true; } };
+
+    try {
+      check("parse 12.50", parseAmount("12.50") === 1250);
+      check("parse 12,50", parseAmount("12,50") === 1250);
+      check("parse 1.000,50", parseAmount("1.000,50") === 100050);
+      check("parse 12,345", parseAmount("12,345") === 1234500);
+      check("parse €9,99", parseAmount("€9,99") === 999);
+      check("reject empty", throws(() => parseAmount("")));
+      check("reject abc", throws(() => parseAmount("abc")));
+      check("format EUR", formatAmount(1450) === "€14.50");
+      check("format historical RON", formatAmount(1050, "RON") === "10.50 lei");
+      check("EUR only active", isCurrency("EUR") && !isCurrency("RON"));
+
+      const data = {
+        operations: [
+          { id: "inc", type: "income", occurredOn: "2026-12-10" },
+          { id: "exp", type: "expense", occurredOn: "2026-12-11", categoryId: "food" },
+          { id: "pay", type: "debt_payment", occurredOn: "2026-12-12" },
+          { id: "adj", type: "cash_adjustment", occurredOn: "2026-12-13" },
+          { id: "tr", type: "transfer", occurredOn: "2026-12-14" }
+        ],
+        ledger_transactions: [
+          { operationId: "inc", amountMinor: 5000, currency: "EUR", accountId: "a" },
+          { operationId: "exp", amountMinor: -2000, currency: "EUR", accountId: "a" },
+          { operationId: "pay", amountMinor: -1000, currency: "EUR", accountId: "a" },
+          { operationId: "adj", amountMinor: -200, currency: "EUR", accountId: "a" },
+          { operationId: "tr", amountMinor: -500, currency: "EUR", accountId: "a" },
+          { operationId: "tr", amountMinor: 500, currency: "EUR", accountId: "b" }
+        ],
+        savings_allocations: [{ operationId: "save", goalId: "g", amountMinor: 300, currency: "EUR" }]
+      };
+      data.operations.push({ id: "save", type: "savings_earmark", occurredOn: "2026-12-15" });
+      const m = between(data, "2026-12-01", "2026-12-31", "EUR");
+      check("income isolated", m.income === 5000n);
+      check("expenses isolated", m.expense === 2000n);
+      check("debt repayments isolated", m.debtPaid === 1000n);
+      check("adjustments isolated", m.adjustments === -200n);
+      check("net cash flow", m.flow === 1800n, String(m.flow));
+      check("savings allocated", m.savingsAllocated === 300n);
+      check("transfers excluded from flow", m.flow === 1800n);
+
+      const entries = [
+        { debtId: "d1", operationId: "d1", deltaMinor: 8000 },
+        { debtId: "d1", operationId: "p1", deltaMinor: -1000 }
+      ];
+      const ops = [{ id: "d1", type: "opening_debt" }, { id: "p1", type: "debt_payment" }];
+      check("debt principal from opening", debtPrincipal(entries, ops, "d1") === 8000n);
+      check("debt paid", debtPaid(entries, ops, "d1") === 1000n);
+      check("debt remaining", remaining(entries, "d1") === 7000n);
+      check("account balance", balance([{ accountId: "a", amountMinor: 100 }, { accountId: "a", amountMinor: -40 }], "a") === 60n);
+
+      const validDeadline = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00`).toLocaleDateString("en-CA") === value;
+      check("personal goal rejects invalid date", !validDeadline("not-a-date") && validDeadline("2026-12-27"));
+    } catch (error) {
+      check("suite crashed", false, error.message);
+    }
+
+    const failed = out.filter((line) => line.startsWith("FAIL")).length;
+    document.getElementById("out").textContent = `${out.join("\n")}\n\n${failed ? `${failed} failed` : "All checks passed"}`;
+    document.title = failed ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

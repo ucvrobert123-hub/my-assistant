@@ -5,7 +5,7 @@ import { all } from "../health/records.js";
 import { loadJournalData, events } from "../journal/journal.js";
 import { buildDailyPlan } from "../planning/daily.js";
 import { load, monthly, remaining, goalTotal } from "../finance/service.js";
-import { formatAmount, CURRENCIES } from "../finance/money.js";
+import { formatAmount, BASE_CURRENCY } from "../finance/money.js";
 import { todayIso } from "../core/locale.js";
 
 const take = (rows, n = 6) => rows.slice(0, n);
@@ -34,11 +34,12 @@ export async function retrieveContext({ route, query } = {}) {
   extra.push(...take(fin.debts.filter((d) => hit(d.name)).map((d) => `Debt: ${d.name} remaining ${formatAmount(remaining(fin.debt_entries, d.id), d.currency)}`)));
   extra.push(...take(fin.savings_goals.filter((g) => hit(g.name)).map((g) => `Savings: ${g.name} ${formatAmount(goalTotal(fin.savings_allocations, g.id), g.currency)}`)));
   extra.push(...take(fin.budgets.filter((b) => hit(`${b.period} ${fin.categories.find((c) => c.id === b.categoryId)?.name || ""}`)).map((b) => `Budget: ${fin.categories.find((c) => c.id === b.categoryId)?.name || "Category"} ${formatAmount(b.amountMinor, b.currency)}`)));
-  if (/financ|money|expense|income|budget|debt|saving|balance|ron|eur|spend/.test(q)) {
+  if (/financ|money|expense|income|budget|debt|saving|balance|eur|spend/.test(q)) {
     const month = todayIso().slice(0, 7);
-    extra.push(...CURRENCIES.flatMap(([currency]) => fin.accounts.some((a) => a.currency === currency)
-      ? [`${currency} this month: income ${formatAmount(monthly(fin, month, currency).income, currency)}, expenses ${formatAmount(monthly(fin, month, currency).expense, currency)}`]
-      : []));
+    if (fin.accounts.some((a) => a.currency === BASE_CURRENCY)) {
+      const m = monthly(fin, month, BASE_CURRENCY);
+      extra.push(`EUR this month: income ${formatAmount(m.income, BASE_CURRENCY)}, expenses ${formatAmount(m.expense, BASE_CURRENCY)}, net cash flow ${formatAmount(m.flow, BASE_CURRENCY)}`);
+    }
   }
   if (/plan|today|priorit|week|review/.test(q)) extra.push(`Daily plan: ${plan.summary.join("; ")}`);
   return { ...base, query: q, matches: extra };

@@ -1,6 +1,6 @@
 import { h } from "./shared.js";
-import { formatAmount, BASE_CURRENCY, CURRENCIES } from "../../finance/money.js";
-import { remaining, goalTotal, spent, balance, monthly, between } from "../../finance/service.js";
+import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
+import { remaining, goalTotal, spent, balance, monthly, between, debtPrincipal, debtPaid } from "../../finance/service.js";
 
 const money = (v, c = BASE_CURRENCY) => formatAmount(v, c);
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
@@ -15,8 +15,8 @@ export function debtSlides(data) {
   let totalInitial = 0n, totalRemaining = 0n, totalPaid = 0n;
   const rows = debts.map((d) => {
     const rem = remaining(entries, d.id);
-    const init = BigInt(d.principalMinor || d.initialMinor || 0);
-    const paid = init > rem ? init - rem : 0n;
+    const init = debtPrincipal(entries, data.operations || [], d.id);
+    const paid = debtPaid(entries, data.operations || [], d.id);
     totalInitial += init;
     totalRemaining += rem;
     totalPaid += paid;
@@ -100,18 +100,17 @@ export function financeOverviewSlides(data) {
   const today = new Date().toLocaleDateString("en-CA");
   const from = `${month}-01`;
   const accountRows = (data.accounts || []).map((a) => row(`${a.name} (${a.currency})`, money(balance(data.ledger_transactions, a.id), a.currency)));
-  const flowRows = CURRENCIES.flatMap(([currency]) => {
-    const flow = monthly(data, month, currency);
-    const period = between(data, from, today, currency);
-    return [
-      row(`Income ${currency}`, money(period.income, currency)),
-      row(`Expenses ${currency}`, money(period.expense, currency)),
-      row(`Net ${currency}`, money(flow.flow, currency))
-    ];
-  });
+  const period = between(data, from, today, BASE_CURRENCY);
+  const flowRows = [
+    row("Income", money(period.income)),
+    row("Operating expenses", money(period.expense)),
+    row("Debt repayments", money(period.debtPaid)),
+    row("Adjustments", money(period.adjustments)),
+    row("Net cash flow", money(period.flow))
+  ];
   const history = [...(data.operations || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 8);
   const next = [];
-  if (!(data.accounts || []).length) next.push("Add a EUR or RON account.");
+  if (!(data.accounts || []).length) next.push("Add a EUR account.");
   if ((data.debts || []).some((d) => remaining(data.debt_entries, d.id) > 0n)) next.push("Review open debts and record a repayment.");
   if (!(data.savings_goals || []).some((g) => g.kind === "emergency" || /emergency|urgenta/i.test(g.name))) next.push("Create an emergency fund goal.");
   if (!(data.budgets || []).some((b) => b.period === month)) next.push("Set a budget for this month.");

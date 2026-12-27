@@ -61,13 +61,13 @@ export const settingsView = {
 
     return view("Settings & Backup",
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.1. Accounts can use EUR or RON. Totals stay separated by currency." }),
-        h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}). Currency is a separate setting.` }),
+        h("p", { textContent: "My Assistant v5.2. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
         h("p", { className: "kpi-sub", textContent: "Backup files are not encrypted and may contain sensitive personal information. Export and restore stay on this device." }),
         saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Assistant provider" }),
-        h("p", { className: "kpi-sub", textContent: "Keys stay in this browser unless you use the optional local proxy. Do not paste secrets into shared devices. Leave the key field empty to keep the saved key." }),
+        h("p", { className: "kpi-sub", textContent: "A key stored on this device remains readable to anyone who can open this browser profile. Session-only storage keeps the key until the tab closes. Browser-side encryption would not hide a key stored beside the data. Leave the key field empty to keep the saved key." }),
         labeled(endpoint, "Direct endpoint URL"), labeled(proxyUrl, "Local proxy URL, optional"), labeled(model, "Model"), labeled(apiKey, "API key, optional"),
         h("div", { className: "row" },
           h("button", { type: "button", className: "btn btn--primary", textContent: "Save provider", onclick: guard(async () => {

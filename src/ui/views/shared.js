@@ -5,7 +5,7 @@ export function h(tag, props = {}, ...children) {
   for (const key of Object.keys(props)) {
     if ((key.startsWith("aria-") || key.startsWith("data-")) && props[key] != null) el.setAttribute(key, props[key]);
   }
-  el.append(...children.filter((child) => child != null && child !== false));
+  el.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
   return el;
 }
 const LEADS = {

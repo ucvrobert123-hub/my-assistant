@@ -7,17 +7,20 @@ export async function loadProviderConfig() {
   const meta = await all("meta");
   const config = meta.find((m) => m.id === "ai:config") || {};
   const secret = meta.find((m) => m.id === "ai:secret") || {};
+  const sessionKey = String(sessionStorage.getItem("my-assistant-ai-key") || "").trim();
+  const storedKey = String(secret.apiKey || "").trim();
   return {
     endpoint: String(config.endpoint || "").trim(),
     proxyUrl: String(config.proxyUrl || "").trim(),
     model: String(config.model || "").trim(),
     timeoutMs: Number(config.timeoutMs) > 0 ? Number(config.timeoutMs) : DEFAULT_TIMEOUT,
-    apiKey: String(secret.apiKey || "").trim(),
-    hasKey: Boolean(String(secret.apiKey || "").trim())
+    apiKey: sessionKey || storedKey,
+    hasKey: Boolean(sessionKey || storedKey),
+    keyStorage: sessionKey ? "session" : storedKey ? "device" : "none"
   };
 }
 
-export async function saveProviderConfig({ endpoint, model, apiKey, proxyUrl, timeoutMs }) {
+export async function saveProviderConfig({ endpoint, model, apiKey, proxyUrl, timeoutMs, sessionOnly = false }) {
   const current = await loadProviderConfig();
   await save("meta", {
     id: "ai:config",
@@ -28,11 +31,18 @@ export async function saveProviderConfig({ endpoint, model, apiKey, proxyUrl, ti
     updatedAt: new Date().toISOString()
   });
   if (apiKey != null && String(apiKey).trim()) {
-    await save("meta", { id: "ai:secret", apiKey: String(apiKey).trim(), updatedAt: new Date().toISOString() });
+    if (sessionOnly) {
+      sessionStorage.setItem("my-assistant-ai-key", String(apiKey).trim());
+      await remove("meta", "ai:secret");
+    } else {
+      sessionStorage.removeItem("my-assistant-ai-key");
+      await save("meta", { id: "ai:secret", apiKey: String(apiKey).trim(), updatedAt: new Date().toISOString() });
+    }
   }
 }
 
 export async function clearApiKey() {
+  sessionStorage.removeItem("my-assistant-ai-key");
   await remove("meta", "ai:secret");
 }
 

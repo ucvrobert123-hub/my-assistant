@@ -37,4 +37,5 @@ Existing `shopping_items` without `listId` are assigned to `list:default` when S
 - Existing records are preserved.
 - No store is deleted.
 - User data is not reset.
-- New debt opening entries store the debt currency. Older RON debts may still have opening entries tagged `EUR`.
+- New debt opening entries store EUR. Older non-EUR debts keep their original stored values and are not converted.
+- `shop:currentList` remembers the selected shopping list.

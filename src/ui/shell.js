@@ -31,7 +31,7 @@ export async function openNotifications() {
   const notes = await listNotifications();
   const list = h("div", { className: "stack" },
     h("div", { className: "row" },
-      h("button", { type: "button", className: "btn", textContent: "Mark all read", onclick: async () => { await markAllRead(); toast("Notifications marked read."); } })
+      h("button", { type: "button", className: "btn", textContent: "Mark all read", onclick: async () => { await markAllRead(); toast("Notifications marked read."); await openNotifications(); } })
     ),
     ...(notes.length ? notes.map((n) => h("button", {
       type: "button", className: `timeline-item${n.read ? "" : " is-unread"}`,
@@ -90,11 +90,28 @@ export async function openQuickAdd() {
         input("grams", "Quantity (g)", "decimal")
       ], (id, d) => logMeal(id, { ...d, date: todayIso() }), () => { location.hash = "#/health"; });
     }],
-    ["Workout", () => { location.hash = "#/health"; }],
-    ["Goal", () => { location.hash = "#/goals"; }],
+    ["Workout", () => { location.hash = "#/health"; toast("Open Workouts to start or log a session."); }],
+    ["Goal", async () => {
+      const { savePersonalGoal } = await import("../goals/personal.js");
+      formSheet("Add personal goal", [
+        input("name", "Title"), input("description", "Description, optional"),
+        select("category", "Category", [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]]),
+        input("target", "Target, optional", "decimal"), input("unit", "Unit, optional"),
+        h("input", { type: "date", name: "deadline", className: "field", ariaLabel: "Deadline, optional" })
+      ], savePersonalGoal, () => { location.hash = "#/goals"; });
+    }],
     ["Reminder", () => formSheet("Add reminder", [input("title", "Title"), h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }), h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" })], createReminder, () => { location.hash = "#/reminders"; })],
     ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); focusShoppingList(id); }, () => { location.hash = "#/shopping"; })],
-    ["Journal entry", () => { location.hash = "#/journal"; }],
+    ["Journal entry", () => formSheet("Add journal entry", [
+      h("input", { type: "date", name: "date", className: "field", ariaLabel: "Journal date", value: todayIso() }),
+      input("title", "Journal title"),
+      input("mood", "Mood, optional"),
+      h("textarea", { name: "body", className: "field", ariaLabel: "Journal entry", placeholder: "Write a private note." })
+    ], async (id, d) => {
+      if (!d.title?.trim() || !d.body?.trim()) throw new Error("Enter a title and a note.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) throw new Error("Choose a valid date.");
+      await save("meta", { id: `journal:${id}`, date: d.date, title: d.title.trim(), body: d.body.trim(), mood: String(d.mood || "").trim(), tags: [], updatedAt: new Date().toISOString() });
+    }, () => { location.hash = "#/journal"; })],
     ["Task", () => formSheet("Add task", [input("title", "Task"), h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date", value: todayIso() })], createTask, () => { location.hash = "#/planning"; })]
   ]);
 }
@@ -118,9 +135,12 @@ export function mountShell({ getRoute }) {
     }
   });
 
-  on("*", () => { refreshBadge(); });
+  on("*", (payload) => {
+    if (String(payload.type || "").startsWith("notification.")) { refreshBadge(); return; }
+    evaluateRules().then(refreshBadge).catch(() => {});
+  });
   evaluateRules().then(refreshBadge).catch(() => {});
-  setInterval(() => { evaluateRules().then(refreshBadge).catch(() => {}); }, 60000);
+  setInterval(() => { evaluateRules().then(refreshBadge).catch(() => {}); }, 30000);
 }
 
 export { confirmAction };

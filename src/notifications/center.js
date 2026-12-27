@@ -30,6 +30,7 @@ export async function markAllRead() {
 
 export async function clearNotification(id) {
   await remove("notifications", id);
+  emit("notification.cleared", { id });
 }
 
 export async function unreadCount() {

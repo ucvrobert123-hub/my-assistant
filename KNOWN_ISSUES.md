@@ -7,23 +7,29 @@
 - Browser notifications depend on permission and browser support. Closed-app delivery is not guaranteed.
 - Background push is unavailable without a push server.
 
-## Medium
+## Remaining
 
-- Shopping list selection is kept in memory. After a full reload, Shopping opens the default list even if another list was selected.
+- Historical RON records, if present in an older database, are preserved and shown with their original currency. They are not converted. New writes use EUR only.
+- Existing RON debts created before the V5.0 repair may still have opening entries stored with currency `EUR`. Those original records are left unchanged.
+- Backup JSON is not encrypted. Anyone with the file can read it.
+- An API key saved on this device remains readable to anyone who can open the same browser profile. Session-only storage is available only if the key is entered again after the tab closes.
+- Native Android packaging has not been built or tested.
 
-## Low
+## Resolved in V5.2
 
-- The floating assistant button can overlap dashboard cards on smaller screens.
-- A default shopping list is created automatically when Shopping opens.
-- Existing RON debts created before the V5.0 repair may still have opening entries stored with currency `EUR`. New RON debts store `RON`.
-- Weekly Review snapshot archive still labels saved flow with EUR formatting.
-
-## Resolved in V5.1
-
-- Long form Save below the first view
-- Goal Center full-page reload after goal saves
-- Search creating a shopping list immediately
-- Shopping checkout UI limited to EUR accounts
-- Finance UI writes not emitting dashboard events
-- Assistant context ignoring the user query
-- Missing provider timeout, retry, and rate-limit handling
+- Finance Goals, Budgets, Debts, and Reports rendering as `[object HTML…]`
+- Debt slides showing principal and paid-to-date as zero
+- Silent duplicate financial writes
+- Journal period picker missing
+- Shopping delete without confirmation
+- Checkout reversal leaving purchase history unmarked
+- Shopping list selection resetting after reload
+- Completed tasks that could not be reopened
+- Tasks and routines that could not be edited or deleted
+- Personal goals accepting invalid dates
+- Timeline omitting personal goals
+- Search and Quick Add actions that only navigated
+- Mark all read leaving the open notification panel stale
+- Health embedding a second Shopping interface
+- Dashboard mixing income, expenses, debt repayments, and adjustments into one unexplained figure
+- Active RON selectors in new financial workflows

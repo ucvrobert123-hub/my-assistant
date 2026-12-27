@@ -1,6 +1,7 @@
 import { h, view } from "./shared.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { openOverlay } from "../components/overlay.js";
+import { bindLive } from "../../core/live.js";
 
 const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Reminders", "Planning", "Journal"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -10,14 +11,14 @@ export const activityCalendarView = {
   id: "calendar", label: "Activity Calendar", title: "Activity Calendar — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, h("p", { textContent: "Loading calendar…" }));
-    loadJournalData().then((data) => {
+    const now = new Date();
+    const todayKey = now.toLocaleDateString("en-CA");
+    let y = now.getFullYear(), m = now.getMonth();
+    let mode = "month";
+    let domain = "All";
+    let selected = todayKey;
+    const reload = () => loadJournalData().then((data) => {
       const all = events(data);
-      const now = new Date();
-      const todayKey = now.toLocaleDateString("en-CA");
-      let y = now.getFullYear(), m = now.getMonth();
-      let mode = "month";
-      let domain = "All";
-      let selected = todayKey;
 
       const filteredEvents = () => domain === "All" ? all : all.filter((e) => e.domain === domain);
       const byDayMap = () => {
@@ -79,7 +80,7 @@ export const activityCalendarView = {
             if (list.length) activeDays++;
             grid.append(h("button", { type: "button", className: dayClass(key, list.length), textContent: `${d}${list.length ? ` (${list.length})` : ""}`, onclick: () => { openDay(key, byDay); draw(); } }));
           }
-          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `${MONTHS[m]} ${y} · ${activeDays} days with records (${domain})` }), labels, grid));
+          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `${MONTHS[m]} ${y} · ${activeDays} ${activeDays === 1 ? "day" : "days"} with records (${domain})` }), labels, grid));
         } else {
           const wrap = h("div", { className: "year-heatmap" });
           for (let month = 0; month < 12; month++) {
@@ -93,11 +94,13 @@ export const activityCalendarView = {
             }
             wrap.append(h("div", { className: "year-month" }, h("p", { className: "section-heading", textContent: MONTHS[month] }), grid));
           }
-          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `Year ${y} · ${activeDays} days with records (${domain}). Empty days mean no data, not inactivity.` }), wrap));
+          body.replaceChildren(h("div", { className: "panel" }, controls, h("p", { className: "kpi-sub", textContent: `Year ${y} · ${activeDays} ${activeDays === 1 ? "day" : "days"} with records (${domain}). Empty days mean no data, not inactivity.` }), wrap));
         }
       };
       draw();
     }).catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
+    reload();
+    bindLive(body, reload);
     return view("Activity Calendar", body);
   }
 };

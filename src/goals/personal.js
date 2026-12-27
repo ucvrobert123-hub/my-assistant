@@ -1,0 +1,52 @@
+import { all, save, remove } from "../health/records.js";
+import { emit } from "../core/events.js";
+
+const now = () => new Date().toISOString();
+const CATEGORIES = new Set(["financial", "health", "weight", "nutrition", "fitness", "productivity", "learning", "personal", "custom"]);
+
+function validDate(value) {
+  if (!value) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Choose a valid deadline.");
+  const date = new Date(`${value}T12:00:00`);
+  if (Number.isNaN(date.getTime()) || date.toLocaleDateString("en-CA") !== value) throw new Error("Choose a valid deadline.");
+  return value;
+}
+
+export const listPersonalGoals = async () => (await all("meta")).filter((m) => m.id.startsWith("goal:"));
+
+export async function savePersonalGoal(id, input, existing = null) {
+  const name = String(input.name || "").trim();
+  if (!name) throw new Error("Enter a goal title.");
+  const deadline = validDate(String(input.deadline || "").trim());
+  const category = CATEGORIES.has(input.category) ? input.category : "personal";
+  const record = {
+    ...(existing || {}),
+    id: existing?.id || (String(id).startsWith("goal:") ? id : `goal:${id}`),
+    name,
+    description: String(input.description || "").trim(),
+    category,
+    target: String(input.target || "").trim(),
+    unit: String(input.unit || "").trim(),
+    deadline,
+    status: existing?.status || "active",
+    createdAt: existing?.createdAt || now(),
+    updatedAt: now()
+  };
+  await save("meta", record);
+  emit("goal.updated", { id: record.id });
+  return record;
+}
+
+export async function setPersonalGoalStatus(id, status) {
+  const current = (await listPersonalGoals()).find((g) => g.id === id);
+  if (!current) throw new Error("Goal not found.");
+  const next = { ...current, status: status === "completed" ? "completed" : "active", updatedAt: now() };
+  await save("meta", next);
+  emit("goal.updated", { id });
+  return next;
+}
+
+export async function deletePersonalGoal(id) {
+  await remove("meta", id);
+  emit("goal.updated", { id });
+}

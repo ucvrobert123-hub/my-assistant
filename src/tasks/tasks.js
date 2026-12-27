@@ -52,8 +52,15 @@ export async function saveRoutine(id, input) {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Enter a routine name.");
   const items = String(input.items || "").split("\n").map((x) => x.trim()).filter(Boolean);
-  const record = { id: id.startsWith("routine:") ? id : `routine:${id}`, name, items, createdAt: now() };
+  const recordId = String(id).startsWith("routine:") ? id : `routine:${id}`;
+  const current = (await listRoutines()).find((r) => r.id === recordId);
+  const record = { id: recordId, name, items, createdAt: current?.createdAt || now(), updatedAt: now() };
   await save("meta", record);
   emit("routine.saved", { id: record.id });
   return record;
+}
+
+export async function deleteRoutine(id) {
+  await remove("meta", id);
+  emit("routine.deleted", { id });
 }

@@ -2,9 +2,11 @@ import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { emptyState } from "../components/kit_signature.js";
-import { listTasks, createTask, completeTask, deleteTask, listRoutines, saveRoutine } from "../../tasks/tasks.js";
+import { listTasks, createTask, completeTask, deleteTask, updateTask, listRoutines, saveRoutine, deleteRoutine } from "../../tasks/tasks.js";
 import { todayIso } from "../../core/locale.js";
 import { buildDailyPlan } from "../../planning/daily.js";
+import { bindLive } from "../../core/live.js";
+import { listPersonalGoals } from "../../goals/personal.js";
 
 export const planningView = {
   id: "planning", label: "Planning", title: "Planning — My Assistant",
@@ -12,17 +14,30 @@ export const planningView = {
     const body = h("div", { className: "stack" }, h("p", { className: "kpi-sub", textContent: "Loading plan…" }));
     const refresh = async () => {
       const today = todayIso();
-      const [tasks, routines, plan] = await Promise.all([listTasks(), listRoutines(), buildDailyPlan(today)]);
+      const [tasks, routines, plan, goals] = await Promise.all([listTasks(), listRoutines(), buildDailyPlan(today), listPersonalGoals()]);
       const open = tasks.filter((t) => !t.completed).sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
       const done = tasks.filter((t) => t.completed);
+      const goalOptions = [["", "No linked goal"], ...goals.filter((g) => g.status !== "completed").map((g) => [g.id, g.name])];
       const add = () => formSheet("Add task", [
         input("title", "Task"), input("notes", "Notes, optional"),
         select("priority", "Priority", [["normal", "Normal"], ["high", "High"], ["low", "Low"]]),
+        select("goalId", "Linked goal", goalOptions),
         h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date", value: today })
       ], createTask, refresh);
+      const editTask = (t) => {
+        const fields = [
+          input("title", "Task"), input("notes", "Notes, optional"),
+          select("priority", "Priority", [["normal", "Normal"], ["high", "High"], ["low", "Low"]]),
+          select("goalId", "Linked goal", goalOptions),
+          h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date" })
+        ];
+        fields.forEach((f) => { if (t[f.name] != null) f.value = t[f.name]; });
+        formSheet("Edit task", fields, (_, d) => updateTask(t.id, d), refresh);
+      };
       const taskRow = (t) => h("div", { className: "row" },
-        h("label", { className: "btn" }, h("input", { type: "checkbox", checked: t.completed, ariaLabel: `Complete ${t.title}`, onchange: async () => { await completeTask(t.id, true); await refresh(); } }), h("span", { textContent: t.title })),
-        h("span", { className: "kpi-sub", textContent: [t.priority, t.dueDate].filter(Boolean).join(" · ") }),
+        h("label", { className: "btn" }, h("input", { type: "checkbox", checked: t.completed, ariaLabel: `Complete ${t.title}`, onchange: async () => { await completeTask(t.id, !t.completed); await refresh(); } }), h("span", { textContent: t.title })),
+        h("span", { className: "kpi-sub", textContent: [t.priority, t.dueDate, t.goalId && goals.find((g) => g.id === t.goalId)?.name].filter(Boolean).join(" · ") }),
+        h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => editTask(t) }),
         h("button", { type: "button", className: "btn btn--danger", textContent: "Delete", onclick: async () => { if (await confirmAction("Delete task", `Delete ${t.title}?`, "Delete")) { await deleteTask(t.id); await refresh(); } } })
       );
       body.replaceChildren(...[
@@ -45,12 +60,31 @@ export const planningView = {
         ),
         h("section", { className: "panel" },
           h("h2", { className: "section-heading", textContent: "Routines" }),
-          ...(routines.length ? routines.map((r) => h("div", { className: "stack" }, h("strong", { textContent: r.name }), ...r.items.map((item) => h("p", { className: "kpi-sub", textContent: item })))) : [h("p", { className: "kpi-sub", textContent: "No routines yet. A routine is a reusable checklist you create yourself." })])
+          ...(routines.length ? routines.map((r) => h("div", { className: "stack" },
+            h("div", { className: "row" }, h("strong", { textContent: r.name }),
+              h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => {
+                const fields = [input("name", "Routine name"), h("textarea", { name: "items", className: "field", ariaLabel: "Checklist items, one per line" })];
+                fields[0].value = r.name;
+                fields[1].value = (r.items || []).join("\n");
+                formSheet("Edit routine", fields, (_, d) => saveRoutine(r.id, d), refresh);
+              } }),
+              h("button", { type: "button", className: "btn btn--danger", textContent: "Delete", onclick: async () => {
+                if (!(await confirmAction("Delete routine", `Delete ${r.name}?`, "Delete"))) return;
+                await deleteRoutine(r.id); toast("Routine deleted."); await refresh();
+              } })
+            ),
+            ...r.items.map((item) => h("p", { className: "kpi-sub", textContent: item }))
+          )) : [h("p", { className: "kpi-sub", textContent: "No routines yet. A routine is a reusable checklist you create yourself." })])
         ),
-        done.length ? h("section", { className: "panel" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...done.map((t) => h("p", { textContent: t.title }))) : null
+        done.length ? h("section", { className: "panel" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...done.map((t) => h("div", { className: "row" },
+          h("span", { textContent: t.title }),
+          h("button", { type: "button", className: "btn", textContent: "Reopen", onclick: async () => { await completeTask(t.id, false); await refresh(); } }),
+          h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => editTask(t) })
+        ))) : null
       ].filter(Boolean));
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+    bindLive(body, refresh);
     return view("Planning", body);
   }
 };

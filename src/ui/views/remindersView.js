@@ -4,6 +4,7 @@ import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { emptyState } from "../components/kit_signature.js";
 import { listReminders, createReminder, updateReminder, completeReminder, deleteReminder, rescheduleReminder, dueState } from "../../reminders/reminders.js";
 import { todayIso } from "../../core/locale.js";
+import { bindLive } from "../../core/live.js";
 
 const fields = (reminder = {}) => {
   const title = input("title", "Title");
@@ -60,6 +61,7 @@ export const remindersView = {
       );
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+    bindLive(body, refresh);
     return view("Reminders", body);
   }
 };
