@@ -22,6 +22,9 @@ export const settingsView = {
     navigator.storage?.persist?.().then((ok) => {
       if (!ok) status.textContent = "The browser may delete stored data. Keep backups.";
     });
-    return view("Settings & Backup", h("p", { textContent: "Base currency: EUR. Backup files are not encrypted." }), save, file, load, status);
+    return view("Settings & Backup",
+      h("p", { textContent: "My Assistant V4. Accounts can use EUR or RON. Totals stay separated by currency." }),
+      h("p", { textContent: "Backup files are not encrypted. Export and restore stay on this device." }),
+      save, file, load, status);
   }
 };

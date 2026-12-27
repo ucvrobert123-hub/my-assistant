@@ -29,6 +29,7 @@ export function events(data) {
   for (const g of data.savings_goals) out.push({ id: g.id, date: local(g.createdAt), time: g.createdAt, domain: "Goals", title: "Goal created", detail: g.name });
   for (const m of data.meal_logs) out.push({ id: m.id, date: m.date, time: "", domain: "Food", title: m.meal, detail: `${m.name}, ${m.quantity / 100} g` });
   for (const w of data.meta.filter((x) => x.id.startsWith("weight:"))) out.push({ id: w.id, date: w.date, time: "", domain: "Health", title: "Weight recorded", detail: `${w.kg} kg` });
+  for (const j of data.meta.filter((x) => x.id.startsWith("journal:"))) out.push({ id: j.id, date: j.date, time: j.updatedAt || "", domain: "Journal", title: j.title, detail: j.body });
   for (const s of data.workout_sessions.filter((x) => x.status === "completed")) out.push({ id: s.id, date: s.date, time: s.finishedAt, domain: "Workouts", title: "Workout completed", detail: `${s.name}, ${s.sets.length} sets` });
   return out.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
 }

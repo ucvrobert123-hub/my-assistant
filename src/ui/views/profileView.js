@@ -135,11 +135,20 @@ export const profileView = () => section(async (refresh) => {
     if (profile) fields.forEach((f) => { if (profile[f.name] != null) f.value = profile[f.name]; });
     formSheet("Health profile", fields, saveProfile, refresh);
   };
-  const addWeight = () => {
-    const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: localTodayIso() });
-    formSheet("Record weight", [date, input("kg", "Weight (kg)", "decimal"), input("waist", "Waist (cm), optional", "decimal")], saveWeight, refresh);
+  const addWeight = (existing) => {
+    const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: existing?.date || localTodayIso() });
+    const kg = input("kg", "Weight (kg)", "decimal");
+    const waist = input("waist", "Waist (cm), optional", "decimal");
+    if (existing) { kg.value = existing.kg; if (existing.waist) waist.value = existing.waist; }
+    formSheet(existing ? "Edit weight" : "Record weight", [date, kg, waist], saveWeight, refresh);
   };
-  const parts = [button(profile ? "Edit profile" : "Set up profile", editProfile), button("Record weight", addWeight)];
+  const parts = [button(profile ? "Edit profile" : "Set up profile", editProfile), button("Record weight", () => addWeight())];
+  if (!weights.length) parts.push(h("p", { className: "empty-state", textContent: "No weight measurements yet. Record the first one to start the journey." }));
+  else {
+    const start = weights[0], change = (latest.kg - start.kg).toFixed(1);
+    parts.push(line(`Latest ${latest.kg} kg on ${latest.date}`), line(`Starting ${start.kg} kg on ${start.date}`), line(`Change ${change > 0 ? "+" : ""}${change} kg`));
+    if (profile?.desired) parts.push(line(`Goal ${profile.desired} kg · ${Math.abs(latest.kg - profile.desired).toFixed(1)} kg remaining`));
+  }
 
   if (profile && latest) {
     const r = calculate({ ...profile, weight: latest.kg });
@@ -161,8 +170,8 @@ export const profileView = () => section(async (refresh) => {
   } else parts.push(h("p", { textContent: "Add your profile and a weight to see estimates." }));
 
   if (weights.length > 1) parts.push(chart(weights));
-  parts.push(h("h2", { className: "section-heading", textContent: "Weight history" }), ...[...weights].reverse().slice(0, 14).map((w) =>
-    line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, button("Delete", async () => {
+  parts.push(h("h2", { className: "section-heading", textContent: "Weight history" }), ...[...weights].reverse().map((w) =>
+    line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, button("Edit", () => addWeight(w)), button("Delete", async () => {
       if (!(await confirmAction("Delete measurement", `Delete the entry from ${w.date}?`, "Delete"))) return;
       try { await remove("meta", w.id); await refresh(); } catch (e) { toast(e.message, "error"); }
     }))));

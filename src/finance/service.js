@@ -1,5 +1,5 @@
 import { run } from "../core/db/client.js";
-import { parseAmount, BASE_CURRENCY } from "./money.js";
+import { parseAmount, BASE_CURRENCY, isCurrency } from "./money.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -25,16 +25,20 @@ function write(tx, id, type, rows, extra = {}) {
 }
 const once = (p) => p.catch((e) => { if (e?.name !== "ConstraintError") throw e; });
 
-export async function openAccount(id, { name, amount }) {
-  if (!name.trim()) throw new Error("Enter an account name.");
-  const amountMinor = parseAmount(amount);
+export async function openAccount(id, { name, amount, opening, currency = BASE_CURRENCY, type = "checking" }) {
+  if (!name?.trim()) throw new Error("Enter an account name.");
+  if (!isCurrency(currency)) throw new Error("Choose EUR or RON.");
+  const raw = String(amount ?? opening ?? "").trim();
+  const amountMinor = raw ? parseAmount(raw) : 0;
   return once(run(ALL, "readwrite", (tx) => {
-    tx.objectStore("accounts").add({ id, name: name.trim(), currency: BASE_CURRENCY, createdAt: now() });
-    write(tx, id, "opening_cash", [{ accountId: id, amountMinor, currency: BASE_CURRENCY }]);
+    tx.objectStore("accounts").add({ id, name: name.trim(), currency, type, createdAt: now() });
+    write(tx, id, "opening_cash", [{ accountId: id, amountMinor, currency }]);
   }));
 }
 
-export async function post(id, { accountId, type, amount, description, categoryId }) {
+export async function post(id, { accountId, type, kind, amount, description, categoryId }) {
+  type = type || kind;
+  if (type !== "income" && type !== "expense") throw new Error("Choose income or expense.");
   const value = parseAmount(amount);
   if (value === 0) throw new Error("Amount must be above zero.");
   return once(run(ALL, "readwrite", (tx, done, fail) => {
@@ -42,7 +46,7 @@ export async function post(id, { accountId, type, amount, description, categoryI
       const account = e.target.result;
       if (!account) return fail(new Error("Account not found."));
       const save = () => write(tx, id, type, [{ accountId, amountMinor: type === "income" ? value : -value, currency: account.currency }],
-        { description: description.trim(), ...(categoryId && { categoryId }) });
+        { description: String(description || "").trim(), ...(categoryId && { categoryId }) });
       if (!categoryId) return save();
       tx.objectStore("categories").get(categoryId).onsuccess = (ev) => {
         if (ev.target.result?.kind !== type) return fail(new Error("The category does not match the entry type."));
@@ -83,11 +87,12 @@ export const remaining = (entries, debtId) => entries.reduce((s, r) => (r.debtId
 const addDebtEntry = (tx, operationId, debtId, deltaMinor, currency) =>
   tx.objectStore("debt_entries").add({ id: crypto.randomUUID(), operationId, debtId, deltaMinor, currency });
 
-export async function openDebt(id, { name, direction, amount }) {
+export async function openDebt(id, { name, direction, amount, currency = BASE_CURRENCY }) {
   const value = parseAmount(amount);
   if (!name.trim() || !value) throw new Error("Enter a name and an amount above zero.");
+  if (!isCurrency(currency)) throw new Error("Choose EUR or RON.");
   return once(run(ALL, "readwrite", (tx) => {
-    tx.objectStore("debts").add({ id, name: name.trim(), direction, currency: BASE_CURRENCY, createdAt: now() });
+    tx.objectStore("debts").add({ id, name: name.trim(), direction, currency, createdAt: now() });
     write(tx, id, "opening_debt", []);
     addDebtEntry(tx, id, id, value, BASE_CURRENCY);
   }));
@@ -123,21 +128,28 @@ export const balance = (rows, accountId) =>
 
 export async function addCategory(id, { name, kind }) {
   if (!name.trim()) throw new Error("Enter a category name.");
+  if (kind !== "income" && kind !== "expense") throw new Error("Choose income or expense.");
   return once(run(["categories"], "readwrite", (tx) => { tx.objectStore("categories").add({ id, name: name.trim(), kind }); }));
 }
 
-export async function move(id, type, { from, to, amount, received }) {
-  const sent = parseAmount(amount);
-  const got = type === "conversion" ? parseAmount(received) : sent;
-  if (!sent || !got) throw new Error("Amounts must be above zero.");
-  if (from === to) throw new Error("Choose two different accounts.");
+export async function move(id, type, payload) {
+  if (type && typeof type === "object") { payload = type; type = null; }
+  const from = payload.from ?? payload.fromId;
+  const to = payload.to ?? payload.toId;
+  const { amount, received } = payload;
   return once(run(ALL, "readwrite", (tx, done, fail) => {
     tx.objectStore("accounts").getAll().onsuccess = (e) => {
       const a = e.target.result.find((x) => x.id === from), b = e.target.result.find((x) => x.id === to);
       if (!a || !b) return fail(new Error("Account not found."));
-      if ((a.currency === b.currency) !== (type === "transfer")) return fail(new Error(type === "transfer" ? "Transfers need the same currency." : "Conversion needs two different currencies."));
+      const resolved = type || (a.currency === b.currency ? "transfer" : "conversion");
+      const sent = parseAmount(amount);
+      const got = resolved === "conversion" ? parseAmount(received) : sent;
+      if (!sent || !got) return fail(new Error("Amounts must be above zero."));
+      if (from === to) return fail(new Error("Choose two different accounts."));
+      if ((a.currency === b.currency) !== (resolved === "transfer")) return fail(new Error(resolved === "transfer" ? "Transfers need the same currency." : "Conversion needs two different currencies."));
+      type = resolved;
       write(tx, id, type, [{ accountId: from, amountMinor: -sent, currency: a.currency }, { accountId: to, amountMinor: got, currency: b.currency }],
-        type === "conversion" ? { rateNumerator: got, rateDenominator: sent } : {});
+        type === "conversion" ? { rateNumerator: got, rateDenominator: sent } : payload.description ? { description: String(payload.description).trim() } : {});
     };
   }));
 }
@@ -157,11 +169,12 @@ export const goalTotal = (rows, goalId) => rows.reduce((s, r) => (r.goalId === g
 const addAllocation = (tx, operationId, goalId, amountMinor, currency) =>
   tx.objectStore("savings_allocations").add({ id: crypto.randomUUID(), operationId, goalId, amountMinor, currency });
 
-export async function addGoal(id, { name, amount, kind = "goal" }) {
+export async function addGoal(id, { name, amount, kind = "goal", currency = BASE_CURRENCY }) {
   const targetMinor = kind === "general" ? 0 : parseAmount(amount);
   if (!name.trim() || (kind !== "general" && !targetMinor)) throw new Error("Enter a name and a target above zero.");
+  if (!isCurrency(currency)) throw new Error("Choose EUR or RON.");
   return once(run(["savings_goals"], "readwrite", (tx) => {
-    tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency: BASE_CURRENCY, targetMinor, createdAt: now() });
+    tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency, targetMinor, createdAt: now() });
   }));
 }
 
@@ -188,14 +201,15 @@ export const available = (data, currency = BASE_CURRENCY) =>
   data.accounts.filter((a) => a.currency === currency).reduce((s, a) => s + balance(data.ledger_transactions, a.id), 0n) -
   data.savings_allocations.reduce((s, r) => (r.currency === currency ? s + BigInt(r.amountMinor) : s), 0n);
 
-export async function addBudget(id, { period, categoryId, amount }) {
+export async function addBudget(id, { period, categoryId, amount, currency = BASE_CURRENCY }) {
   const amountMinor = parseAmount(amount);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || !categoryId || !amountMinor) throw new Error("Choose a month, a category and an amount.");
+  if (!isCurrency(currency)) throw new Error("Choose EUR or RON.");
   return once(run(["budgets"], "readwrite", (tx, done, fail) => {
     const store = tx.objectStore("budgets");
     store.getAll().onsuccess = (e) => {
-      if (e.target.result.some((b) => b.period === period && b.categoryId === categoryId && b.currency === BASE_CURRENCY)) return fail(new Error("That budget already exists."));
-      store.add({ id, period, categoryId, currency: BASE_CURRENCY, amountMinor, createdAt: now() });
+      if (e.target.result.some((b) => b.period === period && b.categoryId === categoryId && b.currency === currency)) return fail(new Error("That budget already exists."));
+      store.add({ id, period, categoryId, currency, amountMinor, createdAt: now() });
     };
   }));
 }

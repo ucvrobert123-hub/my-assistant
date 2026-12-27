@@ -1,6 +1,6 @@
 import { h, view } from "./shared.js";
 import { load, between, goalTotal } from "../../finance/service.js";
-import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
+import { formatAmount, BASE_CURRENCY, CURRENCIES } from "../../finance/money.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { all, save } from "../../health/records.js";
 import { periodRange } from "../components/period.js";
@@ -45,7 +45,10 @@ export const weeklyReviewView = {
 
       const slides = [
         { title: "1. Your Week", render: () => [h("p", { className: "figure", textContent: `${evs.length} events` }), h("p", { className: "kpi-sub", textContent: `${from} to ${to} · ${activeDays} active days` })] },
-        { title: "2. Finance (EUR)", render: () => [row("Income", formatAmount(fCurr.income, BASE_CURRENCY)), row("Expenses", formatAmount(fCurr.expense, BASE_CURRENCY)), row("Net flow", formatAmount(fCurr.flow, BASE_CURRENCY))] },
+        { title: "2. Finance", render: () => CURRENCIES.flatMap(([currency]) => {
+          const cur = between(fin, from, to, currency);
+          return [row(`Income ${currency}`, formatAmount(cur.income, currency)), row(`Expenses ${currency}`, formatAmount(cur.expense, currency)), row(`Net flow ${currency}`, formatAmount(cur.flow, currency))];
+        }) },
         { title: "3. Nutrition", render: () => [row("Meals logged", String(foodLogs)), h("p", { className: "kpi-sub", textContent: foodLogs ? "Recorded in Health food diary." : "No meals logged this week." })] },
         { title: "4. Fitness", render: () => [row("Completed workouts", String(workouts)), h("p", { className: "kpi-sub", textContent: workouts ? "Keep momentum steady." : "No completed workouts this week." })] },
         { title: "5. Goals", render: () => goalRows },

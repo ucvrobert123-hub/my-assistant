@@ -1,7 +1,7 @@
 import { h, view } from "./shared.js";
 import { heroCard, emptyState, loadingSkeleton, errorCard, svgIcon } from "../components/kit_signature.js";
 import { load, balance, monthly, goalTotal, remaining } from "../../finance/service.js";
-import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
+import { formatAmount, CURRENCIES } from "../../finance/money.js";
 import { loadFood, totals } from "../../health/nutrition.js";
 import { all } from "../../health/records.js";
 import { loadJournalData, events } from "../../journal/journal.js";
@@ -30,9 +30,12 @@ export const dashboardView = {
         const [fin, food, meta, sessions, programs, jData] = await Promise.all([
           load(), loadFood(), all("meta"), all("workout_sessions"), all("workout_programs"), loadJournalData()
         ]);
-        const eurAccounts = fin.accounts.filter((a) => a.currency === BASE_CURRENCY);
-        const totalBalance = eurAccounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n);
-        const mFlow = monthly(fin, month, BASE_CURRENCY);
+        const currencyTotals = CURRENCIES.map(([currency]) => {
+          const accounts = fin.accounts.filter((a) => a.currency === currency);
+          return { currency, accounts, total: accounts.reduce((s, a) => s + balance(fin.ledger_transactions, a.id), 0n), flow: monthly(fin, month, currency) };
+        }).filter((row) => row.accounts.length);
+        const primary = currencyTotals[0];
+        const mFlow = primary?.flow || { income: 0n, expense: 0n, flow: 0n };
         const dayTotals = totals(food.meal_logs.filter((l) => l.date === today));
         const kcal = Math.round(dayTotals.kcal.value / 100);
         const protein = Math.round(dayTotals.protein.value / 100);
@@ -40,29 +43,29 @@ export const dashboardView = {
         const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
         const profile = meta.find((m) => m.id === "profile");
         const targets = meta.find((m) => m.id === "nutrition_targets");
-        const goals = fin.savings_goals.filter((g) => g.currency === BASE_CURRENCY);
-        const totalSaved = goals.reduce((s, g) => s + goalTotal(fin.savings_allocations, g.id), 0n);
-        const debts = fin.debts.filter((d) => d.currency === BASE_CURRENCY);
-        const totalDebtRem = debts.reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
+        const goals = fin.savings_goals;
+        const debts = fin.debts;
         const recentEvents = events(jData).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
         const hero = heroCard({
           eyebrow: `${greetingForHour(now.getHours())} · ${dateLabel}`,
           title: "Personal Command Center",
-          value: eurAccounts.length ? formatAmount(totalBalance, BASE_CURRENCY) : "No EUR balance yet",
-          subtitle: eurAccounts.length
-            ? `Net monthly flow (${month}): ${formatAmount(mFlow.flow, BASE_CURRENCY)} across ${eurAccounts.length} accounts.`
-            : "Add your first EUR account in Finance to activate live treasury tracking.",
+          value: primary ? formatAmount(primary.total, primary.currency) : "No balance yet",
+          subtitle: primary
+            ? currencyTotals.map((row) => `${row.currency}: ${formatAmount(row.total, row.currency)} · flow ${formatAmount(row.flow.flow, row.currency)}`).join(" · ")
+            : "Add a EUR or RON account in Finance to activate live treasury tracking.",
           meta: [
-            ["Savings", formatAmount(totalSaved, BASE_CURRENCY)],
-            ["Debt left", formatAmount(totalDebtRem, BASE_CURRENCY)],
+            ["Savings goals", String(goals.length)],
+            ["Debts", String(debts.length)],
             ["Calories today", `${kcal} kcal`],
             ["Workouts", String(doneSessions.length)]
           ],
           actions: [
             h("button", { type: "button", className: "btn btn--primary", textContent: "Financial Briefing", onclick: () => present("Financial Briefing", [...savingsSlides(fin), ...budgetSlides(fin, month)]) }),
-            h("a", { className: "ghost-link", href: "#/finance", textContent: "Open Finance" }),
-            h("a", { className: "ghost-link", href: "#/health", textContent: "Open Health" })
+            h("a", { className: "ghost-link", href: "#/finance", textContent: "Add income or expense" }),
+            h("a", { className: "ghost-link", href: "#/health", textContent: "Log weight or meal" }),
+            h("a", { className: "ghost-link", href: "#/journal", textContent: "Write journal" }),
+            h("a", { className: "ghost-link", href: "#/goals", textContent: "Open goals" })
           ]
         });
 
@@ -72,8 +75,8 @@ export const dashboardView = {
             onclick: () => present("Debts & Emergency Fund", [...emergencyFundSlides(fin), ...debtSlides(fin)])
           },
             h("div", { className: "row" }, h("span", { className: "section-heading", textContent: "Treasury & Obligations" }), h("span", { className: "badge-domain", textContent: "Slides" })),
-            h("div", { className: "kpi-value", textContent: formatAmount(mFlow.flow, BASE_CURRENCY) }),
-            h("p", { className: "kpi-sub", textContent: `Income ${formatAmount(mFlow.income, BASE_CURRENCY)} · Expenses ${formatAmount(mFlow.expense, BASE_CURRENCY)}` })
+            h("div", { className: "kpi-value", textContent: primary ? formatAmount(mFlow.flow, primary.currency) : "—" }),
+            h("p", { className: "kpi-sub", textContent: primary ? `Income ${formatAmount(mFlow.income, primary.currency)} · Expenses ${formatAmount(mFlow.expense, primary.currency)}` : "No accounts yet" })
           ),
           h("button", {
             type: "button", className: "panel panel--interactive",
