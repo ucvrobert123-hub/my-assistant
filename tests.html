@@ -9,11 +9,13 @@
   <pre id="out">Running…</pre>
   <script type="module">
     import { parseAmount, formatAmount, isCurrency } from "./src/finance/money.js";
-    import { between, debtPrincipal, debtPaid, remaining, balance } from "./src/finance/service.js";
+    import { between, debtPrincipal, debtPaid, remaining, balance, writableAccounts, openAccount, post, correct, load } from "./src/finance/service.js";
     import { COMMANDS } from "./src/commands/registry.js";
-    import { encryptBackup, decryptBackup } from "./src/core/backup/backup.js";
+    import { encryptBackup, decryptBackup, buildBackup, restore } from "./src/core/backup/backup.js";
     import { countdownNotices, daysUntil } from "./src/planning/countdown.js";
     import { readThemePreference, resolvedTheme, setThemePreference } from "./src/core/theme.js";
+    import { resolveOwner, ensureOwner, OWNER_RECORD_ID, DEFAULT_OWNER_NAME } from "./src/core/owner.js";
+    import { all } from "./src/health/records.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -107,6 +109,58 @@
       check("confirm dialogs keep a dedicated action row", overlay.includes("confirm-actions"));
       check("paper and ink tokens remain", tokens.includes("--color-bg: #f3efe6") && tokens.includes("--color-bg: #161411"));
       check("touch targets stay 44px", tokens.includes("--touch-min: 44px") && layout.includes("min-height: var(--touch-min)"));
+
+      const accounts = [
+        { id: "eur", name: "Cash", currency: "EUR", archived: false },
+        { id: "old", name: "Old EUR", currency: "EUR", archived: true },
+        { id: "ron", name: "Lei", currency: "RON", archived: false }
+      ];
+      const writable = writableAccounts(accounts);
+      check("writable accounts keep active EUR", writable.length === 1 && writable[0].id === "eur");
+      check("writable accounts hide archived and historical", !writable.some((a) => a.id === "old" || a.id === "ron"));
+
+      const missingOwner = resolveOwner([]);
+      check("default owner is Robert", missingOwner.name === DEFAULT_OWNER_NAME && missingOwner.id === OWNER_RECORD_ID && missingOwner.needsWrite);
+      const existingOwner = resolveOwner([{ id: OWNER_RECORD_ID, name: "Robert", kind: "owner" }]);
+      check("existing Robert profile is reused", existingOwner.existed && !existingOwner.needsWrite && existingOwner.name === "Robert");
+      check("owner profile is not a finance account", OWNER_RECORD_ID === "owner");
+
+      const indexHtml = await fetch("./index.html").then((r) => r.text());
+      const financeSrc = await fetch("./src/finance/service.js").then((r) => r.text());
+      check("header shows Robert", indexHtml.includes("data-owner-name") && indexHtml.includes(">Robert<"));
+      check("quick add uses writable EUR accounts", shell.includes("writableAccounts(data.accounts)") && !shell.includes("data.accounts.map((a) => [a.id, `${a.name} (${a.currency})`])"));
+      check("correction no longer splits reverse and post", financeSrc.includes("reverseInTransaction") && !financeSrc.includes("The original entry was reversed, but the replacement was not saved"));
+
+      if (location.hostname === "127.0.0.1") {
+        const snapshot = await buildBackup();
+        try {
+          const first = await ensureOwner();
+          const second = await ensureOwner();
+          const owners = (await all("meta")).filter((row) => row.id === OWNER_RECORD_ID);
+          check("Robert profile is created once", first.name === "Robert" && second.name === "Robert" && owners.length === 1);
+
+          const accountId = `acct-test-${crypto.randomUUID()}`;
+          await openAccount(accountId, { name: "Correction probe", opening: "20.00" });
+          const expenseId = crypto.randomUUID();
+          await post(expenseId, { accountId, type: "expense", amount: "5.00", description: "Probe" });
+          check("invalid correction is rejected", await throwsAsync(() => correct(expenseId, { amount: "" })));
+          const afterInvalid = await load();
+          check("invalid correction keeps the original entry", !afterInvalid.operations.some((row) => row.reversesOperationId === expenseId));
+          const replacementId = await correct(expenseId, { amount: "6.00", description: "Probe fixed" });
+          const afterCorrect = await load();
+          check("successful correction reverses the original", afterCorrect.operations.some((row) => row.reversesOperationId === expenseId));
+          check("successful correction writes the replacement", afterCorrect.operations.some((row) => row.id === replacementId && row.type === "expense" && row.description === "Probe fixed"));
+          const archivedId = `acct-archived-${crypto.randomUUID()}`;
+          await openAccount(archivedId, { name: "Archived probe", opening: "0" });
+          const live = writableAccounts((await load()).accounts);
+          check("new EUR probe account is writable", live.some((a) => a.id === archivedId));
+        } finally {
+          await restore(snapshot.data);
+          await ensureOwner();
+        }
+        const restored = await load();
+        check("isolated finance snapshot restored", restored.accounts.every((a) => !String(a.id).startsWith("acct-test-") && !String(a.id).startsWith("acct-archived-")));
+      }
     } catch (error) {
       check("suite crashed", false, error.message);
     }

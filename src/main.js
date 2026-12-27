@@ -16,6 +16,7 @@ import { h } from "./ui/views/shared.js";
 import { mountShell } from "./ui/shell.js";
 import { retireObsoleteAiData } from "./core/ai-retire.js";
 import { resolvedTheme, setThemePreference, startTheme } from "./core/theme.js";
+import { ensureOwner, paintOwner } from "./core/owner.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -117,6 +118,8 @@ function initApp() {
   document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
   router.start();
   mountShell({ getRoute: () => currentRoute });
+  paintOwner();
+  ensureOwner().then((owner) => paintOwner(owner.name)).catch(() => paintOwner());
   retireObsoleteAiData().catch(() => {});
   registerServiceWorker();
 }

@@ -16,7 +16,8 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Browser notifications | IMPLEMENTED | Permission requested only from Settings; not requested in this pass |
 | Background push | NOT STARTED | No push server exists |
 | Command search | TESTED | Global Search finds stored records and opens the matching edit screen |
-| Quick add | IMPLEMENTED | Existing actions remain; list create uses the named form |
+| Quick add | TESTED | Expense and Income list only active EUR accounts |
+| Owner profile | TESTED | Robert is created once if missing and shown in the header |
 | Event bus | TESTED | V5.2 live views refresh after writes and remove listeners on navigation |
 | Rules engine | TESTED | Task due, goal deadline, reminder due, and Sunday review notices generated |
 | Weekly review | TESTED | V5.2 uses the same EUR income, expense, repayment, and cash-flow figures as Finance |
@@ -24,5 +25,5 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back; v5.6 exports are password protected |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
 | Appearance | TESTED | Light, Dark, or System; stored on this device |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.8`; network-first |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.9`; network-first |
 | Native Android package | NOT STARTED | No APK or Play package was built |

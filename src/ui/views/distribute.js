@@ -1,11 +1,11 @@
 import { h } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction } from "../components/overlay.js";
-import { distribute, remaining } from "../../finance/service.js";
+import { distribute, remaining, writableAccounts } from "../../finance/service.js";
 import { parseAmount, formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 
 export function distributeButton(data, refresh) {
-  const eurAccounts = data.accounts.filter((a) => a.currency === BASE_CURRENCY);
+  const eurAccounts = writableAccounts(data.accounts);
   const targets = [
     ...data.savings_goals.filter((g) => g.currency === BASE_CURRENCY).map((g) => ({ ...g, key: `goal:${g.id}`, name: `Save to ${g.name}` })),
     ...data.debts.filter((d) => d.currency === BASE_CURRENCY && d.direction === "payable" && remaining(data.debt_entries, d.id) > 0n).map((d) => ({ key: `debt:${d.id}`, name: `Repay ${d.name}`, currency: d.currency }))

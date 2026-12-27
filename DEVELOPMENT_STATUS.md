@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.8
+- Version: 5.9
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -41,7 +41,10 @@
 - Dated planning items notify from 3 days ahead until completed or deleted
 - Dashboard focuses on goals, food, and today's spending
 - Shared visual polish for spacing, touch targets, overlays, Search, and theme switching
-- Service worker cache `my-assistant-v5.8`
+- Personal edition for Robert with a single automatic owner profile
+- Quick Add Expense and Income list only active EUR accounts
+- Income and expense correction reverses and replaces in one IndexedDB transaction
+- Service worker cache `my-assistant-v5.9`
 
 ## Partial
 

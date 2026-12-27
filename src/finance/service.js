@@ -1,7 +1,6 @@
 import { run } from "../core/db/client.js";
 import { parseAmount, BASE_CURRENCY, isCurrency, isKnownCurrency } from "./money.js";
 import { emit } from "../core/events.js";
-import { all } from "../health/records.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -49,6 +48,9 @@ function parsePositive(amount) {
 
 export const activeAccounts = (accounts, { includeArchived = false } = {}) =>
   (accounts || []).filter((a) => includeArchived || !a.archived);
+
+export const writableAccounts = (accounts) =>
+  activeAccounts(accounts).filter((a) => a.currency === BASE_CURRENCY);
 
 export const remaining = (entries, debtId) => entries.reduce((s, r) => (r.debtId === debtId ? s + BigInt(r.deltaMinor) : s), 0n);
 
@@ -115,66 +117,79 @@ export async function archiveAccount(id, archived = true) {
   emit("finance.account.updated", { id });
 }
 
-export async function post(id, { accountId, type, kind, amount, description, categoryId, occurredOn }) {
+function postInTransaction(tx, id, { accountId, type, kind, amount, description, categoryId, occurredOn }, fail) {
   type = type || kind;
-  if (type !== "income" && type !== "expense") throw new Error("Choose income or expense.");
-  const value = parsePositive(amount);
-  if (occurredOn && !/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) throw new Error("Choose a valid date.");
+  if (type !== "income" && type !== "expense") return fail(new Error("Choose income or expense."));
+  let value;
   try {
-    await run(ALL, "readwrite", (tx, done, fail) => {
-      tx.objectStore("accounts").get(accountId).onsuccess = (e) => {
-        try {
-          const account = requireEur(e.target.result, "Recording income or expenses");
-          const save = () => write(tx, id, type, [{ accountId, amountMinor: type === "income" ? value : -value, currency: account.currency }],
-            { description: String(description || "").trim(), occurredOn: occurredOn || today(), ...(categoryId && { categoryId }) });
-          if (!categoryId) return save();
-          tx.objectStore("categories").get(categoryId).onsuccess = (ev) => {
-            if (ev.target.result?.kind !== type) return fail(new Error("The category does not match the entry type."));
-            save();
-          };
-        } catch (error) {
-          fail(error);
-        }
+    value = parsePositive(amount);
+  } catch (error) {
+    return fail(error);
+  }
+  if (occurredOn && !/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) return fail(new Error("Choose a valid date."));
+  tx.objectStore("accounts").get(accountId).onsuccess = (e) => {
+    try {
+      const account = requireEur(e.target.result, "Recording income or expenses");
+      const saveEntry = () => write(tx, id, type, [{ accountId, amountMinor: type === "income" ? value : -value, currency: account.currency }],
+        { description: String(description || "").trim(), occurredOn: occurredOn || today(), ...(categoryId && { categoryId }) });
+      if (!categoryId) return saveEntry();
+      tx.objectStore("categories").get(categoryId).onsuccess = (ev) => {
+        if (ev.target.result?.kind !== type) return fail(new Error("The category does not match the entry type."));
+        saveEntry();
       };
-    });
+    } catch (error) {
+      fail(error);
+    }
+  };
+}
+
+export async function post(id, payload) {
+  const type = payload?.type || payload?.kind;
+  try {
+    await run(ALL, "readwrite", (tx, done, fail) => postInTransaction(tx, id, payload, fail));
   } catch (error) {
     failWrite(error, "This entry was already recorded.");
   }
   emit("finance.transaction.created", { id, type });
 }
 
-export function reverse(targetId) {
-  return run([...ALL, "shopping_items", "shopping_checkouts"], "readwrite", (tx, done, fail) => {
-    tx.objectStore("operations").get(targetId).onsuccess = (e) => {
-      const target = e.target.result;
-      if (!TYPES.includes(target?.type)) return fail(new Error("This entry cannot be reversed."));
-      tx.objectStore("operations").getAll().onsuccess = (ops) => {
-        if (ops.target.result.some((o) => o.reversesOperationId === targetId)) return fail(new Error("This entry is already reversed."));
-        tx.objectStore("ledger_transactions").index("by_operationId").getAll(targetId).onsuccess = (ev) => {
-          tx.objectStore("savings_allocations").getAll().onsuccess = (sv) => {
-            const saved = sv.target.result.filter((r) => r.operationId === targetId);
-            if (saved.some((r) => goalTotal(sv.target.result, r.goalId) - BigInt(r.amountMinor) < 0n)) return fail(new Error("Reverse later withdrawals from this goal first."));
-            tx.objectStore("debt_entries").getAll().onsuccess = (d) => {
-              const mine = d.target.result.filter((r) => r.operationId === targetId);
-              if (mine.some((r) => remaining(d.target.result, r.debtId) - BigInt(r.deltaMinor) < 0n)) return fail(new Error("Reversing this would make the debt negative. Reverse later payments first."));
-              const id = crypto.randomUUID();
-              tx.objectStore("shopping_items").getAll().onsuccess = (it) => {
-                for (const item of it.target.result) if (item.linkedTransactionId === targetId) {
-                  tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: null, purchased: false });
-                }
-              };
-              tx.objectStore("shopping_checkouts").get(targetId).onsuccess = (ck) => {
-                if (ck.target.result) tx.objectStore("shopping_checkouts").put({ ...ck.target.result, reversed: true, reversedAt: now() });
-              };
-              write(tx, id, "reversal", ev.target.result.map((r) => ({ accountId: r.accountId, amountMinor: -r.amountMinor, currency: r.currency })),
-                { reversesOperationId: targetId, occurredOn: target.occurredOn });
-              for (const r of mine) addDebtEntry(tx, id, r.debtId, -r.deltaMinor, r.currency);
-              for (const r of saved) addAllocation(tx, id, r.goalId, -r.amountMinor, r.currency);
+function reverseInTransaction(tx, targetId, fail, after) {
+  tx.objectStore("operations").get(targetId).onsuccess = (e) => {
+    const target = e.target.result;
+    if (!TYPES.includes(target?.type)) return fail(new Error("This entry cannot be reversed."));
+    tx.objectStore("operations").getAll().onsuccess = (ops) => {
+      if (ops.target.result.some((o) => o.reversesOperationId === targetId)) return fail(new Error("This entry is already reversed."));
+      tx.objectStore("ledger_transactions").index("by_operationId").getAll(targetId).onsuccess = (ev) => {
+        tx.objectStore("savings_allocations").getAll().onsuccess = (sv) => {
+          const saved = sv.target.result.filter((r) => r.operationId === targetId);
+          if (saved.some((r) => goalTotal(sv.target.result, r.goalId) - BigInt(r.amountMinor) < 0n)) return fail(new Error("Reverse later withdrawals from this goal first."));
+          tx.objectStore("debt_entries").getAll().onsuccess = (d) => {
+            const mine = d.target.result.filter((r) => r.operationId === targetId);
+            if (mine.some((r) => remaining(d.target.result, r.debtId) - BigInt(r.deltaMinor) < 0n)) return fail(new Error("Reversing this would make the debt negative. Reverse later payments first."));
+            const id = crypto.randomUUID();
+            tx.objectStore("shopping_items").getAll().onsuccess = (it) => {
+              for (const item of it.target.result) if (item.linkedTransactionId === targetId) {
+                tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: null, purchased: false });
+              }
             };
+            tx.objectStore("shopping_checkouts").get(targetId).onsuccess = (ck) => {
+              if (ck.target.result) tx.objectStore("shopping_checkouts").put({ ...ck.target.result, reversed: true, reversedAt: now() });
+            };
+            write(tx, id, "reversal", ev.target.result.map((r) => ({ accountId: r.accountId, amountMinor: -r.amountMinor, currency: r.currency })),
+              { reversesOperationId: targetId, occurredOn: target.occurredOn });
+            for (const r of mine) addDebtEntry(tx, id, r.debtId, -r.deltaMinor, r.currency);
+            for (const r of saved) addAllocation(tx, id, r.goalId, -r.amountMinor, r.currency);
+            after?.(target, ev.target.result);
           };
         };
       };
     };
+  };
+}
+
+export function reverse(targetId) {
+  return run([...ALL, "shopping_items", "shopping_checkouts"], "readwrite", (tx, done, fail) => {
+    reverseInTransaction(tx, targetId, fail);
   }).then((result) => {
     emit("finance.transaction.created", { id: targetId, type: "reversal" });
     emit("shopping.checkout.reversed", { id: targetId });
@@ -183,29 +198,44 @@ export function reverse(targetId) {
 }
 
 export async function correct(targetId, { amount, description, categoryId, occurredOn, kind }) {
-  const data = await load();
-  const target = data.operations.find((row) => row.id === targetId);
-  if (!target || (target.type !== "income" && target.type !== "expense")) throw new Error("Only income and expenses can be corrected.");
-  if (data.operations.some((row) => row.reversesOperationId === targetId)) throw new Error("This entry is already reversed.");
-  const rows = data.ledger_transactions.filter((row) => row.operationId === targetId);
-  const accountId = rows[0]?.accountId;
-  if (!accountId) throw new Error("Transaction not found.");
-  const checkouts = await all("shopping_checkouts");
-  if (checkouts.some((row) => row.id === targetId)) throw new Error("Reverse this shopping purchase instead of correcting it.");
-  const type = kind || target.type;
-  await reverse(targetId);
+  parsePositive(amount);
+  if (occurredOn && !/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) throw new Error("Choose a valid date.");
+  if (kind && kind !== "income" && kind !== "expense") throw new Error("Choose income or expense.");
+  const replacementId = crypto.randomUUID();
+  let type = kind;
   try {
-    await post(crypto.randomUUID(), {
-      accountId,
-      type,
-      amount,
-      description: description ?? target.description,
-      categoryId: categoryId || target.categoryId,
-      occurredOn: occurredOn || target.occurredOn
+    await run([...ALL, "shopping_items", "shopping_checkouts"], "readwrite", (tx, done, fail) => {
+      tx.objectStore("operations").get(targetId).onsuccess = (e) => {
+        const target = e.target.result;
+        if (!target || (target.type !== "income" && target.type !== "expense")) {
+          return fail(new Error("Only income and expenses can be corrected."));
+        }
+        tx.objectStore("shopping_checkouts").get(targetId).onsuccess = (ck) => {
+          if (ck.target.result) return fail(new Error("Reverse this shopping purchase instead of correcting it."));
+          tx.objectStore("ledger_transactions").index("by_operationId").getAll(targetId).onsuccess = (ev) => {
+            const accountId = ev.target.result[0]?.accountId;
+            if (!accountId) return fail(new Error("Transaction not found."));
+            type = kind || target.type;
+            reverseInTransaction(tx, targetId, fail, () => {
+              postInTransaction(tx, replacementId, {
+                accountId,
+                type,
+                amount,
+                description: description ?? target.description,
+                categoryId: categoryId || target.categoryId,
+                occurredOn: occurredOn || target.occurredOn
+              }, fail);
+            });
+          };
+        };
+      };
     });
   } catch (error) {
-    throw new Error(`The original entry was reversed, but the replacement was not saved: ${error.message}`);
+    failWrite(error, "This correction was already recorded.");
   }
+  emit("finance.transaction.created", { id: targetId, type: "reversal" });
+  emit("finance.transaction.created", { id: replacementId, type });
+  return replacementId;
 }
 
 const addDebtEntry = (tx, operationId, debtId, deltaMinor, currency) =>

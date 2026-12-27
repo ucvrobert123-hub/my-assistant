@@ -27,6 +27,12 @@
   color: var(--color-accent);
 }
 .shell-actions { display: flex; align-items: center; gap: 6px; }
+.owner-chip {
+  display: inline-flex; align-items: center; min-height: var(--touch-min);
+  padding: 0 4px; color: var(--color-text); font-size: var(--text-sm);
+  font-weight: var(--weight-semibold); letter-spacing: 0.02em; white-space: nowrap;
+}
+.desktop-header { display: none; }
 .shell-actions--desktop { display: none; }
 .icon-btn {
   position: relative; min-height: var(--touch-min); min-width: var(--touch-min); padding: 8px 10px;
@@ -40,6 +46,7 @@
 @media (max-width: 430px) {
   .mobile-header__section { display: none; }
   .icon-btn { padding: 8px; }
+  .brand__name { display: none; }
 }
 .notify-count {
   display: inline-flex; min-width: 16px; margin-left: 4px; padding: 0 4px; border-radius: var(--radius-pill);
@@ -129,8 +136,12 @@ button.sidebar-secondary-link { width: 100%; border: 0; background: transparent;
     border-top: 1px solid var(--color-border-subtle);
   }
   .shell-actions--desktop { display: flex; flex-direction: column; align-items: stretch; margin-bottom: var(--space-3); }
+  .desktop-header {
+    display: flex; justify-content: flex-end; align-items: center;
+    padding: var(--space-5) var(--space-7) 0;
+  }
   .app-main {
-    padding: var(--space-8) var(--space-7) var(--space-10);
+    padding: var(--space-5) var(--space-7) var(--space-10);
   }
 }
 

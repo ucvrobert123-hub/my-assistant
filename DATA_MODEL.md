@@ -23,6 +23,7 @@ Version: `3`
 - `routine:*` user-created routines
 - `rules:config` rule toggles
 - `notify:permission` last browser permission result
+- `owner` personal profile for Robert. Created automatically if missing. This is not a finance account.
 - existing `weight:*`, `goal:*`, `journal:*`, `review:*`, `profile`
 
 ## Obsolete AI data

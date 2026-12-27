@@ -6,8 +6,7 @@ import { searchCommands } from "../commands/registry.js";
 import { unreadCount, listNotifications, markRead, markAllRead } from "../notifications/center.js";
 import { evaluateRules } from "../rules/engine.js";
 import { on } from "../core/events.js";
-import { load } from "../finance/service.js";
-import { post } from "../finance/service.js";
+import { load, post, writableAccounts } from "../finance/service.js";
 import { saveWeightRecord } from "./views/profileView.js";
 import { loadFood, logMeal } from "../health/nutrition.js";
 import { rank } from "./views/foodTools.js";
@@ -157,18 +156,20 @@ export async function openQuickAdd() {
   openMenu("Quick add", [
     ["Expense", async () => {
       const data = await load();
-      if (!data.accounts.length) { location.hash = "#/finance"; return; }
+      const accounts = writableAccounts(data.accounts);
+      if (!accounts.length) { location.hash = "#/finance"; return; }
       formSheet("Record expense", [
-        select("accountId", "Account", data.accounts.map((a) => [a.id, `${a.name} (${a.currency})`])),
-        input("amount", "Amount", "decimal"), input("description", "Note, optional")
+        select("accountId", "Account", accounts.map((a) => [a.id, a.name])),
+        input("amount", "Amount in EUR", "decimal"), input("description", "Note, optional")
       ], (id, d) => post(id, { ...d, type: "expense" }), () => { location.hash = "#/finance"; });
     }],
     ["Income", async () => {
       const data = await load();
-      if (!data.accounts.length) { location.hash = "#/finance"; return; }
+      const accounts = writableAccounts(data.accounts);
+      if (!accounts.length) { location.hash = "#/finance"; return; }
       formSheet("Record income", [
-        select("accountId", "Account", data.accounts.map((a) => [a.id, `${a.name} (${a.currency})`])),
-        input("amount", "Amount", "decimal"), input("description", "Note, optional")
+        select("accountId", "Account", accounts.map((a) => [a.id, a.name])),
+        input("amount", "Amount in EUR", "decimal"), input("description", "Note, optional")
       ], (id, d) => post(id, { ...d, type: "income" }), () => { location.hash = "#/finance"; });
     }],
     ["Weight record", () => formSheet("Record weight", [input("kg", "Weight in kg", "decimal"), h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }), input("waist", "Waist in cm, optional", "decimal")], saveWeightRecord, () => { location.hash = "#/health"; })],

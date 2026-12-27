@@ -5,7 +5,7 @@ import { all } from "../health/records.js";
 import { formSheet, input, select } from "../ui/components/forms.js";
 import { createList } from "../shopping/lists.js";
 import { persistList } from "../ui/views/shoppingView.js";
-import { load, post, remaining } from "../finance/service.js";
+import { load, post, remaining, writableAccounts } from "../finance/service.js";
 import { formatAmount } from "../finance/money.js";
 import { todayIso } from "../core/locale.js";
 import { savePersonalGoal } from "../goals/personal.js";
@@ -15,7 +15,7 @@ import { setThemePreference } from "../core/theme.js";
 
 async function createExpense() {
   const data = await load();
-  const accounts = data.accounts.filter((a) => a.currency === "EUR" && !a.archived);
+  const accounts = writableAccounts(data.accounts);
   if (!accounts.length) { location.hash = "#/finance"; return; }
   formSheet("Record expense", [
     select("accountId", "Account", accounts.map((a) => [a.id, a.name])),

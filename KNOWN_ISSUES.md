@@ -13,6 +13,12 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Resolved in V5.9
+
+- Quick Add Expense and Income listed archived or historical accounts
+- Transaction correction reversed the original entry before the replacement was saved
+- The app had no automatic personal owner profile for Robert
+
 ## Resolved in V5.8
 
 - Shared controls used mixed touch sizes, hardcoded status colours, and abrupt theme changes

@@ -97,3 +97,11 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Raised touch targets, aligned overlays, Search, forms, and empty states
 - Theme switching now eases between Paper and Ink and still respects reduced motion
 - Cache bumped to `my-assistant-v5.8`
+
+## 2026-12-28 — Version 5.9
+
+- Personal edition for Robert: one automatic owner profile, no login, no multi-user setup
+- Header shows Robert beside Add and Alerts
+- Quick Add Expense and Income list only active EUR accounts
+- Transaction correction now reverses and replaces in one IndexedDB transaction
+- Cache bumped to `my-assistant-v5.9`
