@@ -1,4 +1,5 @@
 import { run } from "../core/db/client.js";
+import { putRecord } from "../core/db/record.js";
 import { parseAmount } from "../finance/money.js";
 
 export const NUTRIENTS = [["kcal", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbohydrates", "g"], ["fat", "Fat", "g"], ["fiber", "Fiber", "g"]];
@@ -15,7 +16,7 @@ export const loadFood = () => run(["foods", "meal_logs", "meta"], "readonly", (t
   }
 });
 
-const put = (store, record) => run([store], "readwrite", (tx) => { tx.objectStore(store).put(record); });
+const put = (store, record) => run([store], "readwrite", (tx) => { putRecord(tx.objectStore(store), record); });
 const values = (input) => Object.fromEntries(NUTRIENTS.map(([k]) => [k, optional(input[k])]));
 
 export async function addFood(id, input) {
