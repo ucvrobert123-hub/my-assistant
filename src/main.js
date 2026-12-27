@@ -14,6 +14,7 @@ import { shoppingRouteView } from "./ui/views/shoppingView.js";
 import { openMenu } from "./ui/components/overlay.js";
 import { mountShell } from "./ui/shell.js";
 import { retireObsoleteAiData } from "./core/ai-retire.js";
+import { resolvedTheme, setThemePreference, startTheme } from "./core/theme.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -56,7 +57,22 @@ function renderView(route, contentContainer) {
   document.title = route.title;
 }
 
+function syncThemeControls() {
+  const dark = resolvedTheme() === "dark";
+  const toggle = document.getElementById("toggle-theme");
+  if (toggle) {
+    toggle.textContent = dark ? "Light mode" : "Dark mode";
+    toggle.setAttribute("aria-pressed", dark ? "true" : "false");
+  }
+}
+
 function initApp() {
+  startTheme();
+  syncThemeControls();
+  document.getElementById("toggle-theme")?.addEventListener("click", () => {
+    setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
+    syncThemeControls();
+  });
   const shell = document.getElementById("app-shell");
   const contentContainer = document.getElementById("app-content");
   const mobileSectionLabel = document.getElementById("mobile-section-label");
@@ -71,7 +87,11 @@ function initApp() {
       ["Weekly Review", () => { location.hash = "#/review"; }],
       ["Activity Calendar", () => { location.hash = "#/calendar"; }],
       ["Timeline & Journal", () => { location.hash = "#/journal"; }],
-      ["Settings & Backup", () => { location.hash = "#/settings"; }]
+      ["Settings & Backup", () => { location.hash = "#/settings"; }],
+      [resolvedTheme() === "dark" ? "Use light mode" : "Use dark mode", () => {
+        setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
+        syncThemeControls();
+      }]
     ]);
   });
   let currentRoute = DEFAULT_ROUTE;

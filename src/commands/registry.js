@@ -11,6 +11,7 @@ import { todayIso } from "../core/locale.js";
 import { savePersonalGoal } from "../goals/personal.js";
 import { h } from "../ui/views/shared.js";
 import { openSearchRecord } from "../search/records.js";
+import { setThemePreference } from "../core/theme.js";
 
 async function createExpense() {
   const data = await load();
@@ -51,7 +52,10 @@ export const COMMANDS = [
     h("input", { type: "date", name: "deadline", className: "field", ariaLabel: "Deadline, optional" })
   ], savePersonalGoal, () => { location.hash = "#/goals"; }) },
   { id: "create.list", label: "Create shopping list", keywords: "create shopping list", run: () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; }) },
-  { id: "show.weight", label: "Show my weight history", keywords: "weight history", run: () => { location.hash = "#/health"; } }
+  { id: "show.weight", label: "Show my weight history", keywords: "weight history", run: () => { location.hash = "#/health"; } },
+  { id: "theme.dark", label: "Use dark mode", keywords: "dark theme appearance night", run: () => { setThemePreference("dark"); } },
+  { id: "theme.light", label: "Use light mode", keywords: "light theme appearance day", run: () => { setThemePreference("light"); } },
+  { id: "theme.system", label: "Use system appearance", keywords: "system theme appearance", run: () => { setThemePreference("system"); } }
 ];
 
 const hit = (q, ...parts) => parts.filter(Boolean).join(" ").toLowerCase().includes(q);

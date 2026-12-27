@@ -66,3 +66,9 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Export records `backup:last`; Dashboard and Settings show last backup
 - Update banner asks to install the new version
 - Cache bumped to `my-assistant-v5.4`
+
+## 2026-12-27 — Version 5.5
+
+- Added Light, Dark, and System appearance
+- Dark mode uses the Ink palette
+- Cache bumped to `my-assistant-v5.5`

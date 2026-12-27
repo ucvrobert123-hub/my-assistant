@@ -5,6 +5,7 @@ import { requestBrowserPermission } from "../../notifications/center.js";
 import { loadRules } from "../../rules/engine.js";
 import { all, save } from "../../health/records.js";
 import { LANGUAGE, LOCALE } from "../../core/locale.js";
+import { readThemePreference, setThemePreference } from "../../core/theme.js";
 
 export const settingsView = {
   id: "settings", label: "Settings", title: "Settings — My Assistant",
@@ -46,9 +47,42 @@ export const settingsView = {
       ruleReview.checked = rules.weeklyReview !== false;
     }).catch((e) => { status.textContent = e.message; });
 
+    const appearance = h("div", { className: "tab-bar" });
+    const paintAppearance = () => {
+      const current = readThemePreference();
+      appearance.replaceChildren(...[
+        ["light", "Light"],
+        ["dark", "Dark"],
+        ["system", "System"]
+      ].map(([value, label]) => {
+        const button = h("button", {
+          type: "button",
+          className: `btn${current === value ? " btn--primary" : ""}`,
+          textContent: label,
+          onclick: () => {
+            setThemePreference(value);
+            paintAppearance();
+            const toggle = document.getElementById("toggle-theme");
+            if (toggle) {
+              const dark = document.documentElement.dataset.theme === "dark";
+              toggle.textContent = dark ? "Light mode" : "Dark mode";
+              toggle.setAttribute("aria-pressed", dark ? "true" : "false");
+            }
+          }
+        });
+        button.setAttribute("aria-pressed", String(current === value));
+        return button;
+      }));
+    };
+    paintAppearance();
+
     return view("Settings & Backup",
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.4. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("h2", { className: "section-heading", textContent: "Appearance" }),
+        h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
+        appearance),
+      h("div", { className: "panel stack" },
+        h("p", { textContent: "My Assistant v5.5. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
         h("p", { className: "kpi-sub", textContent: "Backup files are not encrypted and may contain sensitive personal information. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),

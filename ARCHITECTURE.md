@@ -5,7 +5,7 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v5.4`, network-first with cache fallback
+- Service worker `sw.js`, cache `my-assistant-v5.5`, network-first with cache fallback
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell

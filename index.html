@@ -4,6 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#f3efe6">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem("my-assistant-theme") || "system";
+        var dark = stored === "dark" || (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#161411" : "#f3efe6");
+      } catch (e) {}
+    })();
+  </script>
   <meta name="description" content="My Assistant — your minimalist personal operating system for Dashboard, Finance, and Health.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
@@ -93,9 +105,10 @@
         <a class="sidebar-secondary-link" href="#/calendar" data-route="calendar">Activity Calendar</a>
         <a class="sidebar-secondary-link" href="#/journal" data-route="journal">Timeline &amp; Journal</a>
         <a class="sidebar-secondary-link" href="#/settings" data-route="settings">Settings &amp; Backup</a>
+        <button type="button" class="sidebar-secondary-link" id="toggle-theme">Dark mode</button>
         <div class="sidebar-footer__meta">
           <span class="sidebar-footer__label">Paper</span>
-          <span class="sidebar-footer__version">v5.4 EUR</span>
+          <span class="sidebar-footer__version">v5.5 EUR</span>
         </div>
       </div>
     </aside>

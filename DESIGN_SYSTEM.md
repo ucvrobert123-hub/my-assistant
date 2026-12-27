@@ -1,6 +1,6 @@
 # Design System
 
-Paper & Ink is the visual system.
+Paper & Ink is the visual system. Light is the paper palette. Dark is the ink palette. Appearance can be Light, Dark, or System.
 
 ## Palette
 
@@ -31,7 +31,8 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 - Search, Quick add, and Notifications controls
 - Floating Search button with reduced idle opacity
 - Desktop sidebar and mobile bottom navigation
-- Version label `v5.4 EUR`
+- Version label `v5.5 EUR`
+- Appearance: Light, Dark, or System
 
 ## Overlays
 

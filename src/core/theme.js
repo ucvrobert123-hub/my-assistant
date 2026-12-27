@@ -1,0 +1,40 @@
+const KEY = "my-assistant-theme";
+const THEMES = new Set(["light", "dark", "system"]);
+
+export function readThemePreference() {
+  try {
+    const stored = localStorage.getItem(KEY);
+    return THEMES.has(stored) ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+export function resolvedTheme(preference = readThemePreference()) {
+  if (preference === "dark" || preference === "light") return preference;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function applyTheme(preference = readThemePreference()) {
+  const theme = resolvedTheme(preference);
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#161411" : "#f3efe6");
+  const label = document.querySelector(".sidebar-footer__label");
+  if (label) label.textContent = theme === "dark" ? "Ink" : "Paper";
+  return theme;
+}
+
+export function setThemePreference(preference) {
+  const next = THEMES.has(preference) ? preference : "system";
+  try { localStorage.setItem(KEY, next); } catch {}
+  return applyTheme(next);
+}
+
+export function startTheme() {
+  applyTheme();
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
+    if (readThemePreference() === "system") applyTheme("system");
+  });
+}

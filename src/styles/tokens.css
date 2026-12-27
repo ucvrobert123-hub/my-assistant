@@ -24,6 +24,15 @@
   --color-border: #d9d0c2;
   --color-border-subtle: rgba(28, 25, 21, 0.08);
   --color-nav-mobile-bg: rgba(243, 239, 230, 0.94);
+  --color-on-accent: #fbf8f2;
+  --color-bg-top: #f7f3ea;
+  --color-grain: rgba(28, 25, 21, 0.035);
+  --color-selection: rgba(31, 107, 74, 0.18);
+  --color-handle: rgba(28, 25, 21, 0.18);
+  --color-backdrop: rgba(28, 25, 21, 0.42);
+  --color-backdrop-strong: rgba(28, 25, 21, 0.46);
+  --color-toast-error: #f8ecec;
+  --color-sheet-fade: rgba(251, 248, 242, 0.96);
 
   --color-success: #1f6b4a;
   --color-warning: #9a5b12;
@@ -98,4 +107,50 @@
   --bp-tablet: 768px;
   --bp-desktop: 1024px;
   --bp-wide: 1440px;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #161411;
+  --color-bg-secondary: #1c1915;
+  --color-deep: #12100e;
+  --color-surface: #221f1b;
+  --color-surface-elevated: #2a2621;
+  --color-surface-floating: #2a2621;
+  --color-surface-translucent: rgba(34, 31, 27, 0.92);
+  --color-surface-glass: rgba(34, 31, 27, 0.94);
+  --color-elevated: #2a2621;
+  --color-elevated-glass: rgba(42, 38, 33, 0.96);
+
+  --color-accent: #4caf7d;
+  --color-accent-bright: #7dcea0;
+  --color-accent-soft: rgba(76, 175, 125, 0.16);
+  --color-accent-border: rgba(76, 175, 125, 0.34);
+  --color-text: #f3efe6;
+  --color-text-secondary: #c4bdb0;
+  --color-text-muted: #9a9286;
+  --color-border: #3a342c;
+  --color-border-subtle: rgba(243, 239, 230, 0.08);
+  --color-nav-mobile-bg: rgba(22, 20, 17, 0.94);
+  --color-on-accent: #102016;
+  --color-bg-top: #1b1814;
+  --color-grain: rgba(243, 239, 230, 0.035);
+  --color-selection: rgba(76, 175, 125, 0.28);
+  --color-handle: rgba(243, 239, 230, 0.22);
+  --color-backdrop: rgba(8, 7, 6, 0.62);
+  --color-backdrop-strong: rgba(8, 7, 6, 0.72);
+  --color-toast-error: #3a2222;
+  --color-sheet-fade: rgba(34, 31, 27, 0.96);
+
+  --color-success: #4caf7d;
+  --color-warning: #d4a15a;
+  --color-danger: #e08a8a;
+  --color-danger-soft: rgba(224, 138, 138, 0.14);
+  --color-info: #7eabc4;
+
+  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.28), 0 12px 28px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 1px 0 rgba(0, 0, 0, 0.32), 0 16px 36px rgba(0, 0, 0, 0.34);
+  --shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.48);
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px rgba(76, 175, 125, 0.55);
 }

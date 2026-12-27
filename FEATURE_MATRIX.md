@@ -23,5 +23,6 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | AI assistant | REMOVED | V5.3 removed the assistant, provider settings, and proxy |
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.4`; network-first |
+| Appearance | TESTED | Light, Dark, or System; stored on this device |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.5`; network-first |
 | Native Android package | NOT STARTED | No APK or Play package was built |
