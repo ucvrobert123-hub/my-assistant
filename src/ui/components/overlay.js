@@ -13,7 +13,7 @@ export function openOverlay(title, content, onClose) {
     closing = true;
     dialog.classList.add("is-closing");
     removeEventListener("hashchange", dismiss);
-    setTimeout(() => { dialog.close(); dialog.remove(); opener?.focus?.(); onClose?.(value); }, 180);
+    setTimeout(() => { dialog.close(); dialog.remove(); if (!document.querySelector("dialog.overlay")) document.body.style.overflow = ""; opener?.focus?.(); onClose?.(value); }, 180);
   };
   const dismiss = () => close();
   x.onclick = dismiss;
@@ -21,6 +21,7 @@ export function openOverlay(title, content, onClose) {
   dialog.oncancel = (e) => { e.preventDefault(); close(); };
   addEventListener("hashchange", dismiss);
   document.body.append(dialog);
+  document.body.style.overflow = "hidden";
   dialog.showModal();
   return close;
 }

@@ -2,7 +2,8 @@ import { h, view } from "./shared.js";
 import { input, select } from "../components/forms.js";
 import { periodPicker } from "../components/period.js";
 import { loadJournalData, events } from "../../journal/journal.js";
-import { openOverlay } from "../components/overlay.js";
+import { confirmAction, openOverlay, toast } from "../components/overlay.js";
+import { save, remove } from "../../health/records.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -17,22 +18,40 @@ function groupKey(dateStr, mode) {
 }
 
 export const journalView = {
-  id: "journal", label: "Life Timeline", title: "Life Timeline — My Assistant",
+  id: "journal", label: "Life Timeline", title: "Timeline & Journal — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, h("p", { textContent: "Loading timeline…" }));
-    loadJournalData().then((data) => {
+
+    async function refresh() {
+      const data = await loadJournalData();
       const all = events(data).sort((a, b) => b.date.localeCompare(a.date));
+      const journals = data.meta.filter((m) => m.id.startsWith("journal:"));
       const search = input("search", "Search timeline & journal");
-      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals"].map((d) => [d, d]));
+      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Journal"].map((d) => [d, d]));
       const grouping = select("group", "Group by", [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]]);
       const period = periodPicker(() => draw());
       const list = h("div", { className: "stack" });
 
       function openDetail(ev) {
+        const entry = journals.find((j) => j.id === ev.id);
+        const actions = [];
+        if (entry) {
+          actions.push(h("button", { type: "button", className: "btn", textContent: "Edit", onclick: () => {
+            title.value = entry.title; note.value = entry.body; date.value = entry.date; mood.value = entry.mood || "";
+            editingId = entry.id;
+          } }));
+          actions.push(h("button", { type: "button", className: "btn btn--danger", textContent: "Delete", onclick: async () => {
+            if (!(await confirmAction("Delete journal entry", "This note will be removed from this device.", "Delete"))) return;
+            try { await remove("meta", entry.id); toast("Journal entry deleted."); await refresh(); }
+            catch (e) { toast(e.message, "error"); }
+          } }));
+        }
         openOverlay(`${ev.domain} · ${ev.date}`, h("div", { className: "stack" },
           h("h3", { className: "panel__title", textContent: ev.title }),
           h("p", { textContent: ev.detail || "No additional details." }),
-          h("p", { className: "kpi-sub", textContent: `Recorded on ${ev.date}` })
+          entry?.mood ? h("p", { className: "kpi-sub", textContent: `Mood: ${entry.mood}` }) : h("span"),
+          h("p", { className: "kpi-sub", textContent: `Recorded on ${ev.date}` }),
+          ...actions
         ));
       }
 
@@ -69,7 +88,7 @@ export const journalView = {
                 h("span", { textContent: ev.date })
               ),
               h("strong", { textContent: ev.title }),
-              ev.detail ? h("span", { className: "kpi-sub", textContent: ev.detail }) : null
+              ...(ev.detail ? [h("span", { className: "kpi-sub", textContent: ev.detail })] : [])
             ))
           ));
         }
@@ -80,14 +99,36 @@ export const journalView = {
       domain.onchange = draw;
       grouping.onchange = draw;
       draw();
+      const title = input("title", "Journal title");
+      const note = h("textarea", { name: "body", className: "field", ariaLabel: "Journal entry", placeholder: "Write a private note. It stays on this device." });
+      const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Journal date", value: new Date().toLocaleDateString("en-CA") });
+      const mood = input("mood", "Mood, optional");
+      let editingId = null;
       body.replaceChildren(
+        h("div", { className: "panel stack" },
+          h("h2", { className: "section-heading", textContent: "Journal" }),
+          h("p", { className: "kpi-sub", textContent: "Journal notes stay in this browser. They are not sent to any server." }),
+          date, title, mood, note,
+          h("button", { type: "button", className: "btn btn--primary", textContent: "Save journal entry", onclick: async () => {
+            try {
+              if (!title.value.trim() || !note.value.trim()) throw new Error("Enter a title and a note.");
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) throw new Error("Choose a valid date.");
+              const id = editingId || `journal:${crypto.randomUUID()}`;
+              await save("meta", { id, date: date.value, title: title.value.trim(), body: note.value.trim(), mood: mood.value.trim(), tags: [], updatedAt: new Date().toISOString() });
+              toast(editingId ? "Journal entry updated." : "Journal entry saved.");
+              await refresh();
+            } catch (e) { toast(e.message, "error"); }
+          } })
+        ),
         h("div", { className: "panel" },
           h("div", { className: "row" }, search, domain, grouping),
           period.el
         ),
         list
       );
-    }).catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
-    return view("Life Timeline", body);
+    }
+
+    refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
+    return view("Timeline & Journal", body);
   }
 };

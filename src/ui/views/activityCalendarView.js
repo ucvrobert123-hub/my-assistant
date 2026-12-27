@@ -34,7 +34,7 @@ export const activityCalendarView = {
                 render: () => [h("h4", { className: "panel__title", textContent: ev.title }), h("p", { textContent: ev.detail || "No notes." })]
               }))
             ]
-          : [{ title: isFuture ? "No data yet" : "No activity", render: () => [h("p", { className: "kpi-sub", textContent: isFuture ? "Future date — no records possible." : "No records logged for this day." })] }];
+          : [{ title: isFuture ? "No data yet" : "No records", render: () => [h("p", { className: "kpi-sub", textContent: isFuture ? "Future date — no records yet." : "No records logged for this day. Missing data is not the same as inactivity." })] }];
         present(`Day: ${key}`, slides);
       };
 
