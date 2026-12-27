@@ -94,7 +94,7 @@ export async function openDebt(id, { name, direction, amount, currency = BASE_CU
   return once(run(ALL, "readwrite", (tx) => {
     tx.objectStore("debts").add({ id, name: name.trim(), direction, currency, createdAt: now() });
     write(tx, id, "opening_debt", []);
-    addDebtEntry(tx, id, id, value, BASE_CURRENCY);
+    addDebtEntry(tx, id, id, value, currency);
   }));
 }
 

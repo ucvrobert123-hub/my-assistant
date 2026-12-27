@@ -12,7 +12,7 @@ Without that configuration:
 
 ## Provider
 
-`src/ai/provider.js` posts an OpenAI-compatible chat payload to the configured endpoint. The optional API key is stored in IndexedDB on this device. It is not hardcoded and is not committed.
+`src/ai/provider.js` posts an OpenAI-compatible chat payload to the configured endpoint. The optional API key is stored in IndexedDB on this device. It is not hardcoded and is not committed. Saving Settings with an empty key field keeps the previously stored key.
 
 A browser-only PWA cannot keep a key secret from the device owner. Most public model APIs also block direct browser calls. A future server proxy would be required for those providers.
 
@@ -35,3 +35,4 @@ Sensitive tools require confirmation. Duplicate non-read executions are rejected
 - No model is connected by default.
 - Tool calls from a model are executed only after local validation.
 - Arbitrary model-generated JavaScript is never executed.
+- A real provider still needs a reachable endpoint. Many public APIs also need a server proxy because of CORS.

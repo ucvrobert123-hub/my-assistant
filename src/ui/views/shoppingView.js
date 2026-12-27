@@ -8,6 +8,7 @@ import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { ensureDefaultList, createList, renameList, archiveList, duplicateList, addItem, updateItem, setPurchased, removeItem, applyTemplate, TEMPLATES, DEFAULT_LIST_ID } from "../../shopping/lists.js";
 
 let currentListId = DEFAULT_LIST_ID;
+export const focusShoppingList = (id) => { if (id) currentListId = id; };
 
 async function addShoppingItem(id, data) {
   await addItem(id, { ...data, listId: currentListId });
@@ -32,7 +33,7 @@ export const shoppingView = () => section(async (refresh) => {
   const parts = [
     h("div", { className: "row" },
       select("listId", "List", activeLists.map((l) => [l.id, l.name])),
-      button("New list", () => formSheet("New shopping list", [input("name", "List name")], createList, refresh)),
+      button("New list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); currentListId = id; }, refresh)),
       button("Templates", () => openMenu("List templates", Object.entries(TEMPLATES).map(([key, t]) => [t.name, async () => { currentListId = await applyTemplate(null, key); toast("Template list created."); await refresh(); }])))
     ),
     h("div", { className: "panel" },

@@ -19,7 +19,7 @@ export const planningView = {
         select("priority", "Priority", [["normal", "Normal"], ["high", "High"], ["low", "Low"]]),
         h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date", value: today })
       ], createTask, refresh);
-      body.replaceChildren(
+      body.replaceChildren(...[
         h("div", { className: "row" },
           h("button", { type: "button", className: "btn btn--primary", textContent: "Add task", onclick: add }),
           h("button", { type: "button", className: "btn", textContent: "Add routine", onclick: () => formSheet("Add routine", [input("name", "Routine name"), h("textarea", { name: "items", className: "field", ariaLabel: "Checklist items, one per line", placeholder: "One item per line" })], saveRoutine, refresh) })
@@ -37,7 +37,7 @@ export const planningView = {
           ...(routines.length ? routines.map((r) => h("div", { className: "stack" }, h("strong", { textContent: r.name }), ...r.items.map((item) => h("p", { className: "kpi-sub", textContent: item })))) : [h("p", { className: "kpi-sub", textContent: "No routines yet. A routine is a reusable checklist you create yourself." })])
         ),
         done.length ? h("section", { className: "panel" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...done.map((t) => h("p", { textContent: t.title }))) : null
-      );
+      ].filter(Boolean));
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     return view("Planning", body);

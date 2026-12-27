@@ -35,3 +35,7 @@ Defined in `src/styles/tokens.css`: colour, type, spacing 4–64, radius, motion
 ## Motion
 
 Existing reduced-motion rules in `src/styles/base.css` still apply.
+
+## Validation notes
+
+The Obsidian identity was kept. Validation repairs changed behaviour and stray `null` text only. No redesign was introduced. Long dialogs keep `max-height: 92dvh` and scroll so actions remain reachable.

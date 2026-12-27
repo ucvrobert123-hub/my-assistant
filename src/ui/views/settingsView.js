@@ -56,7 +56,7 @@ export const settingsView = {
         saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Assistant provider" }),
-        h("p", { className: "kpi-sub", textContent: "Keys stay in this browser. Do not paste secrets into shared devices. A browser-only app cannot hide a key from this device." }),
+        h("p", { className: "kpi-sub", textContent: "Keys stay in this browser. Do not paste secrets into shared devices. A browser-only app cannot hide a key from this device. Leave the key field empty to keep the saved key." }),
         labeled(endpoint, "Endpoint URL"), labeled(model, "Model"), labeled(apiKey, "API key, optional"),
         h("button", { type: "button", className: "btn btn--primary", textContent: "Save provider", onclick: guard(async () => {
           await saveProviderConfig({ endpoint: endpoint.value, model: model.value, apiKey: apiKey.value });

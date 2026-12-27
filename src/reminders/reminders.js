@@ -45,7 +45,26 @@ export async function createReminder(id, input) {
 export async function updateReminder(id, input) {
   const current = (await listReminders()).find((r) => r.id === id);
   if (!current) throw new Error("Reminder not found.");
-  const next = await createReminder(id, { ...current, ...input });
+  const title = String(input.title ?? current.title).trim();
+  if (!title) throw new Error("Enter a reminder title.");
+  const date = input.date ?? current.date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) throw new Error("Choose a valid date.");
+  const time = String(input.time ?? current.time ?? "").trim();
+  if (time && !/^\d{2}:\d{2}$/.test(time)) throw new Error("Use a time such as 09:30.");
+  const recurrence = RECURRENCE.has(input.recurrence) ? input.recurrence : current.recurrence;
+  const priority = PRIORITY.has(input.priority) ? input.priority : current.priority;
+  const next = {
+    ...current,
+    title,
+    description: String(input.description ?? current.description ?? "").trim(),
+    date,
+    time,
+    priority,
+    category: String(input.category ?? current.category ?? "General").trim() || "General",
+    recurrence,
+    updatedAt: now()
+  };
+  await save("reminders", next);
   emit("reminder.updated", { id });
   return next;
 }

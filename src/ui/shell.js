@@ -13,6 +13,7 @@ import { rank } from "./views/foodTools.js";
 import { createReminder } from "../reminders/reminders.js";
 import { createTask } from "../tasks/tasks.js";
 import { createList } from "../shopping/lists.js";
+import { focusShoppingList } from "./views/shoppingView.js";
 import { save } from "../health/records.js";
 import { todayIso } from "../core/locale.js";
 import { openAssistant } from "./assistant.js";
@@ -92,7 +93,7 @@ export async function openQuickAdd() {
     ["Workout", () => { location.hash = "#/health"; }],
     ["Goal", () => { location.hash = "#/goals"; }],
     ["Reminder", () => formSheet("Add reminder", [input("title", "Title"), h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }), h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" })], createReminder, () => { location.hash = "#/reminders"; })],
-    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], createList, () => { location.hash = "#/shopping"; })],
+    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); focusShoppingList(id); }, () => { location.hash = "#/shopping"; })],
     ["Journal entry", () => { location.hash = "#/journal"; }],
     ["Task", () => formSheet("Add task", [input("title", "Task"), h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date", value: todayIso() })], createTask, () => { location.hash = "#/planning"; })]
   ]);

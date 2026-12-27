@@ -52,9 +52,11 @@ export const remindersView = {
         );
       });
       body.replaceChildren(
-        h("div", { className: "row" }, h("button", { type: "button", className: "btn btn--primary", textContent: "Add reminder", onclick: add })),
-        open.length ? h("div", { className: "stack" }, ...rows(open)) : emptyState({ title: "No open reminders", description: "Add a bill, grocery, weight, or planning reminder.", actionLabel: "Add reminder", onAction: add }),
-        done.length ? h("section", { className: "stack" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...rows(done)) : null
+        ...[
+          h("div", { className: "row" }, h("button", { type: "button", className: "btn btn--primary", textContent: "Add reminder", onclick: add })),
+          open.length ? h("div", { className: "stack" }, ...rows(open)) : emptyState({ title: "No open reminders", description: "Add a bill, grocery, weight, or planning reminder.", actionLabel: "Add reminder", onAction: add }),
+          done.length ? h("section", { className: "stack" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...rows(done)) : null
+        ].filter(Boolean)
       );
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));

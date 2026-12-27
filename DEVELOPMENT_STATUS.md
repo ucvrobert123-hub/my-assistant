@@ -5,7 +5,7 @@
 - Base checkpoint: `v4.2-checkpoint` at `efd8ce8`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
 - Desktop copy: `C:\Users\Fasswhole\Desktop\MY ASSISTANT`
-- `main` was not modified in this session
+- `main` was not modified during this validation pass
 
 ## Completed
 
@@ -13,13 +13,15 @@
 - Non-destructive IndexedDB version 3
 - Reminders, planning, multi-list shopping, notifications, search, quick add, rules
 - Assistant provider layer with an honest unavailable state
-- Browser tests recorded in `TEST_RESULTS.md`
+- Responsive checks at all nine required viewports
+- Backup and restore validation, including version 1 compatibility and failed-import rollback
+- Reminder, shopping, finance, health, and settings regression with isolated records
+- Confirmed defects repaired and retested
 
 ## Partial
 
-- Full OMEGA product acceptance is not complete
-- Remaining viewports were not all measured
-- Backup restore was not re-tested in this pass
+- Real model connection remains blocked until the user configures an endpoint
+- Browser notification permission was not requested in this pass
 
 ## Not started or blocked
 
@@ -29,4 +31,4 @@
 
 ## Next task
 
-Continue remaining viewport checks, re-test backup restore, then refine any defects found. Do not merge `main` without authorization.
+Keep `feature/omega-os` as the working branch. Connect a real AI provider only after the user supplies an endpoint. Do not merge `main` without authorization.

@@ -33,3 +33,18 @@ Known limitations:
 - Temporary test records were created, confirmed after reload, then deleted.
 - Existing 81 kg weight record and account were preserved.
 
+## 2026-12-27 — Stability and validation
+
+Why: V5.0 needed a full reliability pass before daily use.
+
+Repairs:
+
+- Reminder edits now keep `createdAt` and completion state
+- Saving Settings with an empty API key no longer wipes a stored key
+- New RON debts store `RON` on the opening entry
+- Reminders and Planning no longer render a stray `null` label
+- Creating a shopping list now opens that list
+
+Validation used isolated `V5VAL` records, then restored the original isolated-browser data. `main` was not modified.
+
+

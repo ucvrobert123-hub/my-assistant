@@ -1,7 +1,7 @@
 # Next Steps
 
-1. Measure the remaining viewports: 430, 768, 1024, 1440, 1920.
-2. Re-test backup export and restore with a version 1 file and a version 3 file.
-3. Exercise reminder recurrence, shopping templates, and finance checkout confirmation.
-4. If the user provides an AI endpoint, test a real provider call without committing the key.
-5. Keep working on `feature/omega-os`. Do not merge `main` without authorization.
+1. Keep working on `feature/omega-os`. Do not merge `main` without authorization.
+2. If the user provides an AI endpoint, test a real provider call without committing the key.
+3. Add a server proxy only if the chosen provider cannot be called from the browser.
+4. Leave background push unimplemented until a push server exists.
+5. Do not add new product areas until the current daily-use flows stay stable.

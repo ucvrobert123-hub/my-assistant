@@ -13,7 +13,7 @@ export async function loadProviderConfig() {
 
 export async function saveProviderConfig({ endpoint, model, apiKey }) {
   await save("meta", { id: "ai:config", endpoint: String(endpoint || "").trim(), model: String(model || "").trim(), updatedAt: new Date().toISOString() });
-  if (apiKey != null) await save("meta", { id: "ai:secret", apiKey: String(apiKey).trim(), updatedAt: new Date().toISOString() });
+  if (apiKey != null && String(apiKey).trim()) await save("meta", { id: "ai:secret", apiKey: String(apiKey).trim(), updatedAt: new Date().toISOString() });
 }
 
 export function providerReady(config) {
