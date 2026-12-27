@@ -1,10 +1,8 @@
 /* My Assistant — Paper & Ink Components */
 .brand { display: inline-flex; align-items: center; gap: var(--space-3); }
-.brand__monogram {
-  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
-  border: 1px solid var(--color-accent-border); border-radius: var(--radius-sm);
-  background: var(--color-accent); color: var(--color-on-accent);
-  font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: 0.1em;
+.brand__mark {
+  width: 32px; height: 32px; border-radius: 9px; display: block;
+  border: 1px solid var(--color-accent-border); object-fit: cover;
 }
 .brand__name { color: var(--color-text); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-wider); text-transform: uppercase; }
 

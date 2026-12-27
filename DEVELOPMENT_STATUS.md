@@ -1,6 +1,6 @@
 # Development Status
 
-- Version: 5.6
+- Version: 5.7
 - Branch: `feature/omega-os`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -35,7 +35,12 @@
 - Income and expense correction that keeps ledger history
 - Password-protected backup export; older unencrypted files still restore
 - Phone navigation includes Planning; More opens Shopping, Reminders, and Journal first
-- Service worker cache `my-assistant-v5.6`
+- Header Search removed; floating Search and desktop Search remain
+- Health slides replaced with an on-page summary
+- New compass app icon
+- Dated planning items notify from 3 days ahead until completed or deleted
+- Dashboard focuses on goals, food, and today's spending
+- Service worker cache `my-assistant-v5.7`
 
 ## Partial
 

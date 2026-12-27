@@ -81,3 +81,12 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Password-protected backup export with restore of older format-1 files
 - Phone bottom bar includes Planning; More lists Shopping, Reminders, and Journal first
 - Cache bumped to `my-assistant-v5.6`
+
+## 2026-12-27 — Version 5.7
+
+- Removed the header Search button beside Add and Alerts
+- Replaced Health slideshows with a daily summary on the Health page
+- Replaced the MA icon with a compass mark
+- Dated tasks and reminders notify 3 days ahead, daily, then several times on the due date until done or deleted
+- Dashboard now leads with goals, food eaten, and today's spendings
+- Cache bumped to `my-assistant-v5.7`

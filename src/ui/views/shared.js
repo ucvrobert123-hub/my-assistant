@@ -9,7 +9,7 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 const LEADS = {
-  Dashboard: "Today, money, and what is due, kept on this device.",
+  Dashboard: "Goals, food, spending, and what is due today.",
   Finance: "Accounts, spending, debts, and savings in one place.",
   Health: "Weight, nutrition, and training recorded on this device.",
   "Goal Center": "Personal goals, savings targets, and remaining obligations.",

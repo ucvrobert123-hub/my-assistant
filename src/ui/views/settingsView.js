@@ -105,13 +105,13 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.6. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: "My Assistant v5.7. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
         h("p", { className: "kpi-sub", textContent: "New backup files are password protected. Older unencrypted files can still be restored. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
-        h("p", { className: "kpi-sub", textContent: "In-app notifications work without permission. Browser notifications require explicit permission and are not guaranteed while the app is closed." }),
+        h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. In-app notices work without permission. Browser notifications need permission and are not guaranteed while the app is closed." }),
         h("button", { type: "button", className: "btn", textContent: "Enable browser notifications", onclick: guard(async () => {
           const result = await requestBrowserPermission();
           toast(result === "granted" ? "Browser notifications enabled." : `Permission: ${result}`);

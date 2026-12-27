@@ -13,6 +13,13 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Resolved in V5.7
+
+- Header Search stayed beside Add and Alerts after the floating Search control
+- Health used slideshow presentations
+- Dated planning items notified only on the due day
+- Dashboard led with income and debts instead of daily goals, food, and spending
+
 ## Resolved in V5.6
 
 - Dashboard first screen was crowded with secondary cards

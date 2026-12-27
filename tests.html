@@ -12,6 +12,7 @@
     import { between, debtPrincipal, debtPaid, remaining, balance } from "./src/finance/service.js";
     import { COMMANDS } from "./src/commands/registry.js";
     import { encryptBackup, decryptBackup } from "./src/core/backup/backup.js";
+    import { countdownNotices, daysUntil } from "./src/planning/countdown.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -78,6 +79,11 @@
       check("encrypted backup roundtrip", locked.format === 2 && opened.data.meta[0].id === "legacy-keep");
       check("wrong backup password rejected", await throwsAsync(() => decryptBackup(locked, "wrong-password")));
       check("short backup password rejected", await throwsAsync(() => encryptBackup(sample, "short")));
+      check("days until tomorrow", daysUntil("2026-12-28", "2026-12-27") === 1);
+      check("countdown starts 3 days ahead", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-30", today: "2026-12-27", hour: 9, href: "#/planning" }).length === 1);
+      check("no countdown 4 days ahead", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-31", today: "2026-12-27", hour: 9, href: "#/planning" }).length === 0);
+      check("due day waits for first slot", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-27", today: "2026-12-27", hour: 7, href: "#/planning" }).length === 0);
+      check("due day repeats after later slots", countdownNotices({ id: "t1", title: "Pay rent", dueDate: "2026-12-27", today: "2026-12-27", hour: 16, href: "#/planning" }).length === 3);
     } catch (error) {
       check("suite crashed", false, error.message);
     }

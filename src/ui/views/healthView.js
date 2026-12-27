@@ -3,12 +3,12 @@ import { button } from "./kit.js";
 import { foodView } from "./foodView.js";
 import { workoutView } from "./workoutView.js";
 import { profileView } from "./profileView.js";
-import { present } from "../components/presentation.js";
 import { all } from "../../health/records.js";
-import { loadFood } from "../../health/nutrition.js";
-import { weightJourneySlides, nutritionSlides, fitnessSlides, healthOverviewSlides } from "./healthSlides.js";
+import { loadFood, totals } from "../../health/nutrition.js";
 import { openMenu } from "../components/overlay.js";
 import { bindSearchOpen, peekSearchOpen } from "../../search/pending.js";
+import { svgSparkline } from "../components/kit_signature.js";
+import { todayIso } from "../../core/locale.js";
 
 const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView]];
 let current = 0;
@@ -16,45 +16,55 @@ let current = 0;
 export const healthView = {
   id: "health", label: "Health", title: "Health — My Assistant",
   render() {
+    const summary = h("section", { className: "panel" }, h("p", { className: "kpi-sub", textContent: "Loading health summary…" }));
     const bar = h("div", { className: "tab-bar" });
     const host = h("div", { className: "stack" });
 
-    const openHealthPresentation = async () => {
-      const [meta, food, programs, sessions] = await Promise.all([all("meta"), loadFood(), all("workout_programs"), all("workout_sessions")]);
-      present("Health and Fitness", healthOverviewSlides({
-        profile: meta.find((m) => m.id === "profile"),
-        weights: meta.filter((m) => m.id.startsWith("weight:")),
-        mealLogs: food.meal_logs,
-        targets: meta.find((m) => m.id === "nutrition_targets"),
-        programs, sessions,
-        goals: meta.filter((m) => m.id.startsWith("goal:"))
-      }));
+    const paintSummary = async () => {
+      const today = todayIso();
+      const [meta, food, programs, sessions] = await Promise.all([
+        all("meta"), loadFood(), all("workout_programs"), all("workout_sessions")
+      ]);
+      const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
+      const meals = food.meal_logs.filter((l) => l.date === today);
+      const dayTotals = totals(meals);
+      const kcal = Math.round(dayTotals.kcal.value / 100);
+      const protein = Math.round(dayTotals.protein.value / 100);
+      const doneToday = sessions.filter((s) => s.status === "completed" && s.date === today);
+      summary.replaceChildren(
+        h("div", { className: "row" },
+          h("h2", { className: "section-heading", textContent: "Today in Health" }),
+          button("Health actions", () => openMenu("Health actions", [
+            ["Record weight", () => show(2)],
+            ["Log food", () => show(0)],
+            ["Open workouts", () => show(1)]
+          ]))
+        ),
+        h("div", { className: "stat-grid" },
+          h("button", { type: "button", className: "stat-card", onclick: () => show(2) },
+            h("span", { className: "kpi-sub", textContent: "Latest weight" }),
+            h("strong", { className: "kpi-value", textContent: weights.length ? `${weights.at(-1).kg} kg` : "—" }),
+            h("span", { className: "kpi-sub", textContent: weights.length ? weights.at(-1).date : "No weight logs yet" })
+          ),
+          h("button", { type: "button", className: "stat-card", onclick: () => show(0) },
+            h("span", { className: "kpi-sub", textContent: "Food today" }),
+            h("strong", { className: "kpi-value", textContent: `${kcal} kcal` }),
+            h("span", { className: "kpi-sub", textContent: `${meals.length} entries · protein ${protein} g` })
+          ),
+          h("button", { type: "button", className: "stat-card", onclick: () => show(1) },
+            h("span", { className: "kpi-sub", textContent: "Workouts today" }),
+            h("strong", { className: "kpi-value", textContent: String(doneToday.length) }),
+            h("span", { className: "kpi-sub", textContent: `${programs.length} programs` })
+          )
+        ),
+        meals.length
+          ? h("div", { className: "stack" }, ...meals.slice(0, 6).map((meal) =>
+            h("p", { className: "kpi-sub", textContent: `${meal.meal}: ${meal.name}, ${meal.quantity / 100} g` })
+          ))
+          : h("p", { className: "kpi-sub", textContent: "No food logged today." }),
+        weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : null
+      );
     };
-    const slideBar = h("div", { className: "shortcut-grid" },
-      button("Health Presentation", openHealthPresentation),
-      button("Weight Journey Slides", async () => {
-        const meta = await all("meta");
-        const profile = meta.find((m) => m.id === "profile");
-        const weights = meta.filter((m) => m.id.startsWith("weight:"));
-        present("Weight Journey", weightJourneySlides(profile, weights));
-      }),
-      button("Nutrition Slides", async () => {
-        const { meal_logs, meta } = await loadFood();
-        const targets = meta.find((m) => m.id === "nutrition_targets");
-        present("Nutrition Presentation", nutritionSlides(meal_logs, targets, new Date().toLocaleDateString("en-CA")));
-      }),
-      button("Fitness Slides", async () => {
-        const [programs, sessions] = await Promise.all([all("workout_programs"), all("workout_sessions")]);
-        present("Fitness Presentation", fitnessSlides(programs, sessions));
-      }),
-      button("Health actions", () => openMenu("Health actions", [
-        ["Open health presentation", openHealthPresentation],
-        ["Record weight", () => show(2)],
-        ["Open shopping", () => { location.hash = "#/shopping"; }],
-        ["Log food", () => show(0)],
-        ["Open workouts", () => show(1)]
-      ]))
-    );
 
     const tabFor = (kind) => kind === "workout" ? 1 : kind === "weight" ? 2 : 0;
     const show = (i) => {
@@ -71,10 +81,12 @@ export const healthView = {
     if (pending && ["food", "meal", "workout", "weight"].includes(pending.kind)) current = tabFor(pending.kind);
     if (current >= tabs.length) current = 0;
     show(current);
-    const root = view("Health", slideBar, bar, host);
+    paintSummary().catch((e) => summary.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+    const root = view("Health", summary, bar, host);
     bindSearchOpen(root, () => {
       const next = peekSearchOpen();
       if (next && ["food", "meal", "workout", "weight"].includes(next.kind)) show(tabFor(next.kind));
+      paintSummary().catch(() => {});
     });
     return root;
   }

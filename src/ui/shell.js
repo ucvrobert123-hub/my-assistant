@@ -228,7 +228,6 @@ export function mountShell() {
   document.body.append(fabButton);
   paintFab();
 
-  document.getElementById("open-command")?.addEventListener("click", openCommandCenter);
   document.getElementById("open-notify")?.addEventListener("click", openNotifications);
   document.getElementById("open-quick")?.addEventListener("click", openQuickAdd);
   document.getElementById("open-command-desktop")?.addEventListener("click", openCommandCenter);
