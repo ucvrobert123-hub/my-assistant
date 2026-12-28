@@ -148,3 +148,10 @@ button.sidebar-secondary-link { width: 100%; border: 0; background: transparent;
 @media (min-width: 1440px) {
   :root { --content-max-width: 1240px; --page-gutter: 24px; }
 }
+
+/* Newer data found: the app shows only the explanation, with no navigation or write actions. */
+.is-db-blocked .app-nav,
+.is-db-blocked .sidebar-footer,
+.is-db-blocked .shell-actions,
+.is-db-blocked .search-fab { display: none !important; }
+.db-blocked { max-width: 640px; }

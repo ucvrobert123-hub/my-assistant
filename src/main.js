@@ -21,6 +21,8 @@ import { mountShell } from "./ui/shell.js";
 import { retireObsoleteAiData } from "./core/ai-retire.js";
 import { resolvedTheme, setThemePreference, startTheme } from "./core/theme.js";
 import { ensureOwner, paintOwner } from "./core/owner.js";
+import { probeDatabase, databaseTooNew, TOO_NEW_EVENT } from "./core/db/client.js";
+import { showDatabaseTooNew } from "./ui/compatibility.js";
 
 const routes = Object.freeze({
   [dashboardView.id]: dashboardView,
@@ -76,7 +78,7 @@ function syncThemeControls() {
   }
 }
 
-function initApp() {
+async function initApp() {
   startTheme();
   syncThemeControls();
   document.getElementById("toggle-theme")?.addEventListener("click", () => {
@@ -122,8 +124,17 @@ function initApp() {
       })
     ), undefined, { kind: "menu" });
   });
+  let router = null;
+  // A newer app version may upgrade the database from another tab while this one is open.
+  addEventListener(TOO_NEW_EVENT, () => { router?.stop(); showDatabaseTooNew(databaseTooNew()); });
+  const probe = await probeDatabase();
+  if (probe.tooNew) {
+    showDatabaseTooNew(probe.error);
+    registerServiceWorker();
+    return;
+  }
   let currentRoute = DEFAULT_ROUTE;
-  const router = createRouter({
+  router = createRouter({
     routes,
     defaultRoute: DEFAULT_ROUTE,
     onRouteChange(route, { isInitial }) {

@@ -1,11 +1,50 @@
+import { APP_VERSION, DATA_VERSION } from "../version.js";
+
 const V3_STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines shopping_lists reminders tasks notifications conversations".split(" ");
 export const PROGRESS_STORES = ["journal_entries", "habits", "habit_completions", "milestones"];
 const STORES = [...V3_STORES, ...PROGRESS_STORES];
 export const DEFAULT_DB_NAME = "my-assistant-db";
 export const DB_VERSION = 4;
+export const SCHEMA_RECORD_ID = "app:schema";
+export const TOO_NEW_EVENT = "my-assistant:database-too-new";
+const BLOCKED_GRACE_MS = 5000;
 let dbName = DEFAULT_DB_NAME;
 let upgradeFault = null;
 let opening;
+let tooNew = null;
+
+/**
+ * Raised when the stored database belongs to a newer app version. The data is never
+ * upgraded, rewritten or deleted in that case; every later read or write is refused too.
+ */
+export class DatabaseTooNewError extends Error {
+  constructor(found, kind = "database") {
+    const what = kind === "data" ? `data format ${found}` : `database version ${found}`;
+    super(`The records on this device were saved by a newer version of My Assistant (${what}). This copy is v${APP_VERSION} and supports database version ${DB_VERSION}. Nothing was opened, changed, or deleted. Open the newest version of My Assistant to use these records.`);
+    this.name = "DatabaseTooNewError";
+    this.found = found;
+    this.kind = kind;
+  }
+}
+
+/** The refusal recorded for this page, or null while the database is compatible. */
+export const databaseTooNew = () => tooNew;
+
+function refuseNewer(error) {
+  tooNew = error;
+  try { globalThis.dispatchEvent?.(new CustomEvent(TOO_NEW_EVENT, { detail: { found: error.found, kind: error.kind } })); } catch { /* no window in workers */ }
+  return error;
+}
+
+/** Reads the stored version without upgrading. Only used after a VersionError, so the database exists. */
+function storedVersion(name) {
+  return new Promise((resolve) => {
+    const req = indexedDB.open(name);
+    req.onupgradeneeded = () => { try { req.transaction.abort(); } catch { /* nothing to undo */ } };
+    req.onsuccess = () => { const v = req.result.version; req.result.close(); resolve(v); };
+    req.onerror = () => resolve(null);
+  });
+}
 
 const INDEXES = {
   operations: [["by_reversesOperationId", "reversesOperationId", { unique: true }]],
@@ -33,6 +72,7 @@ export async function useDatabase(name = DEFAULT_DB_NAME, { fault = null } = {})
   try { (await current)?.close(); } catch { /* connection never opened */ }
   dbName = name;
   upgradeFault = fault;
+  tooNew = null;
 }
 
 export const databaseName = () => dbName;
@@ -97,10 +137,27 @@ function migrateStores(db, tx, names, index, done, fail) {
   migrateStore(db, tx, names[index], () => migrateStores(db, tx, names, index + 1, done, fail), fail);
 }
 
+/** Refuses data whose `meta` schema record names a newer data format, without writing anything. */
+function checkDataFormat(db) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("meta", "readonly");
+    const req = tx.objectStore("meta").get(SCHEMA_RECORD_ID);
+    req.onsuccess = () => {
+      const found = Number(req.result?.dataVersion);
+      resolve(Number.isFinite(found) && found > DATA_VERSION ? found : null);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 function openDb() {
+  if (tooNew) return Promise.reject(tooNew);
   return (opening ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(dbName, DB_VERSION);
+    const name = dbName;
+    const req = indexedDB.open(name, DB_VERSION);
     let upgradeError = null;
+    let settled = false;
+    const fail = (error) => { settled = true; reject(error); };
     req.onupgradeneeded = (event) => {
       const db = req.result;
       const tx = req.transaction;
@@ -113,40 +170,60 @@ function openDb() {
         try { upgradeFault?.({ db, tx, oldVersion: event.oldVersion }); } catch (e) { abort(e); }
       }, abort);
     };
-    req.onsuccess = () => {
+    req.onsuccess = async () => {
       const db = req.result;
-      const missing = STORES.filter((n) => !db.objectStoreNames.contains(n));
-      if (missing.length) {
-        db.close();
-        opening = undefined;
-        return reject(new Error("An older database is incompatible. Nothing was changed."));
-      }
-      try {
-        const bad = STORES.filter((n) => db.transaction(n, "readonly").objectStore(n).keyPath !== "id");
-        if (bad.length) {
-          db.close();
-          opening = undefined;
-          return reject(new Error(`Database store key is incompatible (${bad.join(", ")}). Nothing was changed.`));
-        }
-      } catch (e) {
-        db.close();
-        opening = undefined;
-        return reject(e);
-      }
+      // A blocked open was already reported; this late connection must not stay open unwatched.
+      if (settled) { db.close(); return; }
+      // Set before any await, so an upgrade from another tab is never blocked by this connection.
       db.onversionchange = () => {
         db.close();
         opening = undefined;
       };
+      const refuse = (error) => { db.close(); opening = undefined; fail(error); };
+      const missing = STORES.filter((n) => !db.objectStoreNames.contains(n));
+      if (missing.length) return refuse(new Error("An older database is incompatible. Nothing was changed."));
+      try {
+        const bad = STORES.filter((n) => db.transaction(n, "readonly").objectStore(n).keyPath !== "id");
+        if (bad.length) return refuse(new Error(`Database store key is incompatible (${bad.join(", ")}). Nothing was changed.`));
+        const newer = await checkDataFormat(db);
+        if (newer != null) return refuse(refuseNewer(new DatabaseTooNewError(newer, "data")));
+      } catch (e) {
+        return refuse(e);
+      }
+      settled = true;
       resolve(db);
     };
-    req.onerror = () => reject(upgradeError
-      ? new Error(`The database update failed and was rolled back. Your records were not changed. (${upgradeError.message})`)
-      : req.error);
-    req.onblocked = () => reject(new Error("Close other My Assistant tabs, then reload."));
+    req.onerror = async () => {
+      if (req.error?.name === "VersionError") {
+        const found = await storedVersion(name);
+        return fail(refuseNewer(new DatabaseTooNewError(found ?? `above ${DB_VERSION}`)));
+      }
+      fail(upgradeError
+        ? new Error(`The database update failed and was rolled back. Your records were not changed. (${upgradeError.message})`)
+        : req.error);
+    };
+    // "blocked" also fires for connections that are already closing, so it is often over within
+    // milliseconds. Only a block that lasts is reported; the upgrade then still finishes on its own.
+    req.onblocked = () => {
+      setTimeout(() => {
+        if (!settled) fail(new Error("Another My Assistant tab is still using the older database. Close or reload the other tabs, then reload this one. Nothing was changed."));
+      }, BLOCKED_GRACE_MS);
+    };
   }).catch((e) => { opening = undefined; throw e; }));
 }
 
+/** Opens the database once so the app can refuse to start before any screen reads or writes. */
+export async function probeDatabase() {
+  try {
+    await openDb();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, tooNew: error instanceof DatabaseTooNewError, error };
+  }
+}
+
 export async function run(stores, mode, work) {
+  if (tooNew) throw tooNew;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(stores, mode);
