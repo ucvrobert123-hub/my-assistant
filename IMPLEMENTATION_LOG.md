@@ -187,4 +187,5 @@ Developed on `feature/total-revolution`, started from `main` at `229db8b` (V6.1)
   - control-only rows read as toolbars;
   - `tests/e2e/v7-browser.cjs` (Today, Plan, keyboard, Settings, restore of real V6.0, V6.1 and V5.10 backups, offline, layouts, axe);
   - real encrypted V6.0 and V6.1 backup fixtures built with the released code (`tests/e2e/make-v6-fixtures.cjs`, `tests/fixtures/`).
-- Final commit: the chosen quick-capture type is filled in ink with a check mark; at most three toasts show at once; documentation updated.
+- `ba2baa1`: the chosen quick-capture type is filled in ink with a check mark; at most three toasts show at once; documentation and test results.
+- Final commit: capture placeholders shortened so they are not cut off on phones; `tests/e2e/sw-update.cjs` checks that an installed V6.1 updates in place to v7.0.

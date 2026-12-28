@@ -42,7 +42,7 @@ export const planningView = {
   id: "planning", label: "Plan", title: "Plan — My Assistant",
   render() {
     let tab = lastTab;
-    const capture = captureBox({ placeholder: "Add a task: “Pay rent friday !”, “Call Ana at 18:00”…", label: "Add to your plan" });
+    const capture = captureBox({ placeholder: "Add a task…", label: "Add to your plan" });
     const tabs = h("div", { className: "segmented", role: "group", ariaLabel: "Show" });
     const list = h("section", { className: "panel", "aria-label": "Plan items" });
     const side = h("div", { className: "today-col" });

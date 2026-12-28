@@ -20,6 +20,8 @@
 - The month-end estimate on Money is this month's daily average spending multiplied by the days in the month. It does not know about bills that have not happened yet, and it says so.
 - Quick capture uses fixed English rules. Romanian day words ("mâine", "luni") are not recognised; the type and date can be changed in the preview before saving.
 - On phones, the More tab is highlighted for every screen it contains, but it is not marked as the current page for screen readers, because More itself is a separate screen.
+- With Chrome slowed 4x and 100 habits with 10,000 completions, Habits is the slowest screen: 1.3–1.8 s across runs, under the 2 s limit but closest to it. Decrypting and checking a 6.3 MB backup takes 2–4 s under the same slowdown (about 1.2 s without it).
+- The floating Search button floats over content while scrolling, as since V5.
 - Four test literals that pinned the version string were updated from 6.1 to 7.0 (`tests-v61.html` line 75; `tests/e2e/v61-browser.cjs` lines 166, 267 and 290). No check was removed or relaxed.
 - The Windows local clone and the Desktop copy (`C:\Users\Fasswhole\…`) could not be reached from the cloud environment and were not synced. Pull `main` to update them.
 

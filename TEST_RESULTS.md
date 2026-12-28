@@ -3,7 +3,7 @@
 ## v7.0 Total Revolution
 
 Date: 2026-12-28  
-Build: v7.0 (`feature/total-revolution`, cache `my-assistant-v7.0`), final code including the capture chip and toast changes  
+Build: v7.0 (`feature/total-revolution`, cache `my-assistant-v7.0`), the released code. The table is the last full run, made after the final code change (shorter capture placeholders).  
 Environment: same as v6.1 below: headless Chrome, Playwright 1.49.1, axe-core 4.10.2, shared 4-core Linux VM, fresh temporary browser profiles and `my-assistant-test-…` databases. V6.1 (`229db8b`) was served on port 8767 and V6.0 (`99f1dd3`) on 8768 for comparisons and fixtures.
 
 | Command | Result |
@@ -16,11 +16,12 @@ Environment: same as v6.1 below: headless Chrome, Playwright 1.49.1, axe-core 4.
 | `node tests/e2e/v61-browser.cjs` | 98 passed, 0 failed |
 | `node tests/e2e/v510-upgrade.cjs` (real V5.10, then v7.0) | 14 passed, 0 failed |
 | `node tests/e2e/v7-browser.cjs` (new) | 125 passed, 0 failed |
-| `node tests/e2e/perf.cjs` | all screens under 2 s (98–220 ms) |
+| `node tests/e2e/sw-update.cjs` (new: installed V6.1 updates in place) | 10 passed, 0 failed (also 3 earlier runs and 1 recorded run, all 10/10) |
+| `node tests/e2e/perf.cjs` | all screens under 2 s (142–442 ms) |
 | `node tests/e2e/perf-v61.cjs` | exit 0: all screens and searches under 2 s |
-| `THROTTLE=4 node tests/e2e/perf-stress.cjs` (new) | exit 0 in three runs |
+| `THROTTLE=4 node tests/e2e/perf-stress.cjs` (new) | exit 0 (and in three earlier runs) |
 
-Every command was run as `NODE_PATH=/tmp/pw/node_modules node …`. Version literals in `tests-v61.html` and `v61-browser.cjs` were changed from 6.1 to 7.0; no check was removed or relaxed. `v7-browser.cjs` passed 125/125 in five full runs, including the recorded one.
+Every command was run as `NODE_PATH=/tmp/pw/node_modules node …`. Version literals in `tests-v61.html` and `v61-browser.cjs` were changed from 6.1 to 7.0; no check was removed or relaxed. `v7-browser.cjs` passed 125/125 in six full runs, including two recorded ones.
 
 `tests-v7.html` checks: day arithmetic against `Date` across daylight saving and leap years; quick capture rules; the Today agenda; repeating tasks in a temporary database; goal task progress; Money insights against the ledger totals; device preferences and recent searches; command search; and that every module imported from `src/main.js` is in the service worker list and loads.
 
@@ -34,9 +35,15 @@ Every command was run as `NODE_PATH=/tmp/pw/node_modules node …`. Version lite
 - Layouts at 390×844, 844×390, 820×1180, and 1440×900 on 16 screens: no sideways scrolling, no `null`, `undefined`, or `NaN`, no console errors.
 - axe-core in Light and Dark at phone and desktop width on nine screens and the capture preview: no serious or critical issues.
 
+`sw-update.cjs` serves the real V6.1 code and then the current build from the same address. V6.1 takes control and saves a task named "Plătește factura la gaz"; after the switch V6.1 shows "A new version is ready. Tap to update."; tapping reloads into v7.0 Today with the task kept (diacritics and priority intact), the database still at version 4, only the `my-assistant-v7.0` cache left, the task under Next 7 days and in Plan Upcoming, and Today opening offline afterwards.
+
+After publishing, a smoke run against the live site (https://ucvrobert123-hub.github.io/my-assistant/) in a fresh profile at 390×844 passed 10 of 10 checks: Today opens; the phone bar has Today, Money, Plan, Health, More; capture proposes an expense; Money, Plan and More open; Settings shows v7.0; the `my-assistant-v7.0` cache holds 97 files; Today reopens offline; no console errors.
+
 ### Load
 
-`perf-v61.cjs` (6,408 operations, 3,000 journal entries, 100 habits, 10,000 completions, 500 milestones), final run: screens 56–552 ms, cold start 829 ms, searches 494–843 ms. Backup of 6.3 MB: build 540 ms, encrypt 469 ms, decrypt and validate 1,218 ms.
+`perf-v61.cjs` (6,408 operations, 3,000 journal entries, 100 habits, 10,000 completions, 500 milestones), final run: screens 110–924 ms, cold start 945 ms, searches 578–810 ms. Backup of 6.3 MB: build 515 ms, encrypt 569 ms, decrypt and validate 1,169 ms.
+
+`perf-stress.cjs`, final run on a busier VM: screens 146–1,769 ms (Habits 1,769 ms, Milestones 1,512–1,552 ms, Today 866–1,154 ms, Money 871–929 ms), cold start 1,268 ms, searches 1,163–1,496 ms, alert check 10–23 ms; backup decrypt and validate 3,941 ms.
 
 `perf-stress.cjs` runs the same data with Chrome's CPU slowed 4x. V6.1 and v7.0 were run alternately on the same VM, twice each:
 

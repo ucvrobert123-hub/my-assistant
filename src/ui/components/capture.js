@@ -32,7 +32,7 @@ async function save(parsed, { accountId, categoryId }) {
  * One line that becomes a task, reminder, expense, income or journal note.
  * The preview shows what will be saved and why; a chip changes the type.
  */
-export function captureBox({ placeholder = "Add a task, reminder or expense…", label = "Quick capture" } = {}) {
+export function captureBox({ placeholder = "Add anything…", label = "Quick capture" } = {}) {
   let forced = "";
   let finance = null;
   const field = h("input", { className: "field", ariaLabel: label, placeholder, autocomplete: "off", enterKeyHint: "done", "aria-describedby": "capture-preview" });
