@@ -68,7 +68,7 @@ export async function updateTask(id, input) {
 
 /**
  * Completes or reopens a task. A repeating task keeps its place: a completed copy is stored
- * for the record and the task itself moves to its next date, both in one transaction.
+ * for the record and the task itself moves to its next date after today, both in one transaction.
  */
 export async function completeTask(id, completed = true) {
   const current = (await listTasks()).find((t) => t.id === id);
@@ -78,7 +78,10 @@ export async function completeTask(id, completed = true) {
     const base = current.dueDate || todayIso();
     const copy = { ...current, id: `${id}@${base}`, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
     delete copy.recurrence;
-    const advanced = { ...current, dueDate: nextTaskDate(base, current.recurrence), updatedAt: stamp };
+    const today = todayIso();
+    let due = nextTaskDate(base, current.recurrence);
+    while (due && due <= today) due = nextTaskDate(due, current.recurrence);
+    const advanced = { ...current, dueDate: due, updatedAt: stamp };
     await run(["tasks"], "readwrite", (tx) => {
       const store = tx.objectStore("tasks");
       store.put(copy);

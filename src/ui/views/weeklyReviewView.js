@@ -11,6 +11,8 @@ import { present } from "../components/presentation.js";
 import { toast } from "../components/overlay.js";
 import { bindLive } from "../../core/live.js";
 import { loadingState } from "../components/kit_signature.js";
+import { readStores } from "../../progress/store.js";
+import { goalTaskProgress } from "../../goals/personal.js";
 
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 function deltaPct(curr, prev) {
@@ -24,7 +26,8 @@ export const weeklyReviewView = {
   render() {
     const body = h("div", { className: "stack" }, loadingState("Preparing your weekly review…"));
     const draw = async () => {
-      const [fin, jData, meta, reminders, tasks, food] = await Promise.all([load(), loadJournalData(), all("meta"), listReminders(), listTasks(), loadFood()]);
+      const [fin, jData, meta, reminders, tasks, food, mine] = await Promise.all([load(), loadJournalData(), all("meta"), listReminders(), listTasks(), loadFood(),
+        readStores(["habits", "habit_completions", "journal_entries", "milestones"])]);
       const now = new Date();
       const prevDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7, 12);
       const [from, to] = periodRange("week", now);
@@ -56,6 +59,24 @@ export const weeklyReviewView = {
       const missedTasks = weekTasks.filter((t) => !t.completed && t.dueDate && t.dueDate < to).length;
       const shopEvents = evs.filter((e) => e.domain === "Shopping");
       const debtLeft = fin.debts.filter((d) => !d.archived).reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
+      const inWeek = (d) => d >= from && d <= to;
+      const habitDone = mine.habit_completions.filter((c) => inWeek(c.date)).length;
+      const habitNames = new Set(mine.habit_completions.filter((c) => inWeek(c.date)).map((c) => c.habitId));
+      const journalWeek = mine.journal_entries.filter((e) => inWeek(String(e.eventDate)));
+      const milestonesDone = mine.milestones.filter((m) => m.status === "completed" && inWeek(String(m.completedDate)));
+      const personalGoals = meta.filter((m) => m.id.startsWith("goal:") && m.status !== "completed");
+      const tasksDoneWeek = tasks.filter((t) => t.completed && t.completedAt && inWeek(new Date(t.completedAt).toLocaleDateString("en-CA"))).length;
+      const progressRows = [
+        row("Habit check-ins", `${habitDone} across ${habitNames.size} habit${habitNames.size === 1 ? "" : "s"}`),
+        row("Journal entries", String(journalWeek.length)),
+        row("Milestones completed", milestonesDone.length ? milestonesDone.map((m) => m.title).join(", ") : "None"),
+        row("Tasks completed this week", String(tasksDoneWeek)),
+        ...personalGoals.map((g) => {
+          const p = goalTaskProgress(g.id, tasks);
+          return row(`Goal · ${g.name}`, p.total ? `${p.done} of ${p.total} linked tasks done` : "No linked tasks");
+        }),
+        h("p", { className: "kpi-sub", textContent: "Counts come from your own records. A week without records shows as no data, not as failure." })
+      ];
       const slides = [
         { title: "1. Your Week", render: () => [h("p", { className: "figure", textContent: `${evs.length} events` }), h("p", { className: "kpi-sub", textContent: `${from} to ${to} · ${activeDays} ${activeDays === 1 ? "day" : "days"} with records` })] },
         { title: "2. Finance", render: () => [
@@ -71,6 +92,7 @@ export const weeklyReviewView = {
         { title: "4. Nutrition", render: () => [row("Meals logged", String(foodLogs)), row("Calories from logged meals", `${weekKcal} kcal`), h("p", { className: "kpi-sub", textContent: foodLogs ? "Recorded in Health food diary." : "No meals logged this week." })] },
         { title: "5. Fitness", render: () => [row("Completed workouts", String(workouts)), h("p", { className: "kpi-sub", textContent: workouts ? "Keep momentum steady." : "No completed workouts this week." })] },
         { title: "6. Goals", render: () => goalRows },
+        { title: "Personal progress", render: () => progressRows },
         { title: "7. Activity", render: () => [row("Days with records", `${activeDays} of 7`), row("Events this week", String(evs.length)), h("p", { className: "kpi-sub", textContent: "Days without records are shown as no data, not as inactivity." })] },
         { title: "8. Shopping and Planning", render: () => [row("Shopping events", String(shopEvents.length)), row("Reminders dated this week", String(weekReminders.length)), row("Tasks dated this week", String(weekTasks.length)), row("Completed tasks", String(completedTasks)), row("Missed tasks", String(missedTasks))] },
         { title: "9. Comparison", render: () => [
@@ -83,7 +105,7 @@ export const weeklyReviewView = {
           h("p", { textContent: fCurr.flow < 0n ? "Review spending and remaining budgets before adding new commitments." : "Keep recording income, expenses, and allocations as they happen." }),
           h("p", { className: "kpi-sub", textContent: workouts === 0 ? "No workouts were recorded this week." : "Completed workouts are stored in Health." })
         ] }
-      ];
+      ].map((slide, i) => ({ ...slide, title: `${i + 1}. ${slide.title.replace(/^\d+\.\s*/, "")}` }));
 
       const archive = meta.filter((m) => m.id.startsWith("review:")).sort((a, b) => b.periodTo.localeCompare(a.periodTo));
       const snapshot = {
@@ -95,9 +117,9 @@ export const weeklyReviewView = {
       body.replaceChildren(
         h("div", { className: "panel" },
           h("h2", { className: "panel__title", textContent: `Weekly Review · ${from} to ${to}` }),
-          h("p", { className: "kpi-sub", textContent: "Explore all 10 sections in the interactive presentation or archive a snapshot. Figures use the same EUR calculations as Finance." }),
+          h("p", { className: "kpi-sub", textContent: `Explore all ${slides.length} sections in the interactive presentation or archive a snapshot. Figures use the same EUR calculations as Money.` }),
           h("div", { className: "row" },
-            h("button", { type: "button", className: "btn btn--primary", textContent: "Open 10-Slide Review", onclick: () => present(`Weekly Review (${from} to ${to})`, slides) }),
+            h("button", { type: "button", className: "btn btn--primary", textContent: `Open ${slides.length}-slide review`, onclick: () => present(`Weekly Review (${from} to ${to})`, slides) }),
             h("button", { type: "button", className: "btn", textContent: "Save snapshot", onclick: async () => {
               try { await save("meta", snapshot); toast("Snapshot saved."); await draw(); }
               catch (e) { toast(e.message, "error"); }

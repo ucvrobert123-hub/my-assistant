@@ -13,6 +13,9 @@ import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, peekSearchOpen, takeSearchOpen } from "../../search/pending.js";
 import { foldText, matchesWords } from "../../progress/store.js";
+import { formatMonth } from "../../progress/dates.js";
+import { insightsPanel } from "./moneyInsights.js";
+import { openMoneyForm } from "../shell.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
@@ -48,7 +51,8 @@ export const financeView = {
     async function refresh() {
       const data = await load();
       const index = activityIndex(data);
-      const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
+      const today = new Date().toLocaleDateString("en-CA");
+      const month = today.slice(0, 7);
       const live = activeAccounts(data.accounts);
       const eurAccounts = live.filter((a) => a.currency === BASE_CURRENCY);
       const historical = data.accounts.filter((a) => a.currency !== BASE_CURRENCY);
@@ -67,12 +71,19 @@ export const financeView = {
         select("kind", "Kind", [["expense", "Expense"], ["income", "Income"]])
       ], addCategory, refresh);
 
+      const slides = [
+        ["Month overview", () => present("Month overview", financeOverviewSlides(data))],
+        ["Debts slides", () => present("Debts Presentation", debtSlides(data))],
+        ["Emergency fund slides", () => present("Emergency Fund Presentation", emergencyFundSlides(data))],
+        ["Savings slides", () => present("Savings Presentation", savingsSlides(data))],
+        ["Budgets slides", () => present(`Budgets Presentation (${month})`, budgetSlides(data, month))]
+      ];
       const hero = heroCard({
-        eyebrow: `This month · ${month}`,
-        title: "Money",
+        eyebrow: `This month · ${formatMonth(today)}`,
+        title: "Available to spend",
         value: eurAccounts.length ? formatAmount(free, BASE_CURRENCY) : "No balance yet",
         subtitle: eurAccounts.length
-          ? `EUR available ${formatAmount(free, BASE_CURRENCY)} · balance ${formatAmount(total, BASE_CURRENCY)} · income ${formatAmount(flow.income, BASE_CURRENCY)} · expenses ${formatAmount(flow.expense, BASE_CURRENCY)}`
+          ? `EUR available ${formatAmount(free, BASE_CURRENCY)} · balance ${formatAmount(total, BASE_CURRENCY)} · ${formatAmount(allocated, BASE_CURRENCY)} set aside for savings · ${eurAccounts.length} active account${eurAccounts.length === 1 ? "" : "s"}`
           : "Add a EUR account to begin.",
         meta: [
           ["Income", formatAmount(flow.income, BASE_CURRENCY)],
@@ -80,41 +91,17 @@ export const financeView = {
           ["Debt repayments", formatAmount(flow.debtPaid, BASE_CURRENCY)],
           ["Net cash flow", formatAmount(flow.flow, BASE_CURRENCY)]
         ],
-        actions: [
-          button("Month overview", () => present("Month overview", financeOverviewSlides(data)), "btn btn--primary"),
-          button("Finance actions", () => openMenu("Finance actions", [
-            ["Open month overview", () => present("Month overview", financeOverviewSlides(data))],
+        actions: eurAccounts.length ? [
+          button("Record expense", () => openMoneyForm("expense"), "btn btn--primary"),
+          button("Record income", () => openMoneyForm("income")),
+          button("Slides and reports", () => openMenu("Slides and reports", slides)),
+          button("Manage", () => openMenu("Manage money", [
             ["Add account", addAccount],
-            ["Add category", addCategoryForm]
+            ["Add category", addCategoryForm],
+            ["Allocate income (EUR)", () => distributeButton(data, refresh).click()]
           ]))
-        ]
+        ] : [button("Add account", addAccount, "btn btn--primary"), button("Add category", addCategoryForm)]
       });
-
-      const summaryGrid = h("div", { className: "bento-grid" },
-        h("div", { className: "panel" },
-          h("span", { className: "section-heading", textContent: "Available EUR" }),
-          h("span", { className: "kpi-value", textContent: formatAmount(free, BASE_CURRENCY) }),
-          h("span", { className: "kpi-sub", textContent: `Balance ${formatAmount(total, BASE_CURRENCY)} · allocated ${formatAmount(allocated, BASE_CURRENCY)} · ${eurAccounts.length} active accounts` })
-        ),
-        h("div", { className: "panel" },
-          h("span", { className: "section-heading", textContent: "Net cash flow" }),
-          h("span", { className: "kpi-value", textContent: formatAmount(flow.flow, BASE_CURRENCY) }),
-          h("span", { className: "kpi-sub", textContent: `Debt repayments ${formatAmount(flow.debtPaid, BASE_CURRENCY)} · adjustments ${formatAmount(flow.adjustments, BASE_CURRENCY)}` })
-        )
-      );
-
-      const slideTriggers = h("div", { className: "shortcut-grid" },
-        button("Debts Slides", () => present("Debts Presentation", debtSlides(data))),
-        button("Emergency Fund Slides", () => present("Emergency Fund Presentation", emergencyFundSlides(data))),
-        button("Savings Slides", () => present("Savings Presentation", savingsSlides(data))),
-        button("Budgets Slides", () => present(`Budgets Presentation (${month})`, budgetSlides(data, month)))
-      );
-
-      const actions = h("div", { className: "row" },
-        button("Add account", addAccount, "btn btn--primary"),
-        button("Add category", addCategoryForm),
-        distributeButton(data, refresh)
-      );
 
       const accountCards = data.accounts.length
         ? h("div", { className: "bento-grid" }, ...data.accounts.map((a) => {
@@ -242,19 +229,20 @@ export const financeView = {
       kind.onchange = () => { shown = ACTIVITY_PAGE; drawOps(); };
       drawOps();
 
+      const hasDebts = data.debts.some((d) => !d.archived);
       const sections = [
-        ["Accounts & Balances", accountCards],
-        ["Goals & Budgets", planSection(data, refresh)],
-        ["Debts", debtSection(data, refresh)],
-        ["Reports", reportSection(data)],
-        ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list)]
-      ].map(([title, el]) => h("details", { className: "card", "data-finance-section": title, open: true },
+        ["Accounts & Balances", accountCards, true],
+        ["Goals & Budgets", planSection(data, refresh), true],
+        ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list), true],
+        ["Debts", debtSection(data, refresh), hasDebts],
+        ["Reports", reportSection(data), false]
+      ].map(([title, el, open]) => h("details", { className: "card", "data-finance-section": title, open },
         h("summary", { className: "row" }, h("strong", { textContent: title })), h("div", { className: "stack card-body" }, el)));
 
       const notes = historical.length
         ? [h("p", { className: "warning", textContent: `${historical.length} historical non-EUR account${historical.length === 1 ? "" : "s"} preserved. New activity uses EUR only.` })]
         : [];
-      body.replaceChildren(hero, summaryGrid, slideTriggers, actions, ...notes, ...sections);
+      body.replaceChildren(...[hero, eurAccounts.length ? insightsPanel(data, today) : null, ...notes, ...sections].filter(Boolean));
       const pending = takeSearchOpen(["account", "transaction", "savings", "budget", "debt", "repayment"]);
       if (pending) {
         const sectionTitle = pending.kind === "account" ? "Accounts & Balances"

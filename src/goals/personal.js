@@ -50,3 +50,12 @@ export async function deletePersonalGoal(id) {
   await remove("meta", id);
   emit("goal.updated", { id });
 }
+
+/** Tasks linked to a personal goal: how many are done, and the next open ones by date. */
+export function goalTaskProgress(goalId, tasks) {
+  const linked = tasks.filter((t) => t.goalId === goalId);
+  const open = linked.filter((t) => !t.completed)
+    .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || a.title.localeCompare(b.title));
+  const done = linked.length - open.length;
+  return { total: linked.length, done, open: open.length, next: open.slice(0, 3), share: linked.length ? done / linked.length : 0 };
+}

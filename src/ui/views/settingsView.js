@@ -9,6 +9,51 @@ import { all, save } from "../../health/records.js";
 import { LANGUAGE, LOCALE } from "../../core/locale.js";
 import { readThemePreference, setThemePreference } from "../../core/theme.js";
 import { askBackupPassword } from "../backupPrompt.js";
+import { readPrefs, writePrefs, moveSection, START_ROUTES, TODAY_SECTIONS } from "../../core/prefs.js";
+import { openShortcutHelp } from "../shortcuts.js";
+import { clearRecentSearches } from "../shell.js";
+
+function personalizePanel() {
+  const body = h("div", { className: "stack" });
+  const paint = () => {
+    const prefs = readPrefs();
+    const start = h("select", { className: "field", id: "pref-start", onchange: () => { writePrefs({ startRoute: start.value }); toast("Start screen saved."); } },
+      ...START_ROUTES.map(([id, label]) => h("option", { value: id, textContent: label, selected: prefs.startRoute === id })));
+    const hidden = new Set(prefs.hiddenSections);
+    const names = new Map(TODAY_SECTIONS);
+    const rows = prefs.sectionOrder.map((id, i) => {
+      const box = h("input", { type: "checkbox", checked: !hidden.has(id), onchange: () => {
+        const next = new Set(readPrefs().hiddenSections);
+        if (box.checked) next.delete(id); else next.add(id);
+        writePrefs({ hiddenSections: [...next] });
+      } });
+      const move = (delta, label, glyph, disabled) => {
+        const btn = h("button", { type: "button", className: "btn pref-move", textContent: glyph, disabled, onclick: () => {
+          writePrefs(moveSection(readPrefs(), id, delta));
+          paint();
+          body.querySelector(`[data-pref-section="${id}"] button[aria-label^="${label}"]`)?.focus();
+        } });
+        btn.setAttribute("aria-label", `${label} ${names.get(id)}`);
+        return btn;
+      };
+      return h("div", { className: "row pref-row", "data-pref-section": id },
+        h("label", { className: "inline" }, box, h("span", { textContent: names.get(id) })),
+        h("span", { className: "inline" }, move(-1, "Move up", "↑", i === 0), move(1, "Move down", "↓", i === prefs.sectionOrder.length - 1)));
+    });
+    body.replaceChildren(
+      h("label", { className: "stack-xs", htmlFor: "pref-start" }, h("span", { textContent: "Open the app on" }), start),
+      h("div", { className: "stack-xs" }, h("p", { className: "section-heading", textContent: "Today screen sections" }), ...rows),
+      h("div", { className: "inline" },
+        h("button", { type: "button", className: "btn", textContent: "Keyboard shortcuts", onclick: () => openShortcutHelp() }),
+        h("button", { type: "button", className: "btn", textContent: "Clear recent searches", onclick: () => { clearRecentSearches(); toast("Recent searches cleared."); } }),
+        h("button", { type: "button", className: "btn btn--quiet", textContent: "Reset layout", onclick: () => { writePrefs({ hiddenSections: [], sectionOrder: TODAY_SECTIONS.map(([id]) => id) }); paint(); toast("Today layout reset."); } })));
+  };
+  paint();
+  return h("div", { className: "panel stack" },
+    h("h2", { className: "section-heading", textContent: "Personalize" }),
+    h("p", { className: "kpi-sub", textContent: "These choices stay in this browser and are not part of backups. Records are never changed by them." }),
+    body);
+}
 
 export const settingsView = {
   id: "settings", label: "Settings", title: "Settings — My Assistant",
@@ -29,7 +74,7 @@ export const settingsView = {
       }
     };
     const file = h("input", { type: "file", accept: ".json,application/json", className: "field", ariaLabel: "Backup file" });
-    const saveBackup = h("button", { className: "btn", textContent: "Export backup", onclick: guard(async () => {
+    const saveBackup = h("button", { type: "button", className: "btn btn--primary", textContent: "Export backup", onclick: guard(async () => {
       const password = await askBackupPassword({ title: "Protect this backup" });
       if (!password) return;
       await exportBackup(password);
@@ -104,12 +149,7 @@ export const settingsView = {
           onclick: () => {
             setThemePreference(value);
             paintAppearance();
-            const toggle = document.getElementById("toggle-theme");
-            if (toggle) {
-              const dark = document.documentElement.dataset.theme === "dark";
-              toggle.textContent = dark ? "Light mode" : "Dark mode";
-              toggle.setAttribute("aria-pressed", dark ? "true" : "false");
-            }
+            dispatchEvent(new Event("my-assistant:theme"));
           }
         });
         button.setAttribute("aria-pressed", String(current === value));
@@ -123,11 +163,14 @@ export const settingsView = {
         h("h2", { className: "section-heading", textContent: "Appearance" }),
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
-      h("div", { className: "panel stack" },
-        h("p", { textContent: `My Assistant v${APP_VERSION} Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved.` }),
-        h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
+      personalizePanel(),
+      h("div", { className: "panel stack", "data-settings-section": "backup" },
+        h("h2", { className: "section-heading", textContent: "Backup and restore" }),
         h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected and include the Progress Journal, habits, completions, and milestones. Older backups, including unencrypted and v5.10 files, can still be restored; the new modules then start empty. Before a restore you see what the backup holds next to what is on this device, and a safety copy downloads first. Backups from a newer version are refused without changing anything. Export and restore stay on this device." }),
-        backupNote, saveBackup, file, load, status),
+        backupNote,
+        h("div", { className: "inline" }, saveBackup),
+        h("div", { className: "stack-xs" }, file, h("div", { className: "inline" }, load)),
+        status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
         h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. In-app notices work without permission. Browser notifications need permission and are not guaranteed while the app is closed." }),
@@ -146,7 +189,11 @@ export const settingsView = {
         h("button", { type: "button", className: "btn", textContent: "Save rules", onclick: guard(async () => {
           await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked });
           toast("Rules saved.");
-        }) }))
+        }) })),
+      h("div", { className: "panel stack" },
+        h("h2", { className: "section-heading", textContent: "About" }),
+        h("p", { textContent: `My Assistant v${APP_VERSION} Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved.` }),
+        h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}). No account, no cloud sync, no tracking: everything runs and stays on this device.` }))
     );
   }
 };

@@ -46,7 +46,7 @@ async function postpone(item, today) {
 }
 
 /** One actionable line: a round mark to complete, the title, its timing, and "tomorrow". */
-export function agendaRow(item, today, { showMove = true } = {}) {
+export function agendaRow(item, today, { showMove = true, onOpen = null, menu = null } = {}) {
   const overdue = item.state === "overdue";
   const mark = h("button", {
     type: "button", className: `agenda-mark${item.kind === "habit" ? " agenda-mark--square" : ""}`,
@@ -72,13 +72,16 @@ export function agendaRow(item, today, { showMove = true } = {}) {
   return h("div", { className: `agenda-item${overdue ? " agenda-item--overdue" : ""}${item.done ? " is-done" : ""}`, "data-agenda-key": item.key },
     mark,
     h("div", { className: "agenda-item__body" },
-      h("a", { className: "agenda-item__title", href: item.kind === "habit" ? "#/habits" : item.href, textContent: item.title }),
+      onOpen
+        ? h("button", { type: "button", className: "agenda-item__title agenda-item__open", textContent: item.title, "data-search-edit": `${item.kind}:${item.id}`, onclick: () => onOpen(item) })
+        : h("a", { className: "agenda-item__title", href: item.kind === "habit" ? "#/habits" : item.href, textContent: item.title }),
       h("div", { className: "agenda-item__meta" }, ...meta)),
     h("div", { className: "agenda-item__actions" },
       canMove ? h("button", {
         type: "button", className: "btn btn--quiet btn--small", ariaLabel: `Move ${item.title} to tomorrow`, title: "Move to tomorrow",
         onclick: () => postpone(item, today).catch((e) => toast(e.message, "error"))
-      }, svgIcon("later"), h("span", { className: "agenda-move__label", textContent: "Tomorrow" })) : null));
+      }, svgIcon("later"), h("span", { className: "agenda-move__label", textContent: "Tomorrow" })) : null,
+      menu ? h("button", { type: "button", className: "btn btn--quiet btn--small", ariaLabel: `More actions for ${item.title}`, textContent: "•••", onclick: () => menu(item) }) : null));
 }
 
 export function signalRow(signal) {

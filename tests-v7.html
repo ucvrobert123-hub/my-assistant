@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant v7.0 tests</title>
+</head>
+<body>
+  <h1>My Assistant v7.0 tests</h1>
+  <p>Quick capture rules, the Today agenda, repeating tasks, money insights, preferences and the offline file list. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened. Preferences and recent searches on this page are restored afterwards.</p>
+  <pre id="out">Running…</pre>
+  <script type="module">
+    import { useDatabase, databaseName, DEFAULT_DB_NAME, DB_VERSION } from "./src/core/db/client.js";
+    import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
+    import * as D from "./src/progress/dates.js";
+    import { parseCapture, captureProblem } from "./src/today/capture.js";
+    import { buildAgenda, briefLine } from "./src/today/agenda.js";
+    import { nextTaskDate, createTask, completeTask, moveTask, updateTask, listTasks } from "./src/tasks/tasks.js";
+    import { monthInsights, monthSeries, lastMonths, changeSentence } from "./src/finance/insights.js";
+    import { openAccount, post, reverse, addCategory, addBudget, load, between } from "./src/finance/service.js";
+    import { normalizePrefs, moveSection, visibleSections, readPrefs, writePrefs, TODAY_SECTIONS, PREFS_EVENT } from "./src/core/prefs.js";
+    import { goalTaskProgress } from "./src/goals/personal.js";
+    import { readRecentSearches, clearRecentSearches } from "./src/ui/shell.js";
+    import { searchCommands } from "./src/commands/registry.js";
+
+    const out = [];
+    let section = "";
+    const check = (name, ok, detail = "") => out.push({ section, name, ok: Boolean(ok), detail: ok ? "" : String(detail) });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const rejects = async (fn, pattern) => { try { await fn(); return false; } catch (e) { return pattern ? pattern.test(e.message) : true; } };
+
+    const created = [];
+    async function freshDb(label) {
+      const name = `my-assistant-test-${label}-${crypto.randomUUID()}`;
+      created.push(name);
+      await useDatabase(name);
+      if (databaseName() === DEFAULT_DB_NAME) throw new Error("Refusing to run against the owner's database.");
+      return name;
+    }
+    const deleteDb = (name) => new Promise((resolve) => {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = r.onerror = r.onblocked = () => resolve();
+    });
+
+    const savedPrefs = localStorage.getItem("my-assistant-prefs");
+    const savedRecent = localStorage.getItem("my-assistant-recent-searches");
+    const today = D.localToday();
+    const T = "2026-12-28"; // a Monday
+    try {
+      section = "Version";
+      check("app 7.0 keeps database version 4 and data version 1", APP_VERSION === "7.0" && DB_VERSION === 4 && DATA_VERSION === 1, `${APP_VERSION} ${DB_VERSION} ${DATA_VERSION}`);
+
+      // ------------------------------------------------- date arithmetic
+      section = "Calendar arithmetic";
+      const viaDate = (iso, n) => { const d = D.fromIso(iso); d.setDate(d.getDate() + n); return D.toIso(d); };
+      const starts = ["2024-02-28", "2024-03-30", "2026-03-28", "2026-10-24", "2026-12-31", "1999-12-31", "2100-02-27", "2000-02-28"];
+      let mismatch = "";
+      for (const s of starts) for (const n of [-400, -31, -1, 0, 1, 2, 7, 30, 61, 366]) {
+        if (D.addDays(s, n) !== viaDate(s, n)) mismatch ||= `${s}+${n}: ${D.addDays(s, n)} vs ${viaDate(s, n)}`;
+        if (D.daysBetween(s, viaDate(s, n)) !== n) mismatch ||= `daysBetween ${s} ${n}`;
+      }
+      check("day arithmetic matches the local calendar across leap years and DST changes", !mismatch, mismatch);
+      check("Monday is weekday 0 and Sunday 6", D.weekday("2026-12-28") === 0 && D.weekday("2027-01-03") === 6);
+      check("invalid dates are rejected", !D.isValidIso("2026-02-30") && !D.isValidIso("2026-13-01") && D.isValidIso("2024-02-29"));
+
+      // ------------------------------------------------- quick capture
+      section = "Quick capture rules";
+      const p = (s, kind) => parseCapture(s, T, kind);
+      const a = p("12.50 lunch");
+      check("a leading amount is an expense", a.kind === "expense" && a.title === "lunch" && a.amount === 1250, JSON.stringify(a));
+      const b = p("+2100 salary");
+      check("+ and an amount is income, even when the number looks like a year", b.kind === "income" && b.amount === 210000 && b.title === "salary", JSON.stringify(b));
+      check("a trailing amount needs decimals or a euro mark", p("lunch 12.50 eur").kind === "expense" && p("Coffee 3,40€").amount === 340 && p("Read chapter 5").kind === "task");
+      check("a bare year stays text", p("Book 1984").kind === "task" && p("Book 1984").title === "Book 1984");
+      const c = p("Call mom tomorrow at 18:30");
+      check("a time makes a reminder on the date given", c.kind === "reminder" && c.date === "2026-12-29" && c.time === "18:30" && c.title === "Call mom", JSON.stringify(c));
+      check("12-hour times are read", p("Meeting at 9pm").time === "21:00" && p("Meeting at 9pm").date === T);
+      check("an amount after “at” is a time, not money", p("Dentist at 9.30").kind !== "expense");
+      check("weekday names point to the next such day", p("Pay rent friday").date === "2027-01-01" && p("Gym monday").date === "2027-01-04");
+      check("“in N days”, “next week” and ISO dates", p("in 3 days dentist").date === "2026-12-31" && p("next week plan trip").date === "2027-01-04" && p("task: pay rent 2026-12-31").date === "2026-12-31");
+      check("! marks a task as high priority", p("Pay rent friday !").priority === "high" && p("Pay rent").priority === "normal");
+      check("prefixes choose the type, and a typed prefix accepts a whole-number amount", p("journal: great run").kind === "journal" && p("remind: bins").kind === "reminder" && p("expense: taxi 8").amount === 800);
+      check("“remind me” makes a reminder for today", p("remind me to water plants").kind === "reminder" && p("remind me to water plants").date === T);
+      check("a chosen type wins and is explained", p("12.50 lunch", "task").kind === "task" && p("12.50 lunch", "task").reasons.includes("Type chosen by you"));
+      check("every result lists the rules that fired", p("Call mom tomorrow at 18:30").reasons.length === 2 && p("Water plants").reasons.length === 1);
+      check("problems are reported before saving", captureProblem(p("")) === "Type something to capture." && /amount/.test(captureProblem(p("expense: taxi"))) && captureProblem(p("12.50 lunch")) === "");
+      check("diacritics survive in titles", p("Cumpără pâine mâine").title.includes("pâine"));
+
+      // ------------------------------------------------- agenda
+      section = "Today agenda";
+      const tasks = [
+        { id: "t1", title: "Overdue bill", dueDate: "2026-12-27", priority: "high", completed: false },
+        { id: "t2", title: "Today task", dueDate: T, completed: false },
+        { id: "t3", title: "Later task", dueDate: "2027-01-02", completed: false },
+        { id: "t4", title: "Far task", dueDate: "2027-02-01", completed: false },
+        { id: "t5", title: "Undated", dueDate: "", completed: false },
+        { id: "t6", title: "Done", dueDate: T, completed: true }
+      ];
+      const reminders = [
+        { id: "r1", title: "Morning call", date: T, time: "08:00", completed: false },
+        { id: "r2", title: "Evening call", date: T, time: "20:00", completed: false }
+      ];
+      const ag = buildAgenda({
+        today: T, time: "12:00", tasks, reminders,
+        goals: [{ id: "g1", name: "Run 5k", deadline: "2026-12-31", status: "active" }, { id: "g2", name: "Old", deadline: "2026-12-01", status: "completed" }],
+        budgets: [{ id: "b1", name: "Food", limit: "100", share: 0.85, spentText: "€85.00", limitText: "€100.00" }, { id: "b2", name: "Fun", limit: "100", share: 0.2 }],
+        backupAgeDays: null
+      });
+      check("overdue, today, upcoming and anytime are separated", same(ag.overdue.map((i) => i.id), ["t1"]) && ag.today.length === 3 && same(ag.upcoming.map((i) => i.id), ["t3"]) && same(ag.anytime.map((i) => i.id), ["t5"]),
+        JSON.stringify({ o: ag.overdue.map((i) => i.id), t: ag.today.map((i) => i.id), u: ag.upcoming.map((i) => i.id) }));
+      check("today is ordered by time, and a passed reminder time is marked due", ag.today[0].id === "r1" && ag.today[0].state === "due" && ag.today.find((i) => i.id === "r2").state === "today");
+      check("completed tasks and items beyond 7 days are left out", !JSON.stringify(ag).includes("\"t6\"") && !ag.upcoming.some((i) => i.id === "t4"));
+      check("signals: goal deadline soon, budget at 80% or more, missing backup", same(ag.signals.map((s) => s.kind).sort(), ["backup", "budget", "goal"]), ag.signals.map((s) => s.key).join());
+      check("the brief line counts what needs attention", briefLine(ag) === "1 overdue, 3 due today.", briefLine(ag));
+      const calm = buildAgenda({ today: T, tasks: [{ id: "x", title: "Soon", dueDate: "2026-12-30", completed: false }], backupAgeDays: 2 });
+      check("a calm day says so and mentions what is coming", briefLine(calm) === "Nothing is due today. 1 item coming up this week.", briefLine(calm));
+      const habits = [{ id: "h1", name: "Read", status: "active", pauses: [], archivedOn: "", frequency: { type: "daily" }, startDate: "2026-01-01" }];
+      const withHabit = buildAgenda({ today: T, habits, completions: [], backupAgeDays: 1 });
+      check("habits due today appear in the agenda", withHabit.habits.length === 1 && withHabit.counts.habitsLeft === 1, JSON.stringify(withHabit.counts));
+
+      // ------------------------------------------------- recurrence
+      section = "Repeating tasks";
+      check("daily, weekly and monthly next dates", nextTaskDate(T, "daily") === "2026-12-29" && nextTaskDate(T, "weekly") === "2027-01-04" && nextTaskDate("2027-01-31", "monthly") === "2027-02-28");
+      check("weekdays skip the weekend", nextTaskDate("2027-01-01", "weekdays") === "2027-01-04" && nextTaskDate(T, "weekdays") === "2026-12-29");
+      check("a task that does not repeat has no next date", nextTaskDate(T, "none") === "");
+
+      await freshDb("v7-tasks");
+      await createTask("task:daily", { title: "Stretch", recurrence: "daily", dueDate: D.addDays(today, -3) });
+      await completeTask("task:daily");
+      let all = await listTasks();
+      const original = all.find((t) => t.id === "task:daily");
+      const copy = all.find((t) => t.recurringFrom === "task:daily");
+      check("completing a repeating task keeps a completed copy", copy && copy.completed && copy.id === `task:daily@${D.addDays(today, -3)}` && !copy.recurrence, JSON.stringify(copy));
+      check("an overdue repeating task moves to its next date after today", original && !original.completed && original.dueDate === D.addDays(today, 1) && original.recurrence === "daily", JSON.stringify(original));
+      await createTask("task:plain", { title: "Once", dueDate: today });
+      await completeTask("task:plain");
+      await completeTask("task:plain", false);
+      all = await listTasks();
+      check("a plain task can be completed and reopened", !all.find((t) => t.id === "task:plain").completed && all.filter((t) => t.id.startsWith("task:plain")).length === 1);
+      await moveTask("task:plain", D.addDays(today, 1));
+      check("moving a task changes only its date", (await listTasks()).find((t) => t.id === "task:plain").dueDate === D.addDays(today, 1));
+      check("an invalid date is refused", await rejects(() => moveTask("task:plain", "2026-02-30"), /valid due date/));
+      await createTask("task:rep", { title: "Water", recurrence: "weekly" });
+      check("a repeating task without a date starts today", (await listTasks()).find((t) => t.id === "task:rep").dueDate === today);
+      await updateTask("task:rep", { recurrence: "none" });
+      check("turning repetition off removes it", !("recurrence" in (await listTasks()).find((t) => t.id === "task:rep")));
+      const progress = goalTaskProgress("goal:1", [
+        { id: "a", title: "A", goalId: "goal:1", completed: true }, { id: "b", title: "B", goalId: "goal:1", completed: false, dueDate: "2027-01-02" },
+        { id: "c", title: "C", goalId: "goal:1", completed: false, dueDate: "2026-12-30" }, { id: "d", title: "D", goalId: "goal:2", completed: false }]);
+      check("goal progress counts linked tasks and lists the next ones by date", progress.total === 3 && progress.done === 1 && same(progress.next.map((t) => t.id), ["c", "b"]), JSON.stringify(progress));
+
+      // ------------------------------------------------- money insights
+      section = "Money insights";
+      await freshDb("v7-money");
+      await openAccount("acct:i", { name: "Main", opening: "1000.00" });
+      await addCategory("cat:food", { name: "Food", kind: "expense" });
+      const month = T.slice(0, 7);
+      const prev = D.addMonths(`${month}-01`, -1).slice(0, 7);
+      await post("op:1", { accountId: "acct:i", type: "expense", amount: "40.00", description: "Shop", categoryId: "cat:food", occurredOn: `${month}-03` });
+      await post("op:2", { accountId: "acct:i", type: "expense", amount: "10.00", description: "Coffee", occurredOn: `${month}-20` });
+      await post("op:3", { accountId: "acct:i", type: "income", amount: "500.00", description: "Pay", occurredOn: `${month}-05` });
+      await post("op:4", { accountId: "acct:i", type: "expense", amount: "30.00", description: "Old shop", categoryId: "cat:food", occurredOn: `${prev}-10` });
+      await post("op:5", { accountId: "acct:i", type: "expense", amount: "99.00", description: "Mistake", occurredOn: `${month}-04` });
+      await reverse("op:5");
+      await addBudget("bud:food", { period: month, categoryId: "cat:food", amount: "45.00" });
+      const data = await load();
+      const ins = monthInsights(data, T);
+      const ref = between(data, `${month}-01`, T);
+      check("this month's spending equals Money's own calculation", ins.spent === ref.expense && ins.spent === 5000n, `${ins.spent} vs ${ref.expense}`);
+      check("reversed entries and opening balances are not counted", ins.spent === 5000n && ins.income === 50000n);
+      check("comparison uses the same days of last month", ins.previous.sameDays === 3000n && ins.change === 2000n && /more than the same days of last month/.test(changeSentence(ins)), changeSentence(ins));
+      const series = monthSeries(data, lastMonths(T, 6));
+      let seriesOk = true;
+      for (const row of series) {
+        const m = between(data, `${row.month}-01`, D.monthEnd(`${row.month}-01`));
+        if (m.expense !== row.expense || m.income !== row.income) seriesOk = false;
+      }
+      check("six-month history matches Money month by month", seriesOk && series.length === 6 && series.at(-1).month === month);
+      check("categories are shared out and include uncategorised spending", ins.categories.length === 2 && ins.categories[0].name === "Food" && ins.categories[0].share === 0.8, JSON.stringify(ins.categories.map((c) => [c.name, c.share])));
+      check("the month-end figure is an estimate from the daily average", ins.projection && ins.projection.value === (5000n * 31n) / 28n && /28 of 31 days/.test(ins.projection.basis));
+      check("no estimate in the first week of a month", monthInsights(data, `${month}-05`).projection === null);
+      check("budget use is reported", ins.budgets.length === 1 && ins.budgets[0].share > 0.88 && ins.budgets[0].share < 0.9);
+      const empty = monthInsights({ operations: [], ledger_transactions: [], categories: [], budgets: [], savings_allocations: [] }, T);
+      check("an empty ledger gives zeros and a plain sentence", empty.spent === 0n && /No spending recorded/.test(changeSentence(empty)));
+
+      // ------------------------------------------------- preferences
+      section = "Preferences";
+      check("damaged preferences fall back to defaults", same(normalizePrefs("nonsense"), normalizePrefs({})) && normalizePrefs(null).startRoute === "dashboard");
+      const odd = normalizePrefs({ startRoute: "nowhere", hiddenSections: ["money", "money", "ghost"], sectionOrder: ["week", "ghost", "agenda"] });
+      check("unknown values are dropped and every section stays listed once", odd.startRoute === "dashboard" && same(odd.hiddenSections, ["money"]) && odd.sectionOrder.length === TODAY_SECTIONS.length && odd.sectionOrder[0] === "week" && odd.sectionOrder[1] === "agenda");
+      check("hidden sections are not shown", !visibleSections(odd).includes("money"));
+      const moved = moveSection(normalizePrefs({}), "capture", -1);
+      check("sections move up and down, and not past either end", moved.sectionOrder[0] === "capture" && same(moveSection(moved, "capture", -1).sectionOrder, moved.sectionOrder));
+      let heard = null;
+      addEventListener(PREFS_EVENT, (e) => { heard = e.detail; }, { once: true });
+      writePrefs({ startRoute: "planning" });
+      check("saved preferences are read back and announced", readPrefs().startRoute === "planning" && heard?.startRoute === "planning");
+
+      section = "Search";
+      localStorage.setItem("my-assistant-recent-searches", JSON.stringify(["lunch", 5, "", "rent"]));
+      check("recent searches ignore damaged entries", same(readRecentSearches(), ["lunch", "rent"]));
+      clearRecentSearches();
+      check("recent searches can be cleared", readRecentSearches().length === 0);
+      const labels = async (q) => (await searchCommands(q)).filter((r) => r.kind === "command").map((r) => r.label);
+      check("new commands are found by name", (await labels("income")).includes("Record income") && (await labels("shortcuts")).includes("Show keyboard shortcuts") && (await labels("more")).includes("Open More"),
+        JSON.stringify([await labels("income"), await labels("shortcuts"), await labels("more")]));
+      check("renamed screens are found by their new names", (await labels("money")).includes("Open Money") && (await labels("today")).includes("Open Today"));
+
+      // ------------------------------------------------- offline files
+      section = "Offline";
+      const sw = await (await fetch("./sw.js", { cache: "no-store" })).text();
+      const files = JSON.parse(sw.match(/const FILES = (\[[\s\S]*?\]);/)[1]);
+      check("the offline cache is named for this version", sw.includes(`PREFIX + "v${APP_VERSION}"`));
+      check("no external fonts or hosts are cached or loaded", !/googleapis|gstatic|https?:\/\//.test(sw) && !/fonts\.googleapis/.test(await (await fetch("./index.html", { cache: "no-store" })).text()));
+      const seen = new Set();
+      const root = new URL("./", location.href).href;
+      const queue = ["./src/main.js"];
+      while (queue.length) {
+        const file = queue.shift();
+        if (seen.has(file)) continue;
+        seen.add(file);
+        const text = await (await fetch(file, { cache: "no-store" })).text();
+        for (const m of text.matchAll(/(?:import|export)\s[^"'`;]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g)) {
+          const spec = m[1] || m[2];
+          if (spec.startsWith(".")) queue.push("./" + new URL(spec, new URL(file, root)).href.slice(root.length));
+        }
+      }
+      const missing = [...seen].filter((f) => !files.includes(f));
+      check("every module the app loads is cached for offline use", seen.size > 40 && missing.length === 0, `${seen.size} modules; missing: ${missing.join(", ")}`);
+      const statuses = await Promise.all(files.map(async (f) => [f, (await fetch(f, { cache: "no-store" })).status]));
+      const broken = statuses.filter(([, s]) => s !== 200);
+      check("every cached file exists", broken.length === 0, broken.map(([f, s]) => `${f} ${s}`).join(", "));
+    } catch (error) {
+      check("suite crashed", false, `${error.message}\n${error.stack}`);
+    } finally {
+      await useDatabase("my-assistant-test-idle");
+      for (const name of [...created, "my-assistant-test-idle"]) await deleteDb(name);
+      const left = (await indexedDB.databases?.() || []).filter((d) => d.name?.startsWith("my-assistant-test-"));
+      check("temporary test databases are deleted", left.length === 0, left.map((d) => d.name).join(", "));
+      await useDatabase();
+      if (savedPrefs == null) localStorage.removeItem("my-assistant-prefs"); else localStorage.setItem("my-assistant-prefs", savedPrefs);
+      if (savedRecent == null) localStorage.removeItem("my-assistant-recent-searches"); else localStorage.setItem("my-assistant-recent-searches", savedRecent);
+    }
+
+    const failedCount = out.filter((r) => !r.ok).length;
+    const lines = [];
+    let last = "";
+    for (const r of out) {
+      if (r.section !== last) { lines.push(`\n## ${r.section}`); last = r.section; }
+      lines.push(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.detail ? ` — ${r.detail}` : ""}`);
+    }
+    lines.unshift(`${out.length - failedCount} passed, ${failedCount} failed (time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}, today ${today})`);
+    document.getElementById("out").textContent = lines.join("\n");
+    document.body.dataset.passed = String(out.length - failedCount);
+    document.body.dataset.failed = String(failedCount);
+    document.title = failedCount ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

@@ -95,14 +95,15 @@ export function parseCapture(input, today, forcedKind = "") {
   if (!kind || kind === "expense" || kind === "income") {
     const leading = text.match(LEADING_AMOUNT);
     const trailingMatch = text.match(TRAILING_AMOUNT);
-    // A bare whole number at the end ("Read chapter 5") stays text; decimals or a currency mark make it money.
-    const trailing = trailingMatch && /[.,€]|eur/i.test(trailingMatch[3]) && !/\bat$/i.test(trailingMatch[1].trim()) ? trailingMatch : null;
+    // A bare whole number at the end ("Read chapter 5") stays text unless an expense: or income: prefix was typed;
+    // decimals or a currency mark make it money.
+    const trailing = trailingMatch && (kind || /[.,€]|eur/i.test(trailingMatch[3])) && !/\bat$/i.test(trailingMatch[1].trim()) ? trailingMatch : null;
     const only = !leading && !trailing && text.match(ONLY_AMOUNT);
     const parsed = trailing ? { sign: trailing[2], value: trailing[3], rest: trailing[1] }
       : leading ? { sign: leading[1], value: leading[2], rest: leading[3] }
         : only ? { sign: only[1], value: only[2], rest: "" } : null;
     const value = parsed && toAmount(parsed.value);
-    const looksLikeDate = parsed && /^\d{4}$/.test(parsed.value.trim()) && Number(parsed.value) > 1900 && Number(parsed.value) < 2200;
+    const looksLikeDate = parsed && !parsed.sign && /^\d{4}$/.test(parsed.value.trim()) && Number(parsed.value) > 1900 && Number(parsed.value) < 2200;
     if (value && !looksLikeDate) {
       amount = value;
       sign = parsed.sign;

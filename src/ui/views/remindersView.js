@@ -2,7 +2,10 @@ import { h, view } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { emptyState, loadingState } from "../components/kit_signature.js";
-import { listReminders, createReminder, updateReminder, completeReminder, deleteReminder, rescheduleReminder, dueState } from "../../reminders/reminders.js";
+import { listReminders, createReminder, updateReminder, deleteReminder, rescheduleReminder } from "../../reminders/reminders.js";
+import { reminderItem } from "../../today/agenda.js";
+import { agendaRow } from "../components/agendaRow.js";
+import { addDays } from "../../progress/dates.js";
 import { todayIso } from "../../core/locale.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
@@ -28,36 +31,45 @@ export const remindersView = {
   render() {
     const body = h("div", { className: "stack" }, loadingState("Loading reminders…"));
     const refresh = async () => {
+      const today = todayIso();
+      const time = new Date().toTimeString().slice(0, 5);
       const reminders = (await listReminders()).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
-      const open = reminders.filter((r) => !r.completed);
-      const done = reminders.filter((r) => r.completed);
+      const open = reminders.filter((r) => !r.completed).map((r) => reminderItem(r, today, time));
+      const done = reminders.filter((r) => r.completed).reverse();
       const add = () => formSheet("Add reminder", fields(), createReminder, refresh);
-      const rows = (list) => list.map((r) => {
-        const state = dueState(r);
-        return h("div", { className: "panel" },
-          h("div", { className: "row" }, h("strong", { textContent: r.title }), h("span", { className: `status-pill${state === "overdue" ? " status-pill--warn" : ""}`, textContent: state })),
-          h("p", { className: "kpi-sub", textContent: [r.date, r.time, r.priority, r.category, r.recurrence !== "none" ? r.recurrence : "one-time"].filter(Boolean).join(" · ") }),
-          r.description ? h("p", { textContent: r.description }) : null,
-          h("div", { className: "row" },
-            h("button", { type: "button", className: "btn btn--primary", textContent: r.completed ? "Completed" : "Complete", disabled: r.completed, onclick: async () => { try { await completeReminder(r.id); toast("Reminder updated."); await refresh(); } catch (e) { toast(e.message, "error"); } } }),
-            h("button", { type: "button", className: "btn", textContent: "Actions", onclick: () => openMenu(r.title, [
-              ["Edit", () => formSheet("Edit reminder", fields(r), (id, d) => updateReminder(r.id, d), refresh)],
-              ["Reschedule to tomorrow", async () => {
-                const d = new Date(); d.setDate(d.getDate() + 1);
-                await rescheduleReminder(r.id, d.toLocaleDateString("en-CA"), r.time);
-                toast("Reminder rescheduled.");
-                await refresh();
-              }],
-              ["Delete", async () => { if (await confirmAction("Delete reminder", `Delete ${r.title}?`, "Delete")) { await deleteReminder(r.id); toast("Reminder deleted."); await refresh(); } }, "danger"]
-            ]) })
-          )
-        );
-      });
+      const edit = (item) => formSheet("Edit reminder", fields(item.record), (id, d) => updateReminder(item.id, d), refresh);
+      const menu = (item) => openMenu(item.title, [
+        ["Edit", () => edit(item)],
+        ["Reschedule to tomorrow", async () => {
+          await rescheduleReminder(item.id, addDays(today, 1), item.time);
+          toast("Reminder rescheduled.");
+        }],
+        ["Delete", async () => { if (await confirmAction("Delete reminder", `Delete ${item.title}?`, "Delete")) { await deleteReminder(item.id); toast("Reminder deleted."); } }, "danger"]
+      ]);
+      const row = (item) => {
+        const node = agendaRow(item, today, { onOpen: edit, menu });
+        const r = item.record;
+        const extra = [r.category && r.category !== "General" ? r.category : "", r.description].filter(Boolean).join(" · ");
+        if (extra) node.querySelector(".agenda-item__meta")?.append(h("span", { textContent: extra }));
+        return node;
+      };
+      const group = (title, items) => items.length ? h("div", { className: "agenda-group" }, h("p", { className: "section-heading", textContent: title }), ...items.map(row)) : null;
       body.replaceChildren(
         ...[
-          h("div", { className: "row" }, h("button", { type: "button", className: "btn btn--primary", textContent: "Add reminder", onclick: add })),
-          open.length ? h("div", { className: "stack" }, ...rows(open)) : emptyState({ title: "No open reminders", description: "Add a bill, grocery, weight, or planning reminder.", actionLabel: "Add reminder", onAction: add }),
-          done.length ? h("section", { className: "stack" }, h("h2", { className: "section-heading", textContent: "Completed" }), ...rows(done)) : null
+          h("div", { className: "inline" }, h("button", { type: "button", className: "btn btn--primary", textContent: "Add reminder", onclick: add })),
+          open.length
+            ? h("section", { className: "panel", "aria-label": "Open reminders" },
+              h("div", { className: "agenda" },
+                group("Overdue", open.filter((i) => i.state === "overdue")),
+                group("Today", open.filter((i) => i.state === "today" || i.state === "due")),
+                group("Upcoming", open.filter((i) => i.state === "upcoming"))))
+            : emptyState({ title: "No open reminders", description: "Add a bill, grocery, weight, or planning reminder.", actionLabel: "Add reminder", onAction: add }),
+          done.length ? h("section", { className: "panel", "aria-label": "Completed reminders" },
+            h("h2", { className: "panel__title", textContent: "Completed" }),
+            ...done.slice(0, 40).map((r) => h("div", { className: "row" },
+              h("span", { textContent: r.title }),
+              h("span", { className: "kpi-sub", textContent: [r.date, r.time].filter(Boolean).join(" · ") }),
+              h("button", { type: "button", className: "btn btn--small btn--danger", textContent: "Delete", ariaLabel: `Delete ${r.title}`, onclick: async () => { if (await confirmAction("Delete reminder", `Delete ${r.title}?`, "Delete")) { await deleteReminder(r.id); toast("Reminder deleted."); } } })))) : null
         ].filter(Boolean)
       );
       const pending = takeSearchOpen(["reminder"]);
