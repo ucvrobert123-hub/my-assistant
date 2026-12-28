@@ -23,6 +23,8 @@ const STATUS_IDS = new Set(MILESTONE_STATUSES.map(([id]) => id));
 export const categoryLabel = (m) => (m.category === "custom" && m.customCategory) ? m.customCategory : (MILESTONE_CATEGORIES.find(([id]) => id === m.category)?.[1] || "Personal development");
 export const statusLabel = (id) => MILESTONE_STATUSES.find(([v]) => v === id)?.[1] || "Planned";
 
+const finiteOrNull = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
 const isMoney = (unit, sourceKind) => sourceKind === "savings_goal" || /^(€|eur)$/i.test(String(unit || "").trim());
 
 function parseFigure(value, money, label) {
@@ -61,7 +63,13 @@ export function buildMilestone(input, existing = null, today = localToday()) {
     completedDate = completedDate || today;
     requireIso(completedDate, "completion date");
     if (completedDate < startDate) throw new Error("The completion date cannot be before the start date.");
+    if (completedDate > today) throw new Error("The completion date cannot be in the future.");
   } else completedDate = "";
+  // A manual number is the user's own correction; a linked source keeps the value it had on completion.
+  const completedValue = status !== "completed" || kind !== "numeric" ? null
+    : sourceKind === "manual" ? currentValue
+      : existing?.status === "completed" && typeof existing.completedValue === "number" ? existing.completedValue
+        : finiteOrNull(input.resolvedValue);
   const category = CATEGORY_IDS.has(input.category) ? input.category : "personal";
   const stamp = nowStamp();
   return {
@@ -83,6 +91,7 @@ export function buildMilestone(input, existing = null, today = localToday()) {
     currentValue,
     unit,
     progress,
+    completedValue,
     notes: cleanText(input.notes, 4000),
     source: sourceKind === "manual" ? null : { kind: sourceKind, ...(sourceId ? { id: sourceId } : {}) }
   };
@@ -100,15 +109,27 @@ export async function saveMilestone(input, existing = null) {
   return record;
 }
 
-export function withStatus(milestone, status, today = localToday(), completedDate = "") {
+/**
+ * Changes the status. Completing a numeric milestone stores the value it had on that day
+ * (`resolvedValue` from its source), so later changes to the source do not rewrite history.
+ */
+export function withStatus(milestone, status, today = localToday(), completedDate = "", resolvedValue = null) {
   if (!STATUS_IDS.has(status)) throw new Error("Unknown milestone status.");
   const date = status === "completed" ? (completedDate || today) : "";
-  if (date) requireIso(date, "completion date");
-  return { ...milestone, status, completedDate: date, updatedAt: nowStamp() };
+  if (date) {
+    requireIso(date, "completion date");
+    if (date > today) throw new Error("The completion date cannot be in the future.");
+  }
+  const completedValue = status === "completed" && milestone.kind === "numeric"
+    ? (milestone.status === "completed" && typeof milestone.completedValue === "number" ? milestone.completedValue : finiteOrNull(resolvedValue ?? milestone.currentValue))
+    : null;
+  // Reached before the recorded start means it started no later than that day; keeps start ≤ completion.
+  const startDate = date && milestone.startDate && date < milestone.startDate ? date : milestone.startDate;
+  return { ...milestone, status, startDate, completedDate: date, completedValue, updatedAt: nowStamp() };
 }
 
-export async function setMilestoneStatus(milestone, status, completedDate = "") {
-  const record = withStatus(milestone, status, localToday(), completedDate);
+export async function setMilestoneStatus(milestone, status, completedDate = "", resolvedValue = null) {
+  const record = withStatus(milestone, status, localToday(), completedDate, resolvedValue);
   await run(["milestones"], "readwrite", (tx) => { putRecord(tx.objectStore("milestones"), record); });
   emit("progress.milestone.updated", { id: record.id });
   return record;
@@ -172,6 +193,11 @@ export function resolveProgress(milestone, context = {}) {
       current = Number(weights.at(-1).kg);
       sourceLabel = `Latest weight on ${weights.at(-1).date}`;
     }
+  }
+  if (milestone.status === "completed" && typeof milestone.completedValue === "number") {
+    current = milestone.completedValue;
+    sourceLabel = `Value when completed on ${milestone.completedDate}`;
+    missing = false;
   }
   let percent = null;
   if (milestone.status === "completed") percent = 100;

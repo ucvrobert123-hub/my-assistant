@@ -95,9 +95,25 @@ export async function loadHabitData() {
   return { habits: habits.sort((a, b) => a.name.localeCompare(b.name)), completions };
 }
 
+/** A later start date would hide records that already exist, so it is refused instead. */
+export function checkStartDate(record, completions) {
+  const first = completions.filter((c) => c.habitId === record.id).map((c) => c.date).sort()[0];
+  if (first && record.startDate > first) {
+    throw new Error(`${record.name} has records from ${first}. Choose a start date on or before ${first}, or remove those records first.`);
+  }
+}
+
 export async function saveHabit(input, existing = null) {
   const record = buildHabit(input, existing);
-  await run(["habits"], "readwrite", (tx) => { putRecord(tx.objectStore("habits"), record); });
+  await run(["habits", "habit_completions"], "readwrite", (tx, done, fail) => {
+    if (!existing) { putRecord(tx.objectStore("habits"), record); return; }
+    const req = tx.objectStore("habit_completions").index("by_habitId").getAll(record.id);
+    req.onerror = () => fail(req.error);
+    req.onsuccess = () => {
+      try { checkStartDate(record, req.result || []); } catch (e) { fail(e); return; }
+      putRecord(tx.objectStore("habits"), record);
+    };
+  });
   emit("progress.habit.updated", { id: record.id });
   return record;
 }

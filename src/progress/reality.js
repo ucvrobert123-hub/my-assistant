@@ -7,7 +7,7 @@
 
 import { between } from "../finance/service.js";
 import { formatAmount } from "../finance/money.js";
-import { addDays, addMonths, daysBetween, formatDay, formatMonth, formatRange, maxIso, minIso, monthEnd, monthStart, weekStart } from "./dates.js";
+import { addDays, addMonths, daysBetween, daysInMonth, formatDay, formatMonth, formatRange, maxIso, minIso, monthEnd, monthStart, weekStart } from "./dates.js";
 import { summarize, isQuota, quotaPerWeek, indexCompletions } from "./consistency.js";
 import { typeLabel } from "./journal.js";
 
@@ -35,6 +35,8 @@ export function windows(today) {
   return {
     mtd: [thisMonth, today],
     prevMtd: [prevMonth, minIso(addDays(prevMonth, day - 1), monthEnd(prevMonth))],
+    // On the 29th–31st the previous month can be shorter, so "the same days last month" would not be the same length.
+    mtdComparable: day <= daysInMonth(prevMonth),
     lastMonth: [prevMonth, monthEnd(prevMonth)],
     monthBefore: [addMonths(thisMonth, -2), monthEnd(addMonths(thisMonth, -2))],
     last30: [addDays(today, -29), today],
@@ -61,6 +63,8 @@ function financeArea(snapshot, today, w) {
   const balanceAsOf = (date) => rows.reduce((s, r) => (dateOf(r) <= date ? s + BigInt(r.amountMinor) : s), 0n);
   const source = "Finance ledger, active EUR accounts";
   const now = balanceAsOf(today);
+  const upToToday = rows.filter((r) => dateOf(r) <= today).length;
+  const rowsIn = ([from, to]) => rows.filter((r) => dateOf(r) >= from && dateOf(r) <= to).length;
 
   const lastMonthEnd = w.lastMonth[1];
   if (first <= lastMonthEnd) {
@@ -68,10 +72,10 @@ function financeArea(snapshot, today, w) {
     observations.push({
       id: "finance-position-month",
       text: `Your EUR account balance is ${eur(now)}. On ${formatDay(lastMonthEnd)} it was ${eur(then)}, a change of ${signedEur(now - then)}.`,
-      period: period(lastMonthEnd, today), source
+      period: period(lastMonthEnd, today), source, records: upToToday
     });
   } else {
-    observations.push({ id: "finance-position", text: `Your EUR account balance is ${eur(now)}. Records start on ${formatDay(first)}, so there is no earlier month-end position yet.`, period: period(first, today), source });
+    observations.push({ id: "finance-position", text: `Your EUR account balance is ${eur(now)}. Records start on ${formatDay(first)}, so there is no earlier month-end position yet.`, period: period(first, today), source, records: upToToday });
   }
   const ninety = addDays(today, -90);
   if (first <= ninety) {
@@ -88,10 +92,10 @@ function financeArea(snapshot, today, w) {
     observations.push({
       id: "finance-mtd",
       text: `So far this month you recorded ${eur(mtd.income)} income and ${eur(mtd.expense)} expenses.`,
-      period: period(...w.mtd, "month to date"), source: "Finance ledger, income and expense entries in EUR"
+      period: period(...w.mtd, "month to date"), source: "Finance ledger, income and expense entries in EUR", records: rowsIn(w.mtd)
     });
   }
-  if (first <= w.prevMtd[0]) {
+  if (first <= w.prevMtd[0] && w.mtdComparable) {
     const prev = between(snapshot, ...w.prevMtd, "EUR");
     comparisons.push({
       id: "finance-mtd-vs-prev", area: "Finance", label: "Expenses, this month so far vs same days last month",
@@ -112,14 +116,14 @@ function financeArea(snapshot, today, w) {
 
   const allocations = snapshot.savings_allocations || [];
   for (const goal of (snapshot.savings_goals || []).filter((g) => !g.archived && g.currency === "EUR")) {
-    const own = allocations.filter((r) => r.goalId === goal.id && ops.has(r.operationId));
+    const own = allocations.filter((r) => r.goalId === goal.id && ops.has(r.operationId) && ops.get(r.operationId).occurredOn <= today);
     if (!own.length) continue;
     const total = own.reduce((s, r) => s + BigInt(r.amountMinor), 0n);
     const month = own.filter((r) => { const d = ops.get(r.operationId).occurredOn; return d >= w.mtd[0] && d <= today; })
       .reduce((s, r) => s + BigInt(r.amountMinor), 0n);
     const name = goal.kind === "emergency" ? "Your emergency fund" : `Savings goal ${goal.name}`;
     const change = month === 0n ? "had no allocations this month" : month > 0n ? `increased by ${eur(month)} this month` : `went down by ${eur(-month)} this month`;
-    observations.push({ id: `finance-goal-${goal.id}`, text: `${name} ${change}. It now holds ${eur(total)}.`, period: period(...w.mtd, "month to date"), source: `Savings allocations for ${goal.name}` });
+    observations.push({ id: `finance-goal-${goal.id}`, text: `${name} ${change}. It now holds ${eur(total)}.`, period: period(...w.mtd, "month to date"), source: `Savings allocations for ${goal.name}`, records: own.length });
   }
   if ((snapshot.ledger_transactions || []).some((r) => r.currency === "RON")) {
     observations.push({ id: "finance-ron", text: "Historical RON records are kept as they are and are not included in these EUR figures.", period: period(first, today), source: "Finance ledger" });
@@ -134,26 +138,33 @@ function habitArea(snapshot, today, w) {
   const comparisons = [];
   for (const habit of habits) {
     const byDate = indexCompletions(completions, habit.id);
-    const s = summarize(habit, byDate, ...w.last30, today);
+    // A habit started within the window is measured from its start date, and the period says so.
+    const from = maxIso(w.last30[0], habit.startDate);
+    if (from > today) continue;
+    const s = summarize(habit, byDate, from, today, today);
     if (!s.expected && !s.sessions) continue;
+    // Days before the start were never scheduled, so "in the last 30 days" stays true; the period names the real start.
+    const span = "in the last 30 days";
+    const habitPeriod = from > w.last30[0] ? period(from, today, `last 30 days, counted from the habit's start on ${formatDay(from)}`) : period(...w.last30, "last 30 days");
     const source = `Consistency records for ${habit.name}`;
+    const records = s.sessions + s.partial;
     if (isQuota(habit)) {
       const lastWeekEnd = addDays(weekStart(today), -1);
       const fourWeeksFrom = addDays(lastWeekEnd, -27);
-      let text = `You recorded ${plural(s.sessions, "session")} of ${habit.name} in the last 30 days, with a target of ${quotaPerWeek(habit)} per week.`;
+      let text = `You recorded ${plural(s.sessions, "session")} of ${habit.name} ${span}, with a target of ${quotaPerWeek(habit)} per week.`;
       if (s.expected) text += ` Met so far: ${s.met} of ${s.expected} expected ${s.expected === 1 ? "session" : "sessions"}.`;
       if (habit.startDate <= fourWeeksFrom) {
         const four = summarize(habit, byDate, fourWeeksFrom, lastWeekEnd, today);
         text += ` Over the last 4 complete weeks that is ${(four.sessions / 4).toFixed(1).replace(/\.0$/, "")} per week.`;
       }
-      observations.push({ id: `habit-${habit.id}`, text, period: period(...w.last30, "last 30 days"), source });
+      observations.push({ id: `habit-${habit.id}`, text, period: habitPeriod, source, records });
     } else {
-      const covered = daysBetween(maxIso(w.last30[0], habit.startDate), today) + 1;
+      const covered = daysBetween(from, today) + 1;
       const perWeek = s.met && covered >= 14 ? ` That is about ${(s.met / (covered / 7)).toFixed(1).replace(/\.0$/, "")} days per week.` : "";
       observations.push({
         id: `habit-${habit.id}`,
-        text: `You completed ${habit.name} on ${s.met} of ${plural(s.expected, "scheduled day")} in the last 30 days.${perWeek}`,
-        period: period(...w.last30, "last 30 days"), source
+        text: `You completed ${habit.name} on ${s.met} of ${plural(s.expected, "scheduled day")} ${span}.${perWeek}`,
+        period: habitPeriod, source, records
       });
     }
   }
@@ -186,7 +197,7 @@ function countArea({ id, area, dates, noun: [one, many], source, w, today, month
   };
   if (month) {
     observations.push({ id: `${id}-mtd`, text: `You recorded ${plural(countIn(dates, w.mtd), one, many)} this month.`, period: period(...w.mtd, "month to date"), source });
-    if (first <= w.prevMtd[0]) compare("mtd-vs-prev", "this month so far vs same days last month", w.mtd, w.prevMtd);
+    if (first <= w.prevMtd[0] && w.mtdComparable) compare("mtd-vs-prev", "this month so far vs same days last month", w.mtd, w.prevMtd);
   }
   if (thirty) {
     observations.push({ id: `${id}-30`, text: `You recorded ${plural(countIn(dates, w.last30), one, many)} in the last 30 days.`, period: period(...w.last30, "last 30 days"), source });
@@ -257,13 +268,23 @@ export function recentAchievements(snapshot, today, limit = 5) {
  * Builds the Reality Check from a snapshot: finance stores, `meta`, `workout_sessions`,
  * `journal` (normalised entries), `habits`, `habit_completions` and `milestones`.
  */
+export const METHODS = {
+  finance: "Balances add every EUR ledger entry of active EUR accounts dated on or before the day shown, so future-dated entries are left out. Income and expenses add the EUR income and expense entries dated inside the period. RON records are neither converted nor included.",
+  milestones: "Counts milestones by their status today, and completed milestones by the completion date you recorded.",
+  habits: "Each habit is measured against its own schedule from the later of its start date and the start of the period. A scheduled day counts as expected once it has ended or was completed, so today never counts as missed. Paused, archived and not-yet-started days are never expected. Weekly habits are measured per Monday to Sunday week.",
+  workouts: "Counts workout sessions marked completed, by their date.",
+  journal: "Counts Progress Journal entries, including notes written before v6.0, by the date the event happened. Entries dated in the future are left out.",
+  weight: "Compares the first and the latest weight recorded in the last 90 days. Needs at least two measurements.",
+  goals: "Counts Goal Center personal goals by their status today."
+};
+
 export function buildRealityCheck(snapshot, today) {
   const w = windows(today);
   const areas = [];
   const comparisons = [];
   const add = (id, title, href, result) => {
     comparisons.push(...result.comparisons);
-    if (result.observations.length) areas.push({ id, title, href, observations: result.observations });
+    if (result.observations.length) areas.push({ id, title, href, method: METHODS[id], observations: result.observations });
   };
   add("finance", "Financial development", "#/finance", financeArea(snapshot, today, w));
   add("milestones", "Milestones", "#/milestones", milestoneArea(snapshot, today, w));

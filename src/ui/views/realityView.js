@@ -7,11 +7,17 @@ import { formatDay, localToday } from "../../progress/dates.js";
 import { queueSearchOpen } from "../../search/pending.js";
 import { setChildren } from "../progress/parts.js";
 
+const basis = (o) => [o.period.label, `Source: ${o.source}`, o.records != null ? `${o.records} ${o.records === 1 ? "record" : "records"} included` : ""].filter(Boolean).join(" · ");
+
 function observation(o) {
   return h("li", { className: "observation" },
     h("p", { className: "observation__text", textContent: o.text }),
-    h("p", { className: "kpi-sub", textContent: `${o.period.label} · Source: ${o.source}` }));
+    h("p", { className: "kpi-sub", textContent: basis(o) }));
 }
+
+const method = (text) => text ? h("details", { className: "reality-method" },
+  h("summary", { textContent: "How this is calculated" }),
+  h("p", { className: "kpi-sub", textContent: text })) : null;
 
 export const realityView = {
   id: "reality", label: "Reality Check", title: "Reality Check — My Assistant",
@@ -36,14 +42,16 @@ export const realityView = {
             h("div", { className: "row row--plain" },
               h("h2", { className: "section-heading", textContent: area.title }),
               h("a", { className: "ghost-link ghost-link--small", href: area.href, textContent: "Open" })),
-            h("ul", { className: "observation-list" }, ...area.observations.map(observation))))),
+            h("ul", { className: "observation-list" }, ...area.observations.map(observation)),
+            method(area.method)))),
           report.comparisons.length ? h("section", { className: "panel" },
             h("h2", { className: "section-heading", textContent: "Comparisons" }),
             h("ul", { className: "observation-list" }, ...report.comparisons.map((c) => h("li", { className: "observation" },
               h("p", { className: "observation__label", textContent: c.label }),
               h("p", { className: "observation__text", textContent: c.text }),
-              h("p", { className: "kpi-sub", textContent: `${c.period.label} · Source: ${c.source}` })))))
-            : h("p", { className: "kpi-sub", textContent: "Comparisons appear once your records cover two complete periods of the same length." }),
+              h("p", { className: "kpi-sub", textContent: basis(c) }))),
+            method("Two periods are compared only when they have the same number of days and your records in that area already existed on the first day of the earlier period. Otherwise a gap in the records could look like a decline, so no comparison is shown.")))
+            : h("p", { className: "kpi-sub", textContent: "Comparisons appear once your records cover two complete periods of the same length. Until then nothing is compared, so a gap in your records cannot look like a decline." }),
           report.recent.length ? h("section", { className: "panel" },
             h("h2", { className: "section-heading", textContent: "Recent achievements, last 90 days" }),
             ...report.recent.map((r) => h("button", {

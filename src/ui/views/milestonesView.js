@@ -11,7 +11,7 @@ import { setEntryLinks, typeLabel } from "../../progress/journal.js";
 import { loadSnapshot } from "../../progress/snapshot.js";
 import { IMPORTANCE, importanceLabel } from "../../progress/store.js";
 import { formatDay, formatDuration, localToday } from "../../progress/dates.js";
-import { setChildren, field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, statCard, progressBar, metaLine } from "../progress/parts.js";
+import { setChildren, field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, progressBar, metaLine } from "../progress/parts.js";
 import { openEntryForm, openEntryDetail } from "./progressJournalView.js";
 
 const FILTERS = [["open", "Active"], ["completed", "Completed"], ["paused", "Paused"], ["cancelled", "Cancelled"], ["all", "All"]];
@@ -69,13 +69,17 @@ export function openMilestoneForm(snapshot, existing = null, { onSaved } = {}) {
     h("div", { className: "form-grid" }, field("Target date, optional", targetDate), completedRow),
     field("Type", kind), progressRow, sourceRow, goalRow, habitRow, numberGrid, h("div", { className: "form-grid" }, unitRow, currentRow),
     field("Notes", notes)
-  ], () => saveMilestone({
-    title: title.value, description: description.value, category: category.value, customCategory: customCategory.value,
-    status: status.value, importance: Number(importance.value), startDate: startDate.value, targetDate: targetDate.value,
-    completedDate: completedDate.value, kind: kind.value, progress: progress.value, sourceKind: sourceKind.value,
-    sourceId: sourceKind.value === "savings_goal" ? goalPick.value : sourceKind.value === "habit" ? habitPick.value : "",
-    unit: unit.value, targetValue: targetValue.value, startValue: startValue.value, currentValue: currentValue.value, notes: notes.value
-  }, existing), { onSaved: async (record) => { toast(existing ? "Milestone updated." : "Milestone created."); await onSaved?.(record); } });
+  ], () => {
+    const sourceId = sourceKind.value === "savings_goal" ? goalPick.value : sourceKind.value === "habit" ? habitPick.value : "";
+    const live = resolveProgress({ kind: "numeric", status: "in_progress", startDate: startDate.value, source: sourceKind.value === "manual" ? null : { kind: sourceKind.value, id: sourceId } }, snapshot);
+    return saveMilestone({
+      title: title.value, description: description.value, category: category.value, customCategory: customCategory.value,
+      status: status.value, importance: Number(importance.value), startDate: startDate.value, targetDate: targetDate.value,
+      completedDate: completedDate.value, kind: kind.value, progress: progress.value, sourceKind: sourceKind.value, sourceId,
+      unit: unit.value, targetValue: targetValue.value, startValue: startValue.value, currentValue: currentValue.value, notes: notes.value,
+      resolvedValue: live.current
+    }, existing);
+  }, { onSaved: async (record) => { toast(existing ? "Milestone updated." : "Milestone created."); await onSaved?.(record); } });
 }
 
 function progressText(m, p) {
@@ -119,7 +123,10 @@ export function openMilestoneDetail(milestoneId, { onChange } = {}) {
     const changeStatus = async (status) => {
       if (status === "completed") {
         const date = dateInput("completedDate", today, { max: today, min: m.startDate });
-        sheetForm("Mark complete", [field("Completed on", date)], () => setMilestoneStatus(m, "completed", date.value), {
+        sheetForm("Mark complete", [
+          field("Completed on", date),
+          m.kind === "numeric" ? h("p", { className: "kpi-sub", textContent: `The value today, ${formatFigure(p.current, m.unit)}, is kept with the milestone as its final value.` }) : null
+        ], () => setMilestoneStatus(m, "completed", date.value, p.current), {
           saveLabel: "Mark complete", onSaved: async () => { toast("Milestone completed."); await after(); }
         });
         return;
@@ -142,7 +149,7 @@ export function openMilestoneDetail(milestoneId, { onChange } = {}) {
     };
     setChildren(content, 
       h("div", { className: "row row--plain" },
-        h("span", { className: `status-pill${m.status === "completed" ? " status-pill--done" : " status-pill--quiet"}`, textContent: statusLabel(m.status) }),
+        statusPill(m.status),
         h("span", { className: "kpi-sub", textContent: [categoryLabel(m), m.importance ? `${importanceLabel(m.importance)} importance` : ""].filter(Boolean).join(" · ") })),
       m.description ? h("p", { textContent: m.description }) : null,
       h("div", { className: "stack-xs" },
@@ -151,7 +158,7 @@ export function openMilestoneDetail(milestoneId, { onChange } = {}) {
         metaLine(p.percent != null ? `${p.percent}%` : "", m.kind === "numeric" ? p.sourceLabel : ""),
         p.missing ? h("p", { className: "kpi-sub", textContent: "The linked record could not be found. Edit the milestone to choose another source or enter the value yourself." }) : null,
         p.reached ? h("p", { className: "notice", textContent: "The target value is reached. Mark the milestone complete when you are ready." }) : null),
-      metaLine(`Started ${formatDay(m.startDate)}`, m.targetDate && `target ${formatDay(m.targetDate)}`,
+      metaLine(`Started ${formatDay(m.startDate)}`, targetNote(m, today),
         m.completedDate && `completed ${formatDay(m.completedDate)} after ${formatDuration(m.startDate, m.completedDate).toLowerCase()}`),
       m.notes ? h("p", { className: "kpi-sub", textContent: m.notes }) : null,
       h("div", { className: "row row--plain" },
@@ -181,13 +188,21 @@ export function openMilestoneDetail(milestoneId, { onChange } = {}) {
   return close;
 }
 
+/** Status shown by text and a drawn mark as well as colour (see progress.css), so it reads without colour. */
+export const statusPill = (status) => h("span", { className: `status-pill status-pill--ms-${status}`, textContent: statusLabel(status) });
+
+const targetNote = (m, today) => {
+  if (!m.targetDate || m.status === "completed" || m.status === "cancelled") return "";
+  return m.targetDate < today ? `target date ${formatDay(m.targetDate)} has passed` : `target ${formatDay(m.targetDate)}`;
+};
+
 function milestoneCard(m, snapshot, open) {
   const p = resolveProgress(m, snapshot);
-  return h("button", { type: "button", className: `panel panel--interactive milestone-card${m.status === "completed" ? " panel--complete" : ""}`, "data-search-record": `milestone:${m.id}`, onclick: open },
+  return h("button", { type: "button", className: `panel panel--interactive milestone-card milestone-card--${m.status}${m.status === "completed" ? " panel--complete" : ""}`, "data-search-record": `milestone:${m.id}`, onclick: open },
     h("div", { className: "row row--plain" },
       h("strong", { className: "milestone-card__title", textContent: m.title }),
-      h("span", { className: `status-pill${m.status === "completed" ? " status-pill--done" : " status-pill--quiet"}`, textContent: statusLabel(m.status) })),
-    metaLine(categoryLabel(m), m.targetDate && m.status !== "completed" ? `target ${formatDay(m.targetDate)}` : "", m.completedDate && `completed ${formatDay(m.completedDate)}`),
+      statusPill(m.status)),
+    metaLine(categoryLabel(m), targetNote(m, localToday()), m.completedDate && `completed ${formatDay(m.completedDate)}`),
     m.kind === "numeric" || p.percent != null ? h("div", { className: "stack-xs" },
       h("span", { className: "kpi-sub", textContent: `${progressText(m, p)}${p.percent != null ? ` · ${p.percent}%` : ""}` }),
       p.percent != null ? progressBar(p.percent, `${m.title} progress`) : null) : null);
@@ -226,10 +241,14 @@ export const milestonesView = {
       }
       const t = milestoneTimeline(all);
       const year = localToday().slice(0, 4);
-      const summary = h("section", { className: "stat-grid" },
-        statCard("Active", String(t.active.length), "planned or in progress"),
-        statCard("Completed", String(t.completed.length), `${t.completed.filter((m) => m.completedDate.startsWith(year)).length} this year`),
-        statCard("Paused", String(t.paused.length), t.cancelled.length ? `${t.cancelled.length} cancelled` : "Plans can change"));
+      const summaryCard = (id, label, value, detail) => h("button", {
+        type: "button", className: `stat-card stat-card--button milestone-summary--${id}`, "aria-pressed": String(filter === id),
+        onclick: () => { filter = id; draw(snapshot); }
+      }, h("span", { className: "kpi-sub", textContent: label }), h("strong", { className: "kpi-value kpi-value--compact", textContent: value }), h("span", { className: "kpi-sub", textContent: detail }));
+      const summary = h("section", { className: "stat-grid", ariaLabel: "Milestones by status" },
+        summaryCard("open", "Active", String(t.active.length), "planned or in progress"),
+        summaryCard("completed", "Completed", String(t.completed.length), `${t.completed.filter((m) => m.completedDate.startsWith(year)).length} this year`),
+        summaryCard("paused", "Paused", String(t.paused.length), t.cancelled.length ? `${t.cancelled.length} cancelled` : "Plans can change"));
       const tabs = h("div", { className: "tab-bar", role: "group", ariaLabel: "Milestone status" },
         ...FILTERS.map(([id, label]) => h("button", { type: "button", className: "btn", textContent: label, "aria-pressed": String(filter === id), onclick: () => { filter = id; draw(snapshot); } })));
       const categories = selectInput("category", [["all", "All categories"], ...MILESTONE_CATEGORIES], category, { ariaLabel: "Category" });
@@ -243,8 +262,16 @@ export const milestonesView = {
           h("span", { className: "milestone-timeline__date", textContent: formatDay(m.completedDate) }),
           h("button", { type: "button", className: "timeline-item", "data-search-record": `milestone:${m.id}`, onclick: open(m) },
             h("strong", { textContent: m.title }),
-            metaLine(categoryLabel(m), `took ${formatDuration(m.startDate, m.completedDate).toLowerCase()}`, m.kind === "numeric" ? formatFigure(m.targetValue, m.unit) : "")))))
+            metaLine(categoryLabel(m), `took ${formatDuration(m.startDate, m.completedDate).toLowerCase()}`,
+              m.kind !== "numeric" ? "" : typeof m.completedValue === "number" ? `${formatFigure(m.completedValue, m.unit)} of ${formatFigure(m.targetValue, m.unit)}` : `target ${formatFigure(m.targetValue, m.unit)}`)))))
           : h("p", { className: "empty-state", textContent: "No completed milestones in this category yet." });
+      } else if (filter === "all") {
+        const groups = [["Active", t.active], ["Paused", t.paused], ["Completed", t.completed], ["Cancelled", t.cancelled]]
+          .map(([label, items]) => [label, items.filter(inCategory)]).filter(([, items]) => items.length);
+        list = groups.length ? h("div", { className: "stack" }, ...groups.map(([label, items]) => h("section", { className: "stack-xs" },
+          h("h2", { className: "section-heading", textContent: `${label} (${items.length})` }),
+          h("div", { className: "milestone-grid" }, ...items.map((m) => milestoneCard(m, snapshot, open(m)))))))
+          : h("p", { className: "empty-state", textContent: "Nothing here in this category." });
       } else {
         list = shown.length ? h("div", { className: "milestone-grid" }, ...shown.map((m) => milestoneCard(m, snapshot, open(m))))
           : h("p", { className: "empty-state", textContent: filter === "cancelled" ? "Nothing cancelled. Cancelled milestones stay here as part of your history." : "Nothing here in this category." });

@@ -50,6 +50,8 @@ export function sheetForm(title, rows, submit, { saveLabel = "Save", onSaved } =
     h("div", { className: "stack form-sheet__fields" }, ...rows, error),
     h("div", { className: "form-sheet__actions" }, save));
   const close = openOverlay(title, form, undefined, { kind: "form" });
+  // Start typing straight away: the first text field gets focus instead of the close button.
+  form.querySelector(".form-sheet__fields :is(input:not([type]), input[type=text], input[type=search], textarea)")?.focus({ preventScroll: true });
   form.onsubmit = async (event) => {
     event.preventDefault();
     save.disabled = true;
@@ -94,7 +96,7 @@ export function barChart(bars, { max, caption = "", format = String } = {}) {
       className: `bar-chart__bar${b.muted ? " bar-chart__bar--muted" : ""}`,
       title: `${b.label}: ${format(b.value)}${b.note ? ` · ${b.note}` : ""}`
     },
-      h("span", { className: "bar-chart__value", textContent: b.value ? format(b.value) : "" }),
+      h("span", { className: "bar-chart__value", textContent: b.display ?? (b.value ? format(b.value) : "") }),
       h("span", { className: "bar-chart__fill", style: `height:${Math.round(((b.value || 0) / top) * 100)}%` }),
       h("span", { className: "bar-chart__label", textContent: b.short || b.label })
     ))),

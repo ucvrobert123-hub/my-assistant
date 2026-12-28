@@ -76,15 +76,20 @@ export function openEntryForm(snapshot, existing = null, { onSaved, preset = {} 
     try { image = await readImageFile(file.files[0]); paintImage(); } catch (e) { toast(e.message, "error"); file.value = ""; }
   };
   paintImage();
+  const extras = h("details", { className: "form-more", open: Boolean(existing?.image || (source.links || []).length) },
+    h("summary", { textContent: "Links and image, optional" }),
+    h("div", { className: "stack" },
+      links.element.querySelector("input") ? links.element : h("p", { className: "kpi-sub", textContent: "Milestones, habits and goals you create can be linked here." }),
+      field("Image", file, "Stored on this device in a reduced size."), preview));
   const rows = [
-    field("Title", title), field("Type", type), field("Date it happened", eventDate),
+    field("Title", title, existing ? "" : "Only the title is required. Press Enter to save."),
+    h("div", { className: "form-grid" }, field("Type", type), field("Date it happened", eventDate)),
     field("Description", description),
     h("div", { className: "form-grid" }, field("Category", category, "Your own grouping, optional"), field("Importance", importance)),
     datalist,
     field("Tags", tags),
     h("div", { className: "form-grid" }, field("Value", value), field("Unit", unit)),
-    links.element.querySelector("input") ? links.element : null,
-    field("Image, optional", file, "Stored on this device in a reduced size."), preview
+    extras
   ];
   return sheetForm(existing ? "Edit journal entry" : "New journal entry", rows, () => saveEntry({
     title: title.value, type: type.value, eventDate: eventDate.value, description: description.value,
