@@ -1,5 +1,7 @@
 import { h, view } from "./shared.js";
-import { exportBackup, restore, validate, decryptBackup } from "../../core/backup/backup.js";
+import { exportBackup, restore, validate, decryptBackup, parseBackupText, inspectBackupFile, currentSummary, hasUserRecords, summarizeData } from "../../core/backup/backup.js";
+import { reviewRestore } from "../restoreReview.js";
+import { APP_VERSION } from "../../core/version.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { requestBrowserPermission } from "../../notifications/center.js";
 import { loadRules } from "../../rules/engine.js";
@@ -27,10 +29,12 @@ export const settingsView = {
       backupNote.textContent = `Last export ${new Date().toLocaleDateString("en-CA")} · password protected.`;
     }) });
     const load = h("button", { className: "btn", textContent: "Restore backup", onclick: guard(async () => {
+      status.textContent = "";
       if (!file.files[0]) throw new Error("Choose a backup file first.");
-      const raw = JSON.parse(await file.files[0].text());
+      const raw = parseBackupText(await file.files[0].text());
+      const info = inspectBackupFile(raw);
       let backup = raw;
-      if (raw?.format === 2 && raw.encrypted) {
+      if (info.encrypted) {
         const password = await askBackupPassword({
           title: "Unlock this backup",
           confirm: false,
@@ -38,19 +42,24 @@ export const settingsView = {
         });
         if (!password) return;
         backup = await decryptBackup(raw, password);
-      } else if (raw?.format === 1) {
+      } else if (raw.format === 1) {
         if (!(await confirmAction("Unencrypted backup", "This older file is not password protected. Restore it only if you trust the source.", "Continue"))) return;
       }
       const data = await validate(backup);
-      const safety = await askBackupPassword({
-        title: "Protect the safety copy",
-        hint: "A password-protected copy of the current data will download before restore."
-      });
-      if (!safety) return;
-      await exportBackup(safety);
-      if (!(await confirmAction("Replace all data", "A safety copy of the current data was downloaded. Check that you have it. Restore replaces stored records.", "Replace"))) return;
+      const current = await currentSummary();
+      if (!(await reviewRestore({ backup, incoming: summarizeData(data), current }))) return;
+      if (hasUserRecords(current)) {
+        const safety = await askBackupPassword({
+          title: "Protect the safety copy",
+          hint: "A password-protected copy of what is on this device now will download before the restore. Use at least 8 characters."
+        });
+        if (!safety) return;
+        await exportBackup(safety);
+        if (!(await confirmAction("Replace all data", "A safety copy of the current data was downloaded. Check that you have it. Restore now replaces every record on this device with the backup.", "Replace"))) return;
+      }
       await restore(data);
-      toast("Restore completed. Reload other open tabs.");
+      status.textContent = "Restore completed. Other open My Assistant tabs refresh on their own.";
+      toast("Restore completed.");
     }) });
     navigator.storage?.persist?.().then((ok) => {
       if (!ok) status.textContent = "The browser may delete stored data. Keep backups.";
@@ -107,9 +116,9 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v6.0 Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: `My Assistant v${APP_VERSION} Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved.` }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
-        h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected and include the Progress Journal, habits, completions, and milestones. Older backups, including unencrypted and v5.10 files, can still be restored; the new modules then start empty. Export and restore stay on this device." }),
+        h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected and include the Progress Journal, habits, completions, and milestones. Older backups, including unencrypted and v5.10 files, can still be restored; the new modules then start empty. Before a restore you see what the backup holds next to what is on this device, and a safety copy downloads first. Backups from a newer version are refused without changing anything. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
