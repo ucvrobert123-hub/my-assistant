@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant v6.1 tests</title>
+</head>
+<body>
+  <h1>My Assistant v6.1 tests</h1>
+  <p>Downgrade protection, backup checks and the v6.1 corrections. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
+  <pre id="out">Running…</pre>
+  <script type="module">
+    import { useDatabase, databaseName, DEFAULT_DB_NAME, DB_VERSION, DatabaseTooNewError, databaseTooNew, probeDatabase, run, SCHEMA_RECORD_ID, TOO_NEW_EVENT } from "./src/core/db/client.js";
+    import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
+    import * as D from "./src/progress/dates.js";
+    import * as J from "./src/progress/journal.js";
+    import * as H from "./src/progress/habits.js";
+    import * as M from "./src/progress/milestones.js";
+    import { buildRealityCheck, windows } from "./src/progress/reality.js";
+    import { loadSnapshot } from "./src/progress/snapshot.js";
+    import { readStores, foldText } from "./src/progress/store.js";
+    import { buildBackup, encryptBackup, decryptBackup, restore, validate, parseBackupText, inspectBackupFile, currentSummary, hasUserRecords, summarizeData } from "./src/core/backup/backup.js";
+    import { checksum, STORES, totalRecords } from "./src/core/backup/validation.js";
+    import { openAccount, addGoal, allocate } from "./src/finance/service.js";
+    import { searchCommands } from "./src/commands/registry.js";
+    import { emit, onRemoteChange } from "./src/core/events.js";
+
+    const out = [];
+    let section = "";
+    const check = (name, ok, detail = "") => out.push({ section, name, ok: Boolean(ok), detail: ok ? "" : String(detail) });
+    const throws = (fn, pattern) => { try { fn(); return false; } catch (e) { return pattern ? pattern.test(e.message) : true; } };
+    const rejects = async (fn, pattern) => { try { await fn(); return false; } catch (e) { return pattern ? pattern.test(e.message) : true; } };
+    const caught = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const created = [];
+    async function freshDb(label, options) {
+      const name = `my-assistant-test-${label}-${crypto.randomUUID()}`;
+      created.push(name);
+      await useDatabase(name, options);
+      if (databaseName() === DEFAULT_DB_NAME) throw new Error("Refusing to run against the owner's database.");
+      return name;
+    }
+    const openRaw = (name, version, upgrade) => new Promise((resolve, reject) => {
+      const r = version ? indexedDB.open(name, version) : indexedDB.open(name);
+      if (upgrade) r.onupgradeneeded = () => upgrade(r.result, r.transaction);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.onblocked = () => reject(new Error("blocked"));
+    });
+    const deleteDb = (name) => new Promise((resolve) => {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = r.onerror = r.onblocked = () => resolve();
+    });
+    async function inspect(name) {
+      const db = await openRaw(name);
+      const info = { version: db.version, stores: [...db.objectStoreNames].sort(), rows: {} };
+      for (const n of db.objectStoreNames) {
+        const store = db.transaction(n).objectStore(n);
+        info.rows[n] = await new Promise((resolve) => { store.getAll().onsuccess = (e) => resolve(e.target.result); });
+      }
+      db.close();
+      return info;
+    }
+    const rechecksum = async (backup) => { backup.checksum = await checksum(Object.fromEntries(STORES.map((n) => [n, backup.data[n]]))); return backup; };
+
+    const today = D.localToday();
+    const T = "2026-12-28";
+    try {
+      // ------------------------------------------------- downgrade protection
+      section = "Downgrade protection";
+      check("app and data versions", APP_VERSION === "6.1" && DB_VERSION === 4 && DATA_VERSION === 1);
+
+      // A database written by a future version: IndexedDB version 5 with records in it.
+      const newerName = await freshDb("newer-db");
+      const futureRows = [{ id: "owner", name: "Robert" }, { id: "journal:future", title: "Written by a newer app", date: "2027-02-01" }];
+      const future = await openRaw(newerName, 5, (db) => {
+        const meta = db.createObjectStore("meta", { keyPath: "id" });
+        db.createObjectStore("future_store", { keyPath: "id" });
+        for (const row of futureRows) meta.put(row);
+      });
+      future.close();
+      const beforeNewer = await inspect(newerName);
+      const events = [];
+      const listener = (e) => events.push(e.detail);
+      addEventListener(TOO_NEW_EVENT, listener);
+      const err = await caught(() => readStores(["meta"]));
+      check("opening a newer database is refused with a clear error", err instanceof DatabaseTooNewError && err.found === 5 && err.kind === "database" && /newer version of My Assistant/.test(err.message) && /Nothing was opened, changed, or deleted/.test(err.message), err?.message);
+      check("the refusal names the version found and the supported version", /database version 5/.test(err?.message) && /supports database version 4/.test(err?.message), err?.message);
+      check("the app is told to show the block screen", events.length === 1 && events[0].found === 5);
+      const writeErr = await caught(() => run(["meta"], "readwrite", (tx) => tx.objectStore("meta").put({ id: "owner", name: "Overwritten" })));
+      check("every later write is refused without opening the database", writeErr instanceof DatabaseTooNewError && databaseTooNew() === writeErr);
+      const probe = await probeDatabase();
+      check("the start-up probe reports the newer database", probe.ok === false && probe.tooNew === true);
+      const afterNewer = await inspect(newerName);
+      check("the newer database keeps its version and stores", afterNewer.version === 5 && same(afterNewer.stores, beforeNewer.stores) && same(afterNewer.stores, ["future_store", "meta"]));
+      check("the newer database keeps every record unchanged", same(afterNewer.rows, beforeNewer.rows) && same(afterNewer.rows.meta, [...futureRows].sort((a, b) => a.id.localeCompare(b.id))));
+      check("the newer database is not deleted", ((await indexedDB.databases?.()) || []).some((d) => d.name === newerName && d.version === 5));
+      removeEventListener(TOO_NEW_EVENT, listener);
+
+      // Same IndexedDB version, but the meta schema record names a newer data format.
+      const formatName = await freshDb("newer-data");
+      check("switching databases clears an earlier refusal", databaseTooNew() === null);
+      await readStores(["meta"]);
+      await useDatabase("my-assistant-test-idle");
+      const raw = await openRaw(formatName, 4);
+      await new Promise((resolve) => {
+        const tx = raw.transaction("meta", "readwrite");
+        tx.objectStore("meta").put({ id: SCHEMA_RECORD_ID, dataVersion: DATA_VERSION + 1, appVersion: "7.0" });
+        tx.objectStore("meta").put({ id: "owner", name: "Robert" });
+        tx.oncomplete = resolve;
+      });
+      raw.close();
+      const beforeFormat = await inspect(formatName);
+      await useDatabase(formatName);
+      const formatErr = await caught(() => readStores(["meta"]));
+      check("a newer data format is refused too", formatErr instanceof DatabaseTooNewError && formatErr.kind === "data" && formatErr.found === DATA_VERSION + 1 && /data format 2/.test(formatErr.message), formatErr?.message);
+      check("a refused data format changes nothing", same(await inspect(formatName), beforeFormat));
+
+      const sameFormat = await freshDb("same-data");
+      await readStores(["meta"]);
+      await run(["meta"], "readwrite", (tx) => tx.objectStore("meta").put({ id: SCHEMA_RECORD_ID, dataVersion: DATA_VERSION }));
+      await useDatabase(sameFormat);
+      check("the current data format opens normally", (await readStores(["meta"])).meta.length === 1 && databaseTooNew() === null);
+
+      // "blocked" is often brief: a connection that is already closing still triggers it.
+      const blockName = await freshDb("blocked");
+      await useDatabase("my-assistant-test-idle");
+      const holder = await openRaw(blockName, 3, (db) => db.createObjectStore("meta", { keyPath: "id" }));
+      setTimeout(() => holder.close(), 400);
+      await useDatabase(blockName);
+      const started = performance.now();
+      const upgradeErr = await caught(() => readStores(["meta"]));
+      check("a short block waits for the other connection instead of failing", upgradeErr === null && (await inspect(blockName)).version === 4, upgradeErr?.message);
+      check("the wait ends as soon as the other connection closes", performance.now() - started < 3000);
+
+      // ------------------------------------------------------- backup files
+      section = "Backup files";
+      check("an empty file gets a clear message", throws(() => parseBackupText("   "), /empty.*Nothing was changed/));
+      check("a truncated file gets a clear message", throws(() => parseBackupText('{"app":"my-assistant","format":1,"da'), /not a readable My Assistant backup.*incomplete or damaged/));
+      check("another app's file is refused before any password prompt", throws(() => inspectBackupFile({ app: "other", format: 1 }), /not a My Assistant backup/) && throws(() => inspectBackupFile([1, 2]), /not a My Assistant backup/) && throws(() => inspectBackupFile(null), /not a My Assistant backup/));
+      check("an encrypted backup from a newer version is refused before the password", throws(() => inspectBackupFile({ app: "my-assistant", format: 2, encrypted: true, dbVersion: 5, appVersion: "7.0" }), /newer version.*database version 5, app v7\.0.*Nothing was changed/));
+      check("an unknown newer file format is refused", throws(() => inspectBackupFile({ app: "my-assistant", format: 3 }), /newer version/));
+      check("an encrypted file without its encrypted part is called damaged", throws(() => inspectBackupFile({ app: "my-assistant", format: 2 }), /damaged/));
+
+      await freshDb("backup-source");
+      const fresh = await currentSummary();
+      check("an empty device has nothing that needs a safety copy", !hasUserRecords(fresh) && totalRecords(fresh) === 0);
+      await openAccount("acct:v61", { name: "Main", opening: "100.00" });
+      const habit = await H.saveHabit({ name: "Walk", frequency: "daily", startDate: D.addDays(today, -2) });
+      await H.recordCompletion(habit, {});
+      await J.saveEntry({ title: "First entry" });
+      await (await import("./src/health/records.js")).save("meta", { id: "journal:legacy-v61", date: "2026-11-02", title: "Legacy", body: "", tags: [], updatedAt: "2026-11-02T08:00:00.000Z" });
+      const backup = await buildBackup();
+      check("backups record the app version that made them", backup.appVersion === APP_VERSION && backup.dbVersion === 4);
+      const sum = new Map(summarizeData(backup.data));
+      check("the restore summary counts records per area", sum.get("Accounts") === 1 && sum.get("Finance entries") === 1 && sum.get("Habits") === 1 && sum.get("Habit records") === 1 && sum.get("Journal entries") === 2 && sum.get("Milestones") === 0);
+      check("the device summary matches the backup", same(await currentSummary(), summarizeData(backup.data)) && hasUserRecords(await currentSummary()));
+      const enc = await encryptBackup(backup, "correct horse battery");
+      const outside = inspectBackupFile(enc);
+      check("encrypted backups show version and date without the password", outside.encrypted && outside.dbVersion === 4 && outside.appVersion === APP_VERSION && outside.exportedAt === backup.exportedAt && !JSON.stringify(enc).includes("First entry"));
+      check("wrong password message says nothing was changed", await rejects(() => decryptBackup(enc, "wrong password!"), /password is wrong.*Nothing was changed/));
+      check("the backup password still needs 8 characters", await rejects(() => encryptBackup(backup, "1234567"), /8 characters/));
+      check("a decrypted backup validates", Boolean(await validate(await decryptBackup(enc, "correct horse battery"))));
+
+      check("a newer backup is refused with the versions named", await rejects(() => validate({ ...backup, dbVersion: 6, appVersion: "8.0" }), /unsupported newer version.*database version 6, app v8\.0/));
+      const dup = structuredClone(backup);
+      dup.data.habits.push({ ...dup.data.habits[0] });
+      check("duplicate record ids are refused", await rejects(async () => validate(await rechecksum(dup)), /duplicate record id .* in habits.*Nothing was changed/));
+      const newerData = structuredClone(backup);
+      newerData.data.meta.push({ id: SCHEMA_RECORD_ID, dataVersion: DATA_VERSION + 1 });
+      check("a backup with a newer data format is refused", await rejects(async () => validate(await rechecksum(newerData)), /newer version/));
+      const badFreq = structuredClone(backup);
+      badFreq.data.habits[0].frequency = { type: "hourly" };
+      check("a habit with an unknown rhythm is refused", await rejects(async () => validate(await rechecksum(badFreq)), /invalid habit/));
+      const badStatus = structuredClone(backup);
+      badStatus.data.habit_completions[0].status = "maybe";
+      check("a habit record with an unknown status is refused", await rejects(async () => validate(await rechecksum(badStatus)), /invalid habit completion/));
+      const badValue = structuredClone(backup);
+      badValue.data.journal_entries[0].value = "lots";
+      check("a journal value that is not a number is refused", await rejects(async () => validate(await rechecksum(badValue)), /invalid journal entry/));
+      const ms = structuredClone(backup);
+      ms.data.milestones.push({ id: "ms:bad", title: "Bad", status: "completed", targetValue: "ten" });
+      check("a milestone value that is not a number is refused", await rejects(async () => validate(await rechecksum(ms)), /invalid milestone values/));
+      const msStatus = structuredClone(backup);
+      msStatus.data.milestones.push({ id: "ms:bad2", title: "Bad", status: "done" });
+      check("a milestone with an unknown status is refused", await rejects(async () => validate(await rechecksum(msStatus)), /invalid milestone/));
+      const missing = structuredClone(backup);
+      delete missing.data.accounts;
+      check("a backup missing a store is called incomplete", await rejects(() => validate(missing), /incomplete or damaged/));
+      check("a backup without records is called incomplete", await rejects(() => validate({ app: "my-assistant", format: 1, dbVersion: 4 }), /incomplete/));
+      const edited = structuredClone(backup);
+      edited.data.accounts[0].name = "Edited";
+      check("a changed backup fails its checksum with a plain reason", await rejects(() => validate(edited), /checksum does not match, so the file was changed or damaged/));
+      const beforeRefusals = await readStores([...STORES]);
+      check("refused backups change nothing on the device", same(await readStores([...STORES]), beforeRefusals) && beforeRefusals.habits.length === 1);
+
+      // ------------------------------------------------------------ journal
+      section = "Journal";
+      const old = J.buildEntry({ title: "Trip", eventDate: "2026-01-05" }, null, T);
+      const edit = J.buildEntry({ title: "Trip (edited)" }, old, T);
+      check("editing an entry without a date keeps its own date", edit.eventDate === "2026-01-05" && edit.id === old.id && edit.createdAt === old.createdAt);
+      check("a new entry without a date uses today", J.buildEntry({ title: "Now" }, null, T).eventDate === T);
+      await freshDb("journal");
+      const stored = await J.saveEntry({ title: "Exam passed", eventDate: D.addDays(today, -20) });
+      await J.saveEntry({ title: "Exam passed (edited)", description: "More detail" }, stored);
+      const [reloaded] = await J.loadEntries();
+      check("a saved edit keeps the stored date", reloaded.eventDate === D.addDays(today, -20) && reloaded.title === "Exam passed (edited)");
+
+      // ------------------------------------------------------------- habits
+      section = "Habits";
+      check("a start date after existing records is refused", throws(() => H.checkStartDate({ id: "h", name: "Run", startDate: "2026-12-10" }, [{ habitId: "h", date: "2026-12-05" }, { habitId: "x", date: "2026-11-01" }]), /records from 2026-12-05/));
+      check("a start date on or before the first record is fine", !throws(() => H.checkStartDate({ id: "h", name: "Run", startDate: "2026-12-05" }, [{ habitId: "h", date: "2026-12-05" }])));
+      await freshDb("habit-start");
+      const run1 = await H.saveHabit({ name: "Run", frequency: "daily", startDate: D.addDays(today, -10) });
+      await H.recordCompletion(run1, { date: D.addDays(today, -8) });
+      check("moving the start past recorded days is refused", await rejects(() => H.saveHabit({ ...run1, frequency: "daily", startDate: D.addDays(today, -5) }, run1), /has records from/));
+      const keptHabit = (await H.loadHabitData()).habits[0];
+      check("the refused edit leaves the habit unchanged", keptHabit.startDate === run1.startDate && (await H.loadHabitData()).completions.length === 1);
+      const earlier = await H.saveHabit({ ...run1, frequency: "daily", startDate: D.addDays(today, -15) }, run1);
+      check("moving the start earlier is allowed", earlier.startDate === D.addDays(today, -15));
+
+      // --------------------------------------------------------- milestones
+      section = "Milestones";
+      const numeric = { id: "ms:n", title: "Save 1000", kind: "numeric", status: "in_progress", startDate: "2026-12-01", targetValue: 1000, currentValue: 300, source: { kind: "savings_goal", id: "sg:x" } };
+      const done = M.withStatus(numeric, "completed", T, "2026-12-20", 1000);
+      check("completing keeps the value reached on that day", done.completedValue === 1000 && done.completedDate === "2026-12-20");
+      const later = M.resolveProgress(done, { savings_goals: [{ id: "sg:x", name: "X", currency: "EUR", targetMinor: 100000 }], savings_allocations: [{ id: "a", goalId: "sg:x", amountMinor: 20000, currency: "EUR" }] });
+      check("a completed milestone no longer follows its source", later.current === 1000 && /Value when completed/.test(later.sourceLabel || later.label || JSON.stringify(later)), JSON.stringify(later));
+      check("re-saving a completed milestone keeps its completed value", M.withStatus(done, "completed", T, "2026-12-20", 5).completedValue === 1000);
+      check("reopening clears the completed value", M.withStatus(done, "in_progress", T).completedValue === null);
+      check("a future completion date is refused", throws(() => M.withStatus(numeric, "completed", T, "2026-12-29"), /future/) && throws(() => M.buildMilestone({ title: "x", status: "completed", completedDate: "2026-12-29" }, null, T), /future/));
+      const early = M.withStatus({ ...numeric, startDate: T }, "completed", T, "2026-12-27", 1000);
+      check("completion before the start moves the start back", early.startDate === "2026-12-27" && early.completedDate === "2026-12-27");
+      const manualMs = M.buildMilestone({ title: "Books", kind: "numeric", targetValue: "12", currentValue: "12", status: "completed", completedDate: T }, null, T);
+      check("a manual milestone completed in the form keeps its current value", manualMs.completedValue === 12);
+      check("a yes/no milestone has no completed value", M.withStatus({ id: "b", title: "B", kind: "binary", status: "planned" }, "completed", T).completedValue === null);
+
+      await freshDb("milestone-source");
+      await openAccount("acct:ms", { name: "A", opening: "1000.00" });
+      await addGoal("sg:ms", { name: "Trip", amount: "200.00" });
+      await allocate("op:ms-1", { goalId: "sg:ms", direction: "add", amount: "200.00" });
+      const trip = await M.saveMilestone({ title: "Trip fund", kind: "numeric", sourceKind: "savings_goal", sourceId: "sg:ms", targetValue: "200" });
+      const snap1 = await loadSnapshot();
+      const reached = M.resolveProgress(trip, snap1);
+      const completedTrip = await M.setMilestoneStatus(trip, "completed", "", reached.current);
+      await allocate("op:ms-2", { goalId: "sg:ms", direction: "withdraw", amount: "150.00" });
+      const after = M.resolveProgress(completedTrip, await loadSnapshot());
+      check("spending a goal after completion does not rewrite the milestone", reached.current === 200 && after.current === 200 && after.percent === 100, JSON.stringify(after));
+
+      // ------------------------------------------------------- reality check
+      section = "Reality Check";
+      check("same days last month are compared only when last month has that day", windows("2026-03-28").mtdComparable && !windows("2026-03-29").mtdComparable && !windows("2026-03-31").mtdComparable && !windows("2026-12-31").mtdComparable && windows("2026-12-30").mtdComparable && windows("2028-03-29").mtdComparable);
+      const workouts = (dates) => ({ workout_sessions: dates.map((date, i) => ({ id: `w${i}`, status: "completed", date })) });
+      const wDates = ["2026-01-10", "2026-02-03", "2026-02-27", "2026-03-02", "2026-03-30"];
+      check("no month comparison on the 31st after a 28-day month", !buildRealityCheck(workouts(wDates), "2026-03-31").comparisons.some((c) => c.id === "workouts-mtd-vs-prev"));
+      check("the month comparison returns on a day both months have", buildRealityCheck(workouts(wDates.slice(0, 4)), "2026-03-28").comparisons.some((c) => c.id === "workouts-mtd-vs-prev"));
+      const op = (id, type, occurredOn) => ({ id, type, occurredOn });
+      const lt = (id, operationId, amountMinor) => ({ id, operationId, accountId: "a", amountMinor, currency: "EUR" });
+      const fin = { accounts: [{ id: "a", name: "A", currency: "EUR", archived: false }], operations: [op("o1", "opening_cash", "2026-09-01"), op("o2", "expense", "2026-12-03")], ledger_transactions: [lt("l1", "o1", 100000), lt("l2", "o2", -3000)] };
+      check("finance month-to-date comparison skips the 31st after a 30-day month", !buildRealityCheck(fin, "2026-12-31").comparisons.some((c) => c.id === "finance-mtd-vs-prev") && buildRealityCheck(fin, "2026-12-30").comparisons.some((c) => c.id === "finance-mtd-vs-prev"));
+      const newHabit = { id: "nh", name: "Stretch", status: "active", pauses: [], archivedOn: "", frequency: { type: "daily" }, startDate: "2026-12-20" };
+      const nhDone = ["2026-12-20", "2026-12-21", "2026-12-22"].map((date) => ({ id: `hc:nh:${date}`, habitId: "nh", date, status: "done", value: null }));
+      const ha = buildRealityCheck({ habits: [newHabit], habit_completions: nhDone }, T).areas.find((a) => a.id === "habits");
+      const obs = ha?.observations[0];
+      check("a habit started this month is measured from its start", obs && obs.text.startsWith("You completed Stretch on 3 of 8 scheduled days") && obs.period.from === "2026-12-20" && /counted from the habit's start/.test(obs.period.label), JSON.stringify(obs));
+      check("observations say how many records they used", obs?.records === 3 && buildRealityCheck(fin, T).areas[0].observations.every((o) => Number.isInteger(o.records)));
+      const allAreas = buildRealityCheck({ ...fin, habits: [newHabit], habit_completions: nhDone, ...workouts(wDates) }, T).areas;
+      check("every area explains how it is calculated", allAreas.length >= 3 && allAreas.every((a) => typeof a.method === "string" && a.method.length > 40));
+
+      // -------------------------------------------------------------- search
+      section = "Search";
+      check("diacritics and case are folded", foldText("Ștefan ȚARĂ Încă") === "stefan tara inca" && foldText("Şţ") === "st" && foldText("Café") === "cafe");
+      const entries = [{ id: "1", title: "Sănătate și mișcare", type: "note", eventDate: T, tags: ["Sport"], category: "Viață" }];
+      check("journal search ignores diacritics both ways", J.filterEntries(entries, { q: "sanatate" }).length === 1 && J.filterEntries(entries, { q: "MIȘCARE" }).length === 1 && J.filterEntries(entries, { q: "viata" }).length === 1);
+      check("several words match in any order", J.filterEntries(entries, { q: "miscare sanatate" }).length === 1 && J.filterEntries(entries, { q: "miscare inot" }).length === 0);
+      await freshDb("search");
+      await J.saveEntry({ title: "Întâlnire la bancă", tags: "finanțe" });
+      await M.saveMilestone({ title: "Țintă: 10 km", category: "fitness" });
+      check("global search finds Romanian text typed without diacritics", (await searchCommands("intalnire banca")).some((r) => r.type === "Journal") && (await searchCommands("tinta")).some((r) => r.type === "Milestone"));
+      check("global search finds text typed with diacritics", (await searchCommands("Întâlnire")).some((r) => r.type === "Journal"));
+      let specialOk = true;
+      for (const q of ["(", "[a-z]", "*", "+", "\\", "?", "10 km", "€", "'\"", "%"]) {
+        try { await searchCommands(q); } catch { specialOk = false; }
+      }
+      check("special characters never break search", specialOk);
+      check("special characters still match literally", (await searchCommands("Țintă: 10")).some((r) => r.type === "Milestone"));
+
+      // ----------------------------------------------------------- other tabs
+      section = "Other tabs";
+      const other = new BroadcastChannel("my-assistant-data");
+      const seen = [];
+      other.onmessage = (e) => seen.push(e.data.type);
+      emit("progress.journal.updated", { id: "x" });
+      emit("notification.created", { id: "y" });
+      await wait(100);
+      check("changes are announced to other tabs", seen.includes("progress.journal.updated"));
+      check("notifications stay in the tab that made them", !seen.some((t) => t.startsWith("notification.")));
+      const received = [];
+      const stop = onRemoteChange((msg) => received.push(msg.type));
+      other.postMessage({ type: "finance.changed" });
+      await wait(100);
+      stop();
+      other.postMessage({ type: "after.stop" });
+      await wait(100);
+      other.close();
+      check("this tab hears changes from other tabs until it stops listening", same(received, ["finance.changed"]));
+    } catch (error) {
+      check("suite crashed", false, `${error.message}\n${error.stack}`);
+    } finally {
+      await useDatabase("my-assistant-test-idle");
+      for (const name of [...created, "my-assistant-test-idle"]) await deleteDb(name);
+      const left = (await indexedDB.databases?.() || []).filter((d) => d.name?.startsWith("my-assistant-test-"));
+      check("temporary test databases are deleted", left.length === 0, left.map((d) => d.name).join(", "));
+      await useDatabase();
+    }
+
+    const failedCount = out.filter((r) => !r.ok).length;
+    const lines = [];
+    let last = "";
+    for (const r of out) {
+      if (r.section !== last) { lines.push(`\n## ${r.section}`); last = r.section; }
+      lines.push(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.detail ? ` — ${r.detail}` : ""}`);
+    }
+    lines.unshift(`${out.length - failedCount} passed, ${failedCount} failed (time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}, today ${today})`);
+    document.getElementById("out").textContent = lines.join("\n");
+    document.body.dataset.passed = String(out.length - failedCount);
+    document.body.dataset.failed = String(failedCount);
+    document.title = failedCount ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

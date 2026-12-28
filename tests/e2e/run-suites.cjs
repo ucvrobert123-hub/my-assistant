@@ -1,5 +1,5 @@
-// Runs tests.html and tests-personal-os.html in headless Chrome and prints every result.
-// tests-personal-os.html runs once per time zone so local-date handling is checked away from UTC.
+// Runs tests.html, tests-personal-os.html and tests-v61.html in headless Chrome and prints every result.
+// tests-personal-os.html and tests-v61.html run once per time zone so local-date handling is checked away from UTC.
 // Serve the repository first: python3 -m http.server 8765 --bind 127.0.0.1
 // Run: NODE_PATH=<folder with playwright>/node_modules node tests/e2e/run-suites.cjs
 // Each run uses a fresh temporary browser profile.
@@ -30,6 +30,7 @@ async function runPage(browser, file, timezoneId) {
   const browser = await chromium.launch({ executablePath: fs.existsSync(CHROME) ? CHROME : undefined });
   const runs = [await runPage(browser, "tests.html", ZONES[0])];
   for (const zone of ZONES) runs.push(await runPage(browser, "tests-personal-os.html", zone));
+  for (const zone of ZONES) runs.push(await runPage(browser, "tests-v61.html", zone));
   await browser.close();
   let bad = 0;
   for (const r of runs) {
