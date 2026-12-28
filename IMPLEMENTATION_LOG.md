@@ -112,3 +112,17 @@ Why: the owner removed the AI assistant and asked for a global two-tap floating 
 - Account balance stays visible beside the unallocated amount
 - Savings goal rings cap displayed progress at 100%, matching Dashboard and Goal Center
 - Cache bumped to `my-assistant-v5.10`
+
+## 2026-12-28 — Version 6.0 Personal OS
+
+Why: the app tracked money, health, and plans, but not progress over time. Personal OS adds four modules that record it from the owner's own entries, without AI or external services.
+
+- Confirmed `main`, `origin/main`, and `origin/feature/omega-os` at V5.10 `bcadbb6` before starting
+- IndexedDB version 4: `journal_entries`, `habits`, `habit_completions`, `milestones` with indexes; the upgrade only creates and rolls back on failure
+- Progress Journal, Consistency, Milestones, Reality Check screens in the Paper & Ink design (Light, Dark, System)
+- Dashboard panel, two-tap Search, Quick add, Life Timeline, Activity Calendar, and rules engine integration
+- Journal notes from before v6.0 shown in the Progress Journal and moved into the new store on edit
+- Backups at `dbVersion: 4`; per-version checksums keep version 1 and 3 backups valid; new-record validation
+- Life Timeline groups by local date instead of UTC
+- `tests-personal-os.html` with temporary databases; `tests/e2e/` scripts for suites, UI, real V5.10 upgrade, and load; real V5.10 encrypted backup fixture
+- Cache bumped to `my-assistant-v6.0`

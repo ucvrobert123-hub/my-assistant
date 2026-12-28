@@ -11,7 +11,7 @@ import { setEntryLinks, typeLabel } from "../../progress/journal.js";
 import { loadSnapshot } from "../../progress/snapshot.js";
 import { IMPORTANCE, importanceLabel } from "../../progress/store.js";
 import { formatDay, formatDuration, localToday } from "../../progress/dates.js";
-import { field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, statCard, progressBar, metaLine } from "../progress/parts.js";
+import { setChildren, field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, statCard, progressBar, metaLine } from "../progress/parts.js";
 import { openEntryForm, openEntryDetail } from "./progressJournalView.js";
 
 const FILTERS = [["open", "Active"], ["completed", "Completed"], ["paused", "Paused"], ["cancelled", "Cancelled"], ["all", "All"]];
@@ -140,7 +140,7 @@ export function openMilestoneDetail(milestoneId, { onChange } = {}) {
         }
       }, { onSaved: async () => { toast("Links updated."); await after(); } });
     };
-    content.replaceChildren(
+    setChildren(content, 
       h("div", { className: "row row--plain" },
         h("span", { className: `status-pill${m.status === "completed" ? " status-pill--done" : " status-pill--quiet"}`, textContent: statusLabel(m.status) }),
         h("span", { className: "kpi-sub", textContent: [categoryLabel(m), m.importance ? `${importanceLabel(m.importance)} importance` : ""].filter(Boolean).join(" · ") })),
@@ -249,9 +249,9 @@ export const milestonesView = {
         list = shown.length ? h("div", { className: "milestone-grid" }, ...shown.map((m) => milestoneCard(m, snapshot, open(m))))
           : h("p", { className: "empty-state", textContent: filter === "cancelled" ? "Nothing cancelled. Cancelled milestones stay here as part of your history." : "Nothing here in this category." });
       }
-      body.replaceChildren(head, summary,
+      setChildren(body, head, summary,
         h("section", { className: "panel" }, h("div", { className: "row row--plain" }, tabs, field("Category", categories)),
-          filter === "cancelled" ? h("p", { className: "kpi-sub", textContent: "Cancelled goals are kept as history. Changing plans is part of making them." }) : null),
+          filter === "cancelled" ? h("p", { className: "kpi-sub", textContent: "Cancelled milestones stay in your history." }) : null),
         list);
     }
 

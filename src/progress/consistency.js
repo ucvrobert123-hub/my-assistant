@@ -128,8 +128,10 @@ export function summarize(habit, completions, from, to, today) {
   let met = 0;
   if (isQuota(habit)) {
     const perWeek = quotaPerWeek(habit);
+    // A range that reaches today covers the whole running week, so its target is not cut short.
+    const targetTo = to >= today ? maxIso(to, addDays(weekStart(today), 6)) : to;
     for (let ws = weekStart(from); ws <= end; ws = addDays(ws, 7)) {
-      const { wFrom, wTo, target } = weekTarget(habit, ws, from, to, perWeek);
+      const { wFrom, wTo, target } = weekTarget(habit, ws, from, targetTo, perWeek);
       if (!target) continue;
       const done = sessionsIn(byDate, wFrom, minIso(wTo, end)).done;
       // A week that is still running only adds what is already done.

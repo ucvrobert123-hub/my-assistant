@@ -37,6 +37,7 @@
 .tone-dot--ink { background: var(--color-text-muted); }
 
 .kpi-value--compact { font-size: var(--text-xl); white-space: normal; }
+.kpi-value--text { font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .stat-grid--tight { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .stat-grid--tight .stat-card { padding: 12px 14px; }
 .stat-card .kpi-sub { overflow-wrap: anywhere; }

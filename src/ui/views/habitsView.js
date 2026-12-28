@@ -12,7 +12,7 @@ import {
   indexCompletions, isQuota, dayState, STATE_LABELS, formatRate
 } from "../../progress/consistency.js";
 import { addDays, addMonths, daysBetween, formatDay, formatMonth, formatRange, localToday, monthEnd, monthStart, weekday } from "../../progress/dates.js";
-import { field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, statCard, barChart, rangePicker, metaLine } from "../progress/parts.js";
+import { setChildren, field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, statCard, barChart, rangePicker, metaLine } from "../progress/parts.js";
 
 const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const STATUS_TABS = [["active", "Active"], ["paused", "Paused"], ["archived", "Archived"]];
@@ -204,7 +204,7 @@ export function openHabitDetail(habitId, { range: initialRange, onChange } = {})
     const statusActions = habit.status === "active"
       ? [["Pause", "paused", "paused"], ["Archive", "archived", "archived"]]
       : habit.status === "paused" ? [["Resume", "active", "resumed"], ["Archive", "archived", "archived"]] : [["Restore", "active", "restored"]];
-    content.replaceChildren(
+    setChildren(content, 
       habit.description ? h("p", { textContent: habit.description }) : null,
       metaLine(frequencyLabel(habit.frequency), `Since ${formatDay(habit.startDate)}`, habit.endDate && `until ${formatDay(habit.endDate)}`,
         habit.status === "active" ? "Active" : habit.status === "paused" ? "Paused" : `Archived ${habit.archivedOn ? formatDay(habit.archivedOn) : ""}`,
@@ -321,13 +321,13 @@ export const habitsView = {
       }
       function paintCards() {
         const shown = habits.filter((x) => x.status === tab);
-        cards.replaceChildren(...(shown.length
+        setChildren(cards, ...(shown.length
           ? shown.map((habit) => habitCard(habit, completions, range, today, () => open(habit.id)))
           : [h("p", { className: "empty-state", textContent: tab === "active" ? "No active habits. Resume a paused habit or create a new one." : `No ${tab} habits.` })]));
       }
       paintTabs();
       paintCards();
-      body.replaceChildren(head,
+      setChildren(body, head,
         overview.dueToday.length || overview.weekly.length ? todayPanel : null,
         h("section", { className: "panel" }, h("h2", { className: "section-heading", textContent: "Period" }), picker.element, tabs,
           h("p", { className: "kpi-sub", textContent: "Rates compare completions with each habit's own schedule. Today and the current week count once completed. Paused days are not expected." })),

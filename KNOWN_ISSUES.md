@@ -13,6 +13,20 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## Personal OS (v6.0)
+
+- Habit reminders are in-app notices. They appear while the app is open or when it is next opened, not as background push.
+- Journal images are stored inside IndexedDB and inside backups. Many photos make backups larger.
+- Statistics are recomputed on each render. A load test with 3,000 entries, about 5,200 completions, and 150 milestones stayed under 300 ms per screen.
+- After the version 4 upgrade, V5.10 code cannot open the database, and V5.10 cannot restore v6.0 backups. Older backups restore in v6.0.
+- Reality Check shows comparisons only once records cover two complete periods of the same length.
+- The interface fonts are still loaded from Google Fonts, as in V5.10. All records stay on the device.
+
+## Resolved in v6.0
+
+- Life Timeline grouped events by UTC date, which could place late-evening events on the next day
+- Quota habits that started this week showed "0 of 0 expected sessions" until the week ended
+
 ## Resolved in V5.10
 
 - Finance labelled the full account balance as Available EUR even after money was allocated to savings goals

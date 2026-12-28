@@ -20,6 +20,7 @@ import { buildRealityCheck } from "../../progress/reality.js";
 import { milestoneTimeline } from "../../progress/milestones.js";
 import { formatDay as formatShortDay } from "../../progress/dates.js";
 import { queueSearchOpen } from "../../search/pending.js";
+import { setChildren } from "../progress/parts.js";
 
 /** Compact Personal Progress snapshot. Each card opens its module; nothing is duplicated in full. */
 function progressPanel(snapshot, today) {
@@ -248,7 +249,7 @@ export const dashboardView = {
           journal: sortEntries([...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)])
         }, today);
 
-        body.replaceChildren(hero, goalsCard, foodCard, spendCard, planCard, progressCard, healthCard, shortcuts, backupCard);
+        setChildren(body, hero, goalsCard, foodCard, spendCard, planCard, progressCard, healthCard, shortcuts, backupCard);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }

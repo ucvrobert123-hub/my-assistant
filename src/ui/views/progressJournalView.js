@@ -7,7 +7,7 @@ import { ENTRY_TYPES, typeLabel, saveEntry, deleteEntry, filterEntries, categori
 import { loadSnapshot } from "../../progress/snapshot.js";
 import { IMPORTANCE, importanceLabel } from "../../progress/store.js";
 import { formatDay, formatMonth, localToday, presetRange } from "../../progress/dates.js";
-import { field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, tone, chip, statCard, barChart, metaLine } from "../progress/parts.js";
+import { setChildren, field, textInput, dateInput, textArea, selectInput, checkboxGroup, sheetForm, tone, chip, statCard, barChart, metaLine } from "../progress/parts.js";
 
 const PAGE = 25;
 const TYPE_TONES = { achievement: "accent", financial: "accent", career: "accent", learning: "accent", health: "info", reflection: "ink", note: "ink", life_event: "warning", challenge: "warning" };
@@ -218,7 +218,7 @@ export const progressJournalView = {
           const key = String(e.eventDate).slice(0, 7);
           groups.set(key, [...(groups.get(key) || []), e]);
         }
-        list.replaceChildren(
+        setChildren(list, 
           ...[...groups].map(([month, items]) => h("section", { className: "timeline-group journal-month" },
             h("div", { className: "timeline-group__header" },
               h("h2", { className: "section-heading", textContent: formatMonth(month) }),
@@ -235,7 +235,7 @@ export const progressJournalView = {
       from.onchange = () => { state.from = from.value; state.shown = PAGE; paintList(); };
       to.onchange = () => { state.to = to.value; state.shown = PAGE; paintList(); };
       paintList();
-      body.replaceChildren(head, insightPanel, filters, count, list);
+      setChildren(body, head, insightPanel, filters, count, list);
     }
 
     refresh();

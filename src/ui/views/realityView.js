@@ -5,6 +5,7 @@ import { loadSnapshot } from "../../progress/snapshot.js";
 import { buildRealityCheck } from "../../progress/reality.js";
 import { formatDay, localToday } from "../../progress/dates.js";
 import { queueSearchOpen } from "../../search/pending.js";
+import { setChildren } from "../progress/parts.js";
 
 function observation(o) {
   return h("li", { className: "observation" },
@@ -29,7 +30,7 @@ export const realityView = {
           }));
           return;
         }
-        body.replaceChildren(
+        setChildren(body, 
           h("p", { className: "kpi-sub reality-intro", textContent: `Built on ${formatDay(today)} from records stored on this device. No estimates, no external data. A section appears only when it has records, and two periods are compared only when both are complete and covered by your records.` }),
           h("div", { className: "reality-grid" }, ...report.areas.map((area) => h("section", { className: "panel" },
             h("div", { className: "row row--plain" },

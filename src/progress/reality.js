@@ -140,7 +140,8 @@ function habitArea(snapshot, today, w) {
     if (isQuota(habit)) {
       const lastWeekEnd = addDays(weekStart(today), -1);
       const fourWeeksFrom = addDays(lastWeekEnd, -27);
-      let text = `You recorded ${plural(s.sessions, "session")} of ${habit.name} in the last 30 days. ${s.met} of ${s.expected} expected sessions counted toward the target of ${quotaPerWeek(habit)} per week.`;
+      let text = `You recorded ${plural(s.sessions, "session")} of ${habit.name} in the last 30 days, with a target of ${quotaPerWeek(habit)} per week.`;
+      if (s.expected) text += ` Met so far: ${s.met} of ${s.expected} expected ${s.expected === 1 ? "session" : "sessions"}.`;
       if (habit.startDate <= fourWeeksFrom) {
         const four = summarize(habit, byDate, fourWeeksFrom, lastWeekEnd, today);
         text += ` Over the last 4 complete weeks that is ${(four.sessions / 4).toFixed(1).replace(/\.0$/, "")} per week.`;

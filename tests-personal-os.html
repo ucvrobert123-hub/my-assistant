@@ -143,6 +143,12 @@
       const prorated = habit({ id: "p", startDate: "2026-12-03", frequency: { type: "times_per_week", times: 3 } });
       s = C.summarize(prorated, [], "2026-12-03", "2026-12-06", T);
       check("3× per week: a first week of 4 days expects 2", s.expected === 2 && s.met === 0, `${s.expected}`);
+      const startedToday = habit({ id: "st", name: "Gym", startDate: T, frequency: { type: "times_per_week", times: 3 } });
+      const one = C.summarize(startedToday, done("st", [T]), D.addDays(T, -29), T, T);
+      const none = C.summarize(startedToday, [], D.addDays(T, -29), T, T);
+      check("3× per week started today: a session today counts, an empty running week expects nothing", one.expected === 1 && one.met === 1 && none.expected === 0, `${one.met}/${one.expected}, ${none.expected}`);
+      const stText = buildRealityCheck({ habits: [startedToday], habit_completions: done("st", [T]) }, T).areas[0].observations[0].text;
+      check("3× per week started today: Reality Check wording", stText === "You recorded 1 session of Gym in the last 30 days, with a target of 3 per week. Met so far: 1 of 1 expected session.", stText);
       const weekly = habit({ id: "w", startDate: "2026-11-30", frequency: { type: "weekly" } });
       s = C.summarize(weekly, done("w", ["2026-12-02", "2026-12-16", "2026-12-17"]), "2026-11-30", "2026-12-27", T);
       check("weekly: one session per week", s.expected === 4 && s.met === 2 && s.sessions === 3);

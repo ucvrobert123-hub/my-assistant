@@ -25,6 +25,15 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back; v5.6 exports are password protected |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
 | Appearance | TESTED | Light, Dark, or System; stored on this device |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v5.10`; network-first |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v6.0`; network-first; new modules listed for offline use |
 | Available EUR | TESTED | Finance shows unallocated EUR after savings allocations |
 | Native Android package | NOT STARTED | No APK or Play package was built |
+| Progress Journal | TESTED | Create, edit, delete, filters, insights, links, images; notes from before v6.0 shown and moved on edit |
+| Consistency tracker | TESTED | Five frequencies, one completion per day, corrections, undo, pause, archive; statistics checked in four time zones |
+| Personal milestones | TESTED | Done-or-not and numeric; savings goal, habit, or weight source chosen explicitly; completion timeline |
+| Reality Check | TESTED | Observations with period and source; like-for-like comparisons only; neutral wording |
+| Personal OS on Dashboard | TESTED | Habits today, journal this month, active milestones, Reality Check areas, recent achievements |
+| Personal OS in Search | TESTED | Two-tap Search finds journal entries, habits, habit notes, milestones and opens their detail |
+| Habit reminders | TESTED | In-app notice after the habit's reminder time on scheduled days; toggle in Settings |
+| Database version 4 | TESTED | Real V5.10 database upgraded with every record kept; injected failure rolled back to version 3 |
+| Backup v6.0 | TESTED | New stores exported and restored; real V5.10 encrypted backup restores with new stores empty |

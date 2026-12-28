@@ -2,6 +2,10 @@ import { h } from "../views/shared.js";
 import { openOverlay } from "../components/overlay.js";
 import { presetRange, formatRange, isValidIso } from "../../progress/dates.js";
 
+/** Like `replaceChildren`, but skips null, false and empty children instead of printing them. */
+export const setChildren = (node, ...children) =>
+  node.replaceChildren(...children.flat().filter((c) => c != null && c !== false && c !== ""));
+
 export const field = (label, control, hint = "") =>
   h("label", { className: "field-wrap" }, h("span", { className: "field-label", textContent: label }), control,
     hint ? h("span", { className: "kpi-sub", textContent: hint }) : null);
@@ -73,7 +77,7 @@ export const chip = (text, extra = "") => h("span", { className: `chip${extra ? 
 export function statCard(label, value, detail = "", href = "") {
   const children = [
     h("span", { className: "kpi-sub", textContent: label }),
-    h("strong", { className: "kpi-value kpi-value--compact", textContent: value }),
+    h("strong", { className: `kpi-value kpi-value--compact${/[a-z]{3}/i.test(value) ? " kpi-value--text" : ""}`, textContent: value }),
     detail ? h("span", { className: "kpi-sub", textContent: detail }) : null
   ];
   return href ? h("a", { className: "stat-card", href }, ...children) : h("div", { className: "stat-card" }, ...children);

@@ -1,7 +1,8 @@
 # Development Status
 
-- Version: 5.10
-- Branch: `feature/omega-os`
+- Version: 6.0 Personal OS
+- Branch: `main` (also pushed as `feature/personal-os-progress`)
+- Previous stable: V5.10 at `bcadbb61a93cda66dade94f800eabde563faa93f`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
 - Desktop copy: `C:\Users\Fasswhole\Desktop\MY ASSISTANT`
@@ -46,7 +47,11 @@
 - Income and expense correction reverses and replaces in one IndexedDB transaction
 - Finance Available EUR shows unallocated money after savings allocations
 - Savings goal progress is capped at 100% on Dashboard, Goal Center, and Finance
-- Service worker cache `my-assistant-v5.10`
+- Personal OS (v6.0): Progress Journal, Consistency, Milestones, Reality Check, with Dashboard, Search, Quick add, Life Timeline, calendar, and habit reminders
+- IndexedDB version 4 with four new stores; safe upgrade from V5.10 with rollback on failure
+- Backups include the new stores; V5.10 and older backups still restore
+- Personal OS test page with temporary databases, plus headless upgrade, UI, and load scripts in `tests/e2e/`
+- Service worker cache `my-assistant-v6.0`
 
 ## Partial
 
@@ -57,3 +62,4 @@
 ## Not started or blocked
 
 - Native Android package
+- Background push for habit reminders (needs a push server)

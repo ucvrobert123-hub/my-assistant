@@ -6,6 +6,7 @@ import { openOverlay } from "../components/overlay.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, queueSearchOpen, takeSearchOpen } from "../../search/pending.js";
 import { loadingState } from "../components/kit_signature.js";
+import { setChildren } from "../progress/parts.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -94,7 +95,7 @@ export const journalView = {
       draw();
       const pending = takeSearchOpen(["journal"]);
       if (pending) openIn("journal", pending.id, "#/progress");
-      body.replaceChildren(
+      setChildren(body, 
         h("div", { className: "panel stack-xs" },
           h("h2", { className: "section-heading", textContent: "Journal" }),
           h("p", { className: "kpi-sub", textContent: "Journal entries, including notes written before Personal OS, are written and edited in the Progress Journal. They still appear here in the timeline." }),
