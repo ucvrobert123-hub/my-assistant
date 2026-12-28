@@ -75,6 +75,7 @@ export function toast(message, type = "ok", action = null) {
     }));
   }
   region.append(item);
+  while (region.children.length > 3) region.firstElementChild.remove();
   const ttl = type === "saving" ? 1600 : action?.run ? 7000 : 4000;
   setTimeout(() => item.remove(), ttl);
   return () => item.remove();

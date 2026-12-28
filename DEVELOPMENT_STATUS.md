@@ -1,8 +1,9 @@
 # Development Status
 
-- Version: 6.1 (quality, reliability, and UX cycle on top of 6.0 Personal OS)
-- Branch: `main`
-- Previous: V6.0 at `99f1dd3`
+- Version: 7.0 (Total Revolution: redesign, Today agenda, quick capture, repeating tasks, Money insights, performance)
+- Branch: `main` (developed on `feature/total-revolution`)
+- Previous: V6.1 at `229db8bdb0b12e4ccc7977538909e55630f272d5` (rollback point)
+- Earlier: V6.0 at `99f1dd3`
 - Previous stable: V5.10 at `bcadbb61a93cda66dade94f800eabde563faa93f`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -52,8 +53,9 @@
 - IndexedDB version 4 with four new stores; safe upgrade from V5.10 with rollback on failure
 - Backups include the new stores; V5.10 and older backups still restore
 - Personal OS test page with temporary databases, plus headless upgrade, UI, and load scripts in `tests/e2e/`
-- Service worker cache `my-assistant-v6.1`
 - v6.1: newer database and backup guard, restore review with safety copy, cross-tab refresh, diacritic- and order-insensitive search, journal, habit, milestone, and Reality Check corrections, large-history performance, AA contrast fixes, `tests-v61.html`, `v61-browser.cjs`, and `perf-v61.cjs`
+- v7.0: Paper & Ink second edition shell with More hub and a hue per area; Today agenda with complete in place and move to tomorrow; rule-based quick capture with a visible preview; repeating tasks; Plan tabs; Reminders agenda; Money insights with a labelled estimate; goal task progress; weekly review progress slide; keyboard shortcuts; Personalize settings; Life Timeline grouping; period picker; performance fixes under 4x CPU throttling; full offline cache; `tests-v7.html`, `v7-browser.cjs`, `perf-stress.cjs`; real V6.0 and V6.1 backup fixtures
+- Service worker cache `my-assistant-v7.0`
 
 ## Partial
 

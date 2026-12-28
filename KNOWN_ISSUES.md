@@ -13,13 +13,29 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## v7.0
+
+- A monthly repeating task due on the 29th, 30th or 31st moves to the last day of a shorter month and then keeps that day: 31 January, 28 February, 28 March. Edit the date to put it back.
+- Device preferences (start screen, Today section order and visibility, recent searches, appearance) are stored in this browser only. Backups do not include them, so a restore on another device starts with the defaults.
+- The month-end estimate on Money is this month's daily average spending multiplied by the days in the month. It does not know about bills that have not happened yet, and it says so.
+- Quick capture uses fixed English rules. Romanian day words ("mâine", "luni") are not recognised; the type and date can be changed in the preview before saving.
+- On phones, the More tab is highlighted for every screen it contains, but it is not marked as the current page for screen readers, because More itself is a separate screen.
+- Four test literals that pinned the version string were updated from 6.1 to 7.0 (`tests-v61.html` line 75; `tests/e2e/v61-browser.cjs` lines 166, 267 and 290). No check was removed or relaxed.
+- The Windows local clone and the Desktop copy (`C:\Users\Fasswhole\…`) could not be reached from the cloud environment and were not synced. Pull `main` to update them.
+
+## Resolved in v7.0
+
+- With large histories under a slow CPU, Today, Habits and Money took over 1 s and the background alert check up to 0.6 s; on a busy machine some screens went over 2 s. The causes were `Date` parsing in day arithmetic, a full ledger scan per account on Money, and a rules engine that re-read every store after every write. All three were fixed (see `ARCHITECTURE.md`).
+- After every write, the rules engine read every store again. It now runs one check at a time and reads only what the enabled rules need.
+- On desktop windows about 800 px tall, the sidebar scrolled with the page. It is now fixed in place and scrolls on its own.
+
 ## v6.1
 
 - V5.10 and older releases have no newer-database guard. They cannot be changed now. Opened on a version 4 database, V5.10 shows "Storage error: The requested version (3) is less than the existing version (4)." instead of an explanation. It changes nothing; this was checked with the real V5.10 code. v6.1 and later refuse newer databases and backups with a plain message.
 - Changing a habit's frequency recalculates its whole history with the new frequency.
 - After every write, the rules engine still reads every store again. This is fine at the tested sizes, but it is the next thing to cache if very large histories feel slow.
 - On a shared 4-core test VM, with 6,408 operations, 3,000 entries, 10,000 completions, and 500 milestones, screens took 0.3–2.3 s, and one to three screens per run went just over 2 s. Milestones with 500 cards is the heaviest screen. See `TEST_RESULTS.md`.
-- On desktop windows about 800 px tall, the sidebar scrolls with the page. This is the existing layout.
+- On desktop windows about 800 px tall, the sidebar scrolls with the page. This is the existing layout. (Resolved in v7.0.)
 - The Windows local clone and the Desktop copy (`C:\Users\Fasswhole\…`) could not be reached from the cloud environment and were not synced. Pull `main` to update them.
 
 ## Resolved in v6.1

@@ -510,3 +510,7 @@ label.row { justify-content: flex-start; gap: var(--space-3); min-height: var(--
 .period__label { font-size: var(--text-md); }
 /* Rows that hold only controls read as toolbars: keep them together instead of spreading them edge to edge. */
 .row:not(:has(> :not(button, select, .btn))) { justify-content: flex-start; flex-wrap: wrap; }
+.capture__preview button.chip { min-height: 32px; cursor: pointer; }
+.capture__preview button.chip:hover { border-color: var(--color-border); color: var(--color-text); }
+.capture__preview button.chip[aria-pressed="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-on-ink); }
+.capture__preview button.chip[aria-pressed="true"]::before { content: "✓"; font-weight: var(--weight-bold); }

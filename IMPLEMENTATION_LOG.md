@@ -161,3 +161,30 @@ Started from `main` at `99f1dd3` (V6.0). Database version stays `4`.
 - `eebae4a`: `tests/e2e/v61-browser.cjs` (real-browser guard, V5.10, restore, tabs, paging, layouts, axe) and `tests/e2e/perf-v61.cjs`.
 - `23f7008`: restore refusal messages are styled as warnings and scrolled into view.
 - Cache bumped to `my-assistant-v6.1`.
+
+## 2026-12-28 — Version 7.0 Total Revolution
+
+Developed on `feature/total-revolution`, started from `main` at `229db8b` (V6.1). Database version stays `4` and data format `1`; new task fields are optional.
+
+- `fff72a3`, shell, Today and performance:
+  - Paper & Ink second edition: rebuilt tokens, layout and components, system fonts, a hue per area (`src/styles/`);
+  - grouped desktop sidebar with Search and Quick add, five-item phone bar, More hub (`index.html`, `src/ui/shell.js`, `src/ui/views/moreView.js`);
+  - Today agenda with complete in place and move to tomorrow (`src/today/agenda.js`, `src/ui/components/agendaRow.js`, `src/ui/views/dashboardView.js`);
+  - rule-based quick capture with a preview that names the rules used (`src/today/capture.js`, `src/ui/components/capture.js`);
+  - repeating tasks (`src/tasks/tasks.js`); keyboard shortcuts (`src/ui/shortcuts.js`); device preferences (`src/core/prefs.js`);
+  - performance: day arithmetic on day numbers (`src/progress/dates.js`), Money account history indexed once, single-flight rules engine that reads only what each rule needs (`src/rules/engine.js`); `tests/e2e/perf-stress.cjs` with CPU throttling.
+- `5e41985`, modules:
+  - Plan tabs and repeating tasks; Reminders agenda;
+  - Money: hero with Available to spend, Record expense as the one primary action, spending insights with a labelled estimate (`src/finance/insights.js`, `src/ui/views/moneyInsights.js`), grouped menus;
+  - personal goals show linked task progress and Add task for this goal (`src/goals/personal.js`, `src/ui/views/goalCenterView.js`);
+  - weekly review adds a Personal progress slide;
+  - Settings: Personalize (start screen, Today sections and order, shortcuts, recent searches), clearer Backup and restore, About;
+  - quick capture fixes for "+2100 salary" and prefixed whole numbers; repeating tasks always move past today;
+  - `tests-v7.html` (61 checks) run in four zones; cache `my-assistant-v7.0` with every module listed.
+- `c42f100`, polish and browser checks:
+  - quick capture keeps focus when Today redraws;
+  - Life Timeline grouped by day, week or month with counts; period picker with previous, now and next;
+  - control-only rows read as toolbars;
+  - `tests/e2e/v7-browser.cjs` (Today, Plan, keyboard, Settings, restore of real V6.0, V6.1 and V5.10 backups, offline, layouts, axe);
+  - real encrypted V6.0 and V6.1 backup fixtures built with the released code (`tests/e2e/make-v6-fixtures.cjs`, `tests/fixtures/`).
+- Final commit: the chosen quick-capture type is filled in ink with a check mark; at most three toasts show at once; documentation updated.

@@ -6,7 +6,7 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | --- | --- | --- |
 | V4/V5 finance, health, goals, calendar, journal, review | TESTED | Isolated Keep EUR account and 81 kg weight survived V5.1 restore |
 | English interface | IMPLEMENTED | New financial activity uses EUR. Historical RON values format as lei only when displayed. |
-| Paper & Ink shell | TESTED | Search, quick add, notifications, and global floating Search |
+| Paper & Ink shell | TESTED | Second edition in v7.0: grouped sidebar, five-item phone bar, More hub, a hue per area |
 | Sticky form Save | TESTED | Long checkout form at 1280×800 and Add item at 390×844 kept Save visible |
 | Goal Center in-place refresh | TESTED | Saving `V51 Goal` updated the page without a reload |
 | Reminders | TESTED | Isolated due reminder appeared in Planning and Notifications |
@@ -25,7 +25,7 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back; v5.6 exports are password protected |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
 | Appearance | TESTED | Light, Dark, or System; stored on this device |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v6.1`; network-first; new modules listed for offline use |
+| PWA cache | TESTED | Cache name `my-assistant-v7.0`; network-first; every imported module is cached (checked by crawling imports); v7.0 reopens Today, Money and Plan with the network off |
 | Available EUR | TESTED | Finance shows unallocated EUR after savings allocations |
 | Native Android package | NOT STARTED | No APK or Play package was built |
 | Progress Journal | TESTED | Create, edit, delete, filters, insights, links, images; notes from before v6.0 shown and moved on edit |
@@ -43,3 +43,13 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Search folding (v6.1) | TESTED | Diacritics and word order ignored in Search, journal, finance, and timeline searches |
 | Large histories (v6.1) | TESTED | 6,408 operations, 3,000 entries, 10,000 completions, 500 milestones; most screens 1–2 s on a shared VM, some runs just over 2 s |
 | Accessibility (v6.1) | TESTED | axe-core: no serious or critical issues on main screens in Light and Dark, phone and desktop |
+| Today agenda (v7.0) | TESTED | Needs attention, today, and next seven days; complete in place, move to tomorrow, undo |
+| Quick capture (v7.0) | TESTED | One line becomes a task, reminder, expense, income, or journal note by fixed rules; preview shows why; type can be changed before saving |
+| Repeating tasks (v7.0) | TESTED | Every day, weekday, week, or month; completing keeps a completed copy and moves the task past today |
+| Money insights (v7.0) | TESTED | Month spending, change from last month, categories, budgets, six months, labelled month-end estimate; figures match the ledger |
+| Goal task progress (v7.0) | TESTED | Personal goals show linked tasks done, next tasks, and Add task for this goal |
+| Weekly review progress slide (v7.0) | TESTED | Habit check-ins, journal entries, milestones and tasks completed this week |
+| Keyboard shortcuts (v7.0) | TESTED | `/` and Ctrl K search, `n` quick add, `g` then a letter, `?` help; ignored while typing |
+| Personalize (v7.0) | TESTED | Start screen, Today sections shown and their order, recent searches; stored on this device only |
+| Life Timeline grouping (v7.0) | TESTED | Grouped by day, week, or month with counts; area names match the navigation |
+| V6.0 and V6.1 backup restore (v7.0) | TESTED | Real encrypted V6.0 and V6.1 fixtures restore every record; wrong password changes nothing |

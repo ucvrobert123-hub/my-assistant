@@ -1,5 +1,67 @@
 # Test Results
 
+## v7.0 Total Revolution
+
+Date: 2026-12-28  
+Build: v7.0 (`feature/total-revolution`, cache `my-assistant-v7.0`), final code including the capture chip and toast changes  
+Environment: same as v6.1 below: headless Chrome, Playwright 1.49.1, axe-core 4.10.2, shared 4-core Linux VM, fresh temporary browser profiles and `my-assistant-test-…` databases. V6.1 (`229db8b`) was served on port 8767 and V6.0 (`99f1dd3`) on 8768 for comparisons and fixtures.
+
+| Command | Result |
+| --- | --- |
+| `node tests/e2e/run-suites.cjs`: `tests.html` | 60 passed, 0 failed |
+| the same run: `tests-personal-os.html` in Europe/Bucharest, UTC, Pacific/Kiritimati, America/Los_Angeles | 161 passed, 0 failed in each zone |
+| the same run: `tests-v61.html` in the same four zones | 84 passed, 0 failed in each zone |
+| the same run: `tests-v7.html` (new) in the same four zones | 61 passed, 0 failed in each zone |
+| `node tests/e2e/personal-os-ui.cjs` | 112 passed, 0 failed |
+| `node tests/e2e/v61-browser.cjs` | 98 passed, 0 failed |
+| `node tests/e2e/v510-upgrade.cjs` (real V5.10, then v7.0) | 14 passed, 0 failed |
+| `node tests/e2e/v7-browser.cjs` (new) | 125 passed, 0 failed |
+| `node tests/e2e/perf.cjs` | all screens under 2 s (98–220 ms) |
+| `node tests/e2e/perf-v61.cjs` | exit 0: all screens and searches under 2 s |
+| `THROTTLE=4 node tests/e2e/perf-stress.cjs` (new) | exit 0 in three runs |
+
+Every command was run as `NODE_PATH=/tmp/pw/node_modules node …`. Version literals in `tests-v61.html` and `v61-browser.cjs` were changed from 6.1 to 7.0; no check was removed or relaxed. `v7-browser.cjs` passed 125/125 in five full runs, including the recorded one.
+
+`tests-v7.html` checks: day arithmetic against `Date` across daylight saving and leap years; quick capture rules; the Today agenda; repeating tasks in a temporary database; goal task progress; Money insights against the ledger totals; device preferences and recent searches; command search; and that every module imported from `src/main.js` is in the service worker list and loads.
+
+`v7-browser.cjs` checks:
+
+- Today: opens first; quick capture of an expense (recorded on the account, Reverse from the toast keeps history), a reminder, and a type changed by a chip, with the reasons shown; typing keeps focus while Today redraws; complete in place, Undo, move to tomorrow; More lists every other area.
+- Plan: Today, Upcoming, Anytime and Done tabs with counts; completing a repeating task keeps a done copy and moves it to the next day; task menu and edit form. Reminders lists and reschedules. Money shows Available to spend, category shares, a labelled estimate, Record expense, and Activity Log search. A goal lists its linked tasks.
+- Keyboard: `?`, `g` then `m` or `p`, `n`, `/`; nothing fires while typing. Settings: a hidden Today section stays hidden, the chosen start screen opens after a reload, preferences survive a reload.
+- Backups: a real encrypted V6.0 backup restored through Settings with the review naming its version, and its journal entry (diacritics intact), expense, habit and task back; real V6.1 and V5.10 backups restored with Today opening cleanly; a wrong password is refused and changes nothing.
+- Offline: the cache is filled on the first visit; with the network off, Today, Money, Plan, More, Progress and Settings open.
+- Layouts at 390×844, 844×390, 820×1180, and 1440×900 on 16 screens: no sideways scrolling, no `null`, `undefined`, or `NaN`, no console errors.
+- axe-core in Light and Dark at phone and desktop width on nine screens and the capture preview: no serious or critical issues.
+
+### Load
+
+`perf-v61.cjs` (6,408 operations, 3,000 journal entries, 100 habits, 10,000 completions, 500 milestones), final run: screens 56–552 ms, cold start 829 ms, searches 494–843 ms. Backup of 6.3 MB: build 540 ms, encrypt 469 ms, decrypt and validate 1,218 ms.
+
+`perf-stress.cjs` runs the same data with Chrome's CPU slowed 4x. V6.1 and v7.0 were run alternately on the same VM, twice each:
+
+| | V6.1 run 1 | V6.1 run 2 | v7.0 run 1 | v7.0 run 2 |
+| --- | --- | --- | --- | --- |
+| Result | exit 1 | exit 1 | exit 0 | exit 0 |
+| Today | 1,440 ms | 1,435 ms | 736 ms | 1,039 ms |
+| Habits | 1,920 ms | 1,792 ms | 1,486 ms | 1,617 ms |
+| Money | 2,934 ms | 2,116 ms | 934 ms | 883 ms |
+| Money right after load | 2,306 ms | 1,927 ms | 661 ms | 633 ms |
+| Background alert check | 420–1,250 ms | 340–873 ms | 7–10 ms | 5–6 ms |
+| Cold start | 1,078 ms | 911 ms | 1,070 ms | 529 ms |
+| Searches | 912–1,122 ms | 728–927 ms | 802–986 ms | 585–1,066 ms |
+| Backup decrypt and validate | 3,715 ms | 3,300 ms | 1,972 ms | 2,765 ms |
+
+Earlier in the day, on a quieter VM, the same comparison measured V6.1 Today 1,051 ms, Habits 1,135 ms and Money 1,290 ms against v7.0 495, 692 and 418 ms. Timings on this shared VM vary by up to 2x between runs; the comparison above is the fair one because the runs alternated. Habits is the heaviest v7.0 screen. The 2 s limit was kept.
+
+### Found and fixed by these tests
+
+- Quick capture lost focus when another change redrew Today.
+- "+2100 salary" was read as a task because of the year guard.
+- Plan showed the text "null" in its side column.
+- The chosen quick-capture type was hard to tell apart; it is now filled in ink with a check mark.
+- Many quick notices could pile up; at most three show at once.
+
 ## v6.1 quality cycle
 
 Date: 2026-12-28  

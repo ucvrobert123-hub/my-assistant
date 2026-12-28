@@ -5,15 +5,15 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v6.1`, network-first with cache fallback
-- App and data-format versions in `src/core/version.js` (`APP_VERSION = "6.1"`, `DATA_VERSION = 1`)
+- Service worker `sw.js`, cache `my-assistant-v7.0`, network-first with cache fallback; the install list holds every module, stylesheet and icon, so the app opens offline after one visit
+- App and data-format versions in `src/core/version.js` (`APP_VERSION = "7.0"`, `DATA_VERSION = 1`)
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell
 
-`index.html` provides the Paper & Ink shell: sidebar on desktop, bottom navigation on mobile, Search, Quick add, and Notifications. The owner name Robert is shown in the header. `src/ui/shell.js` mounts one global floating Search control for every route. `src/core/owner.js` creates the single Robert profile if it is missing.
+`index.html` and `src/ui/shell.js` provide the Paper & Ink second-edition shell (v7.0). Phones get a top bar and a five-item bottom bar (Today, Money, Plan, Health, More). Wider screens get a grouped sidebar with Search, Quick add, the four main areas, Progress, Reflect and Lists groups, Notifications, Settings and the theme toggle. The owner name Robert is shown in the header. One global floating Search control stays on every route. `src/core/owner.js` creates the single Robert profile if it is missing. `src/ui/shortcuts.js` adds keyboard shortcuts. The shell marks the current area with `data-space`, which picks its hue.
 
-Primary routes: dashboard, finance, planning, health.  
+Primary routes: dashboard (Today), finance (Money), planning (Plan), health, more.  
 Personal progress routes (v6.0): progress, habits, milestones, reality.  
 Secondary routes: goals, shopping, reminders, review, calendar, journal (Life Timeline), settings.
 
@@ -62,6 +62,17 @@ Since v6.1, Search ignores case and Romanian diacritics (`foldText` in `src/prog
 
 `src/planning/daily.js` builds a deterministic daily plan from open reminders, tasks, and goal deadlines.
 
+## V7 modules
+
+- `src/today/agenda.js` builds the Today agenda: overdue and due-today reminders and tasks, today's habits, and the next seven days. Rows (`src/ui/components/agendaRow.js`) complete in place or move to tomorrow.
+- `src/today/capture.js` reads one line of text with fixed rules (no AI): a signed or trailing amount makes money, "tomorrow", weekdays and dates set a day, a time makes a reminder, `!` or `urgent` marks high priority, and prefixes force the type (`task:`, `remind:`, `expense:` / `paid:`, `income:` / `received:`, `note:` / `journal:`). `src/ui/components/capture.js` shows the preview and the rules that fired before anything is saved.
+- `src/tasks/tasks.js` adds repeating tasks (every day, every weekday, every week, every month). Completing one stores a completed copy for the record and moves the task to its next date after today, in one transaction.
+- `src/finance/insights.js` computes month spending, comparison with last month, category shares, a six-month series, and a simple month-end estimate. `src/ui/views/moneyInsights.js` draws it on Money.
+- `src/goals/personal.js` `goalTaskProgress` counts tasks linked to a goal.
+- `src/core/prefs.js` keeps device preferences (start screen, Today section order and visibility, recent searches) in `localStorage`. They are not part of backups.
+
+
+
 ## Backup
 
 `src/core/backup/backup.js` exports format 1 (`dbVersion: 4`, including the Personal OS stores) inside the password-protected format 2 wrapper and records `backup:last` in `meta`. Version 1 and 3 backups still verify; their missing stores restore as empty. Restore validates first, then replaces stores in one transaction. A failed restore aborts and leaves the previous records. Dashboard and Settings show the last recorded export.
@@ -77,6 +88,16 @@ Since v6.1, backups also record `appVersion`, and the encrypted wrapper shows `d
 
 Refusal messages are styled as warnings and scrolled into view.
 
+## Performance (v7.0)
+
+Under 4x CPU throttling (`tests/e2e/perf-stress.cjs`), V6.1 opened Today in 1,051 ms, Habits in 1,135 ms and Money in 1,290 ms (1,597 ms right after load). The background alert check took 285 to 574 ms. The causes and fixes:
+
+- Date helpers built and parsed `Date` objects for every day of every habit. `src/progress/dates.js` now does day arithmetic on day numbers.
+- Money rebuilt each account's history by scanning all ledger rows per account. It now indexes rows by account once.
+- The rules engine ran in full on every data event, read all finance data for the budget rule, and read the notifications store twice per notice. It is now single-flight (one run at a time; events during a run cause one more run afterwards) and reads only what each enabled rule needs.
+
+After the fixes, the same run measures Today 495 ms, Habits 692 ms, Money 418 ms, and the alert check 2 to 4 ms.
+
 ## Performance (v6.1)
 
 Measured with 6,408 finance operations, 3,000 journal entries, 100 habits, 10,000 completions, and 500 milestones:
@@ -89,4 +110,4 @@ Measured with 6,408 finance operations, 3,000 journal entries, 100 habits, 10,00
 
 ## PWA
 
-Manifest, icons, and the service worker are present. Offline use depends on the cached shell. This is a browser PWA, not a native Android package.
+Manifest, icons, and the service worker are present. Since v7.0 the service worker caches every module the app imports, which `tests-v7.html` checks by crawling imports from `src/main.js`. This is a browser PWA, not a native Android package.

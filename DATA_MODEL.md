@@ -47,6 +47,23 @@ Relationships: completions point to their habit; journal entries hold links; mil
 - `completedValue` (numeric milestones) is the progress value recorded at completion. A later change in the linked source does not change a completed milestone. It is `null` for other milestones.
 - "Complete with date" moves `startDate` back when the chosen date is earlier. The edit form refuses a completion date before the start date. Both refuse future completion dates.
 
+## Task fields (v7.0)
+
+No database version change. Records written by older versions are read unchanged.
+
+- `tasks` rows: `id`, `title`, `notes`, `priority` (`normal`, `high`), `dueDate`, `goalId` (links the task to a personal goal), `reminderId`, `completed`, `completedAt`, `createdAt`, `updatedAt`.
+- `recurrence` (new, optional): `daily`, `weekdays`, `weekly`, or `monthly`. Absent means the task does not repeat. A repeating task without a date starts today.
+- `recurringFrom` (new, optional): on the completed copy stored when a repeating task is completed. Its id is `<task id>@<date it was due>`. The task itself keeps its id and moves to its next date after today.
+- Monthly repeats keep the day of the month when it exists and otherwise use the last day of the month, so a task due on 31 January moves to 28 February and then 28 March.
+
+## Device preferences (v7.0)
+
+These are kept in the browser's `localStorage`, not in IndexedDB, and are not part of backups:
+
+- `my-assistant-prefs`: start screen and the order and visibility of Today sections.
+- `my-assistant-recent-searches`: the last five searches, shown when Search opens empty and cleared from Settings.
+- `my-assistant-theme`: Light, Dark, or System.
+
 ## Backup file
 
 Format 1 (`{ app: "my-assistant", format: 1, dbVersion, appVersion, exportedAt, data, checksum }`) is wrapped by format 2 (PBKDF2-SHA-256 with 210,000 iterations and AES-GCM). Since v6.1, format 1 includes `appVersion`, and the format 2 wrapper repeats `dbVersion` and `appVersion` in clear text, so a newer backup is refused before the password is asked for. Older backups without `appVersion` are still accepted. Checksums are calculated for each `dbVersion`.
