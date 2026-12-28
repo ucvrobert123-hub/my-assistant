@@ -1,20 +1,47 @@
 import { all, save, remove } from "../health/records.js";
+import { run } from "../core/db/client.js";
 import { emit } from "../core/events.js";
+import { addDays, addMonths, weekday, isValidIso } from "../progress/dates.js";
+import { todayIso } from "../core/locale.js";
 
 const now = () => new Date().toISOString();
 const PRIORITY = new Set(["low", "normal", "high"]);
+export const TASK_RECURRENCE = [["none", "Does not repeat"], ["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"], ["monthly", "Every month"]];
+const RECURRENCE = new Set(TASK_RECURRENCE.map(([id]) => id));
 
 export const listTasks = () => all("tasks");
+
+export const recurrenceLabel = (id) => TASK_RECURRENCE.find(([v]) => v === id)?.[1] || "";
+
+/** The next due date of a repeating task, after `date`. Monthly repeats clamp to the month's last day. */
+export function nextTaskDate(date, recurrence) {
+  if (recurrence === "daily") return addDays(date, 1);
+  if (recurrence === "weekly") return addDays(date, 7);
+  if (recurrence === "monthly") return addMonths(date, 1);
+  if (recurrence === "weekdays") {
+    let next = addDays(date, 1);
+    while (weekday(next) > 4) next = addDays(next, 1);
+    return next;
+  }
+  return "";
+}
+
+function cleanRecurrence(value, fallback = "none") {
+  return RECURRENCE.has(value) ? value : fallback;
+}
 
 export async function createTask(id, input) {
   const title = String(input.title || "").trim();
   if (!title) throw new Error("Enter a task title.");
   const dueDate = String(input.dueDate || "").trim();
   if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error("Choose a valid due date.");
+  const recurrence = cleanRecurrence(input.recurrence);
   const record = {
     id, title, notes: String(input.notes || "").trim(),
     priority: PRIORITY.has(input.priority) ? input.priority : "normal",
-    dueDate, goalId: String(input.goalId || "").trim(), reminderId: String(input.reminderId || "").trim(),
+    dueDate: dueDate || (recurrence !== "none" ? todayIso() : ""),
+    goalId: String(input.goalId || "").trim(), reminderId: String(input.reminderId || "").trim(),
+    ...(recurrence !== "none" && { recurrence }),
     completed: false, createdAt: now(), updatedAt: now()
   };
   await save("tasks", record);
@@ -27,18 +54,49 @@ export async function updateTask(id, input) {
   if (!current) throw new Error("Task not found.");
   const next = { ...current, ...input, id, title: String(input.title ?? current.title).trim(), updatedAt: now() };
   if (!next.title) throw new Error("Enter a task title.");
+  if (next.dueDate && !isValidIso(next.dueDate)) throw new Error("Choose a valid due date.");
+  if ("recurrence" in input) {
+    const recurrence = cleanRecurrence(input.recurrence, current.recurrence || "none");
+    if (recurrence === "none") delete next.recurrence;
+    else { next.recurrence = recurrence; if (!next.dueDate) next.dueDate = todayIso(); }
+  }
+  if ("priority" in input && !PRIORITY.has(next.priority)) next.priority = current.priority || "normal";
   await save("tasks", next);
   emit("task.updated", { id });
   return next;
 }
 
+/**
+ * Completes or reopens a task. A repeating task keeps its place: a completed copy is stored
+ * for the record and the task itself moves to its next date, both in one transaction.
+ */
 export async function completeTask(id, completed = true) {
   const current = (await listTasks()).find((t) => t.id === id);
   if (!current) throw new Error("Task not found.");
-  const next = { ...current, completed, completedAt: completed ? now() : "", updatedAt: now() };
+  const stamp = now();
+  if (completed && current.recurrence && current.recurrence !== "none" && !current.completed) {
+    const base = current.dueDate || todayIso();
+    const copy = { ...current, id: `${id}@${base}`, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
+    delete copy.recurrence;
+    const advanced = { ...current, dueDate: nextTaskDate(base, current.recurrence), updatedAt: stamp };
+    await run(["tasks"], "readwrite", (tx) => {
+      const store = tx.objectStore("tasks");
+      store.put(copy);
+      store.put(advanced);
+    });
+    emit("task.completed", { id, recurring: true });
+    return advanced;
+  }
+  const next = { ...current, completed, completedAt: completed ? stamp : "", updatedAt: stamp };
   await save("tasks", next);
   emit(completed ? "task.completed" : "task.updated", { id });
   return next;
+}
+
+/** Moves a task to another day without changing anything else. */
+export async function moveTask(id, dueDate) {
+  if (dueDate && !isValidIso(dueDate)) throw new Error("Choose a valid due date.");
+  return updateTask(id, { dueDate });
 }
 
 export async function deleteTask(id) {

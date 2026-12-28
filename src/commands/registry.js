@@ -1,11 +1,11 @@
 import { loadJournalData, events } from "../journal/journal.js";
 import { listReminders, createReminder } from "../reminders/reminders.js";
-import { listTasks, listRoutines } from "../tasks/tasks.js";
+import { listTasks, listRoutines, createTask, TASK_RECURRENCE } from "../tasks/tasks.js";
 import { all } from "../health/records.js";
 import { formSheet, input, select } from "../ui/components/forms.js";
 import { createList } from "../shopping/lists.js";
 import { persistList } from "../ui/views/shoppingView.js";
-import { load, post, remaining, writableAccounts } from "../finance/service.js";
+import { load, remaining } from "../finance/service.js";
 import { formatAmount } from "../finance/money.js";
 import { todayIso } from "../core/locale.js";
 import { savePersonalGoal } from "../goals/personal.js";
@@ -33,15 +33,16 @@ export async function openProgressForm(kind) {
   }
 }
 
-async function createExpense() {
-  const data = await load();
-  const accounts = writableAccounts(data.accounts);
-  if (!accounts.length) { location.hash = "#/finance"; return; }
-  formSheet("Record expense", [
-    select("accountId", "Account", accounts.map((a) => [a.id, a.name])),
-    input("amount", "Amount in EUR", "decimal"),
-    input("description", "Note, optional")
-  ], (id, d) => post(id, { ...d, type: "expense" }), () => { location.hash = "#/finance"; });
+const openMoneyForm = async (type) => (await import("../ui/shell.js")).openMoneyForm(type);
+const createExpense = () => openMoneyForm("expense");
+
+function createTaskForm() {
+  formSheet("Add task", [
+    input("title", "Task"),
+    h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date, optional", value: todayIso() }),
+    select("priority", "Priority", [["normal", "Normal"], ["high", "High"], ["low", "Low"]]),
+    select("recurrence", "Repeats", TASK_RECURRENCE)
+  ], createTask, () => { location.hash = "#/planning"; });
 }
 
 function createReminderForm() {
@@ -53,26 +54,30 @@ function createReminderForm() {
 }
 
 export const COMMANDS = [
-  { id: "nav.dashboard", label: "Open Dashboard", keywords: "dashboard home", run: () => { location.hash = "#/dashboard"; } },
-  { id: "nav.finance", label: "Open financial overview", keywords: "finance money debts expenses", run: () => { location.hash = "#/finance"; } },
+  { id: "nav.dashboard", label: "Open Today", keywords: "today dashboard home agenda", run: () => { location.hash = "#/dashboard"; } },
+  { id: "nav.finance", label: "Open Money", keywords: "money finance debts expenses budget spending", run: () => { location.hash = "#/finance"; } },
   { id: "nav.health", label: "Open Health", keywords: "health weight nutrition", run: () => { location.hash = "#/health"; } },
-  { id: "nav.goals", label: "Open active goals", keywords: "goals", run: () => { location.hash = "#/goals"; } },
+  { id: "nav.goals", label: "Open Goals", keywords: "goals goal center", run: () => { location.hash = "#/goals"; } },
   { id: "nav.shopping", label: "Open Shopping", keywords: "shopping groceries list", run: () => { location.hash = "#/shopping"; } },
-  { id: "nav.reminders", label: "Open reminders", keywords: "reminders", run: () => { location.hash = "#/reminders"; } },
-  { id: "nav.planning", label: "Open daily planning", keywords: "tasks planning today", run: () => { location.hash = "#/planning"; } },
-  { id: "nav.review", label: "Open weekly review", keywords: "weekly review", run: () => { location.hash = "#/review"; } },
-  { id: "nav.calendar", label: "Open calendar", keywords: "calendar", run: () => { location.hash = "#/calendar"; } },
-  { id: "nav.journal", label: "Open life timeline", keywords: "timeline history activity", run: () => { location.hash = "#/journal"; } },
-  { id: "nav.progress", label: "Open Progress Journal", keywords: "journal progress achievements reflections notes", run: () => { location.hash = "#/progress"; } },
-  { id: "nav.habits", label: "Open Consistency", keywords: "habits consistency streak routine tracker", run: () => { location.hash = "#/habits"; } },
+  { id: "nav.reminders", label: "Open Reminders", keywords: "reminders", run: () => { location.hash = "#/reminders"; } },
+  { id: "nav.planning", label: "Open Plan", keywords: "plan tasks planning today upcoming", run: () => { location.hash = "#/planning"; } },
+  { id: "nav.review", label: "Open Weekly Review", keywords: "weekly review", run: () => { location.hash = "#/review"; } },
+  { id: "nav.calendar", label: "Open Calendar", keywords: "calendar activity", run: () => { location.hash = "#/calendar"; } },
+  { id: "nav.journal", label: "Open Life Timeline", keywords: "timeline history activity", run: () => { location.hash = "#/journal"; } },
+  { id: "nav.progress", label: "Open Journal", keywords: "journal progress achievements reflections notes", run: () => { location.hash = "#/progress"; } },
+  { id: "nav.habits", label: "Open Habits", keywords: "habits consistency streak routine tracker", run: () => { location.hash = "#/habits"; } },
   { id: "nav.milestones", label: "Open Milestones", keywords: "milestones life goals achievements", run: () => { location.hash = "#/milestones"; } },
   { id: "nav.reality", label: "Open Reality Check", keywords: "reality check progress overview evidence", run: () => { location.hash = "#/reality"; } },
   { id: "create.journal", label: "Write a journal entry", keywords: "create journal entry achievement reflection note", run: () => openProgressForm("journal") },
   { id: "create.habit", label: "Create a habit", keywords: "create habit consistency", run: () => openProgressForm("habit") },
   { id: "create.milestone", label: "Add a milestone", keywords: "create milestone", run: () => openProgressForm("milestone") },
-  { id: "nav.settings", label: "Open settings", keywords: "settings backup", run: () => { location.hash = "#/settings"; } },
+  { id: "nav.settings", label: "Open Settings & Backup", keywords: "settings backup restore preferences", run: () => { location.hash = "#/settings"; } },
   { id: "backup.export", label: "Export a backup", keywords: "export backup password", run: () => { location.hash = "#/settings"; } },
-  { id: "create.expense", label: "Create expense", keywords: "create expense spent", run: createExpense },
+  { id: "nav.more", label: "Open More", keywords: "more all sections modules lists", run: () => { location.hash = "#/more"; } },
+  { id: "create.expense", label: "Record an expense", keywords: "create expense spent paid", run: createExpense },
+  { id: "create.income", label: "Record income", keywords: "create income salary earned", run: () => openMoneyForm("income") },
+  { id: "create.task", label: "Add a task", keywords: "create task todo plan", run: createTaskForm },
+  { id: "help.shortcuts", label: "Show keyboard shortcuts", keywords: "keyboard shortcuts keys help", run: async () => { const { openShortcutHelp } = await import("../ui/shortcuts.js"); openShortcutHelp(); } },
   { id: "create.reminder", label: "Add a reminder", keywords: "add reminder", run: createReminderForm },
   { id: "create.goal", label: "Add a personal goal", keywords: "create goal", run: () => formSheet("Add personal goal", [
     input("name", "Title"), input("description", "Description, optional"),

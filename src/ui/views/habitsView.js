@@ -81,7 +81,7 @@ function openCompletionForm(habit, { date, existing = null, onSaved } = {}) {
 }
 
 /** Marks today done in one tap, or opens the form when an amount is tracked. */
-async function quickComplete(habit, after) {
+export async function quickComplete(habit, after) {
   if (habit.target != null) { openCompletionForm(habit, { onSaved: after }); return; }
   try {
     await recordCompletion(habit, { date: localToday() });
@@ -247,7 +247,7 @@ export function openHabitDetail(habitId, { range: initialRange, onChange } = {})
 }
 
 export const habitsView = {
-  id: "habits", label: "Consistency", title: "Consistency — My Assistant",
+  id: "habits", label: "Habits", title: "Habits — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingSkeleton(3));
     let tab = "active";
@@ -337,6 +337,6 @@ export const habitsView = {
     refresh();
     bindLive(body, refresh);
     bindSearchOpen(body, refresh);
-    return view("Consistency", body);
+    return view("Habits", body);
   }
 };

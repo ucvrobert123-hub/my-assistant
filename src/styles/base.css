@@ -1,4 +1,4 @@
-/* Paper & Ink base */
+/* My Assistant v7 — base */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; overflow-x: hidden; background: var(--color-bg); }
 body {
@@ -10,24 +10,22 @@ body {
   line-height: var(--leading-relaxed);
   color: var(--color-text);
   background-color: var(--color-bg);
-  background-image:
-    radial-gradient(var(--color-grain) 0.55px, transparent 0.6px),
-    linear-gradient(180deg, var(--color-bg-top) 0%, var(--color-bg) 180px);
-  background-size: 3px 3px, auto;
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
 }
-h1, h2, h3, .view-title, .hero-card__title, .panel__title, .brand__name {
-  font-family: var(--font-display);
-}
+h1, h2, h3, .view-title, .hero-card__title, .panel__title, .brand__name { font-family: var(--font-display); }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
 input, select, textarea { color-scheme: inherit; }
-input[type="checkbox"] { accent-color: var(--color-accent); width: 18px; height: 18px; flex-shrink: 0; }
+input[type="checkbox"] { accent-color: var(--color-ink); width: 18px; height: 18px; flex-shrink: 0; }
 img, svg { max-width: 100%; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 ::selection { background: var(--color-selection); color: var(--color-text); }
+[hidden] { display: none !important; }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: no-preference) {
   html.theme-animate,
   html.theme-animate body,
@@ -40,7 +38,7 @@ img, svg { max-width: 100%; }
   html.theme-animate .field,
   html.theme-animate .ghost-link,
   html.theme-animate .stat-card {
-    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   }
 }
 @media (prefers-reduced-motion: reduce) {

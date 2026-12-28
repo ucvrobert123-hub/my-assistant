@@ -22,10 +22,14 @@ const ACTIVITY_PAGE = 100;
 /** Ledger rows grouped by operation, so each activity row costs one lookup instead of a full scan. */
 function activityIndex(data) {
   const rowsByOp = new Map();
+  const rowsByAccount = new Map();
   for (const r of data.ledger_transactions) {
     const list = rowsByOp.get(r.operationId);
     if (list) list.push(r); else rowsByOp.set(r.operationId, [r]);
+    const own = rowsByAccount.get(r.accountId);
+    if (own) own.push(r); else rowsByAccount.set(r.accountId, [r]);
   }
+  const opsById = new Map(data.operations.map((o) => [o.id, o]));
   const accountNames = new Map(data.accounts.map((a) => [a.id, a.name]));
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId).filter(Boolean));
   const amount = (op) => {
@@ -34,15 +38,16 @@ function activityIndex(data) {
     const total = rows.reduce((s, r) => s + BigInt(r.amountMinor), 0n);
     return { total, currency: rows[0].currency, account: accountNames.get(rows[0].accountId) || "Account" };
   };
-  return { amount, reversed };
+  return { amount, reversed, rowsByAccount, opsById };
 }
 
 export const financeView = {
-  id: "finance", label: "Finance", title: "Finance — My Assistant",
+  id: "finance", label: "Money", title: "Money — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingState("Loading money…"));
     async function refresh() {
       const data = await load();
+      const index = activityIndex(data);
       const month = new Date().toLocaleDateString("en-CA").slice(0, 7);
       const live = activeAccounts(data.accounts);
       const eurAccounts = live.filter((a) => a.currency === BASE_CURRENCY);
@@ -139,10 +144,10 @@ export const financeView = {
               if (a.type) type.value = a.type;
               formSheet("Edit account", [name, type], (_, d) => updateAccount(a.id, d), refresh);
             };
-            const history = data.ledger_transactions.filter((r) => r.accountId === a.id)
-              .map((r) => ({ r, op: data.operations.find((o) => o.id === r.operationId) }))
+            const history = (index.rowsByAccount.get(a.id) || [])
+              .map((r) => ({ r, op: index.opsById.get(r.operationId) }))
               .filter((x) => x.op)
-              .sort((x, y) => y.op.createdAt.localeCompare(x.op.createdAt))
+              .sort((x, y) => (x.op.createdAt < y.op.createdAt ? 1 : x.op.createdAt > y.op.createdAt ? -1 : 0))
               .slice(0, 8);
             return h("div", { className: "panel", "data-search-record": `account:${a.id}` },
               h("div", { className: "row" }, h("strong", { textContent: a.name }), h("span", { className: "badge-domain", textContent: `${a.currency}${a.type ? ` · ${a.type}` : ""}${a.archived ? " · archived" : ""}` })),
@@ -174,8 +179,7 @@ export const financeView = {
       const search = input("search", "Search transactions");
       const kind = select("kind", "Type", [["all", "All types"], ["income", "Income"], ["expense", "Expense"], ["transfer", "Transfer"], ["debt_payment", "Debt repayment"], ["savings_earmark", "Savings"], ["cash_adjustment", "Adjustment"]]);
       const list = h("div", { className: "stack" });
-      const index = activityIndex(data);
-      const newestFirst = [...data.operations].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const newestFirst = [...data.operations].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
       // Long histories draw in pages; a search result further back opens with enough rows to show it.
       const wanted = peekSearchOpen();
       const wantedAt = wanted && (wanted.kind === "transaction" || wanted.kind === "repayment") ? newestFirst.findIndex((o) => o.id === wanted.id) : -1;
@@ -274,6 +278,6 @@ export const financeView = {
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     bindLive(body, refresh);
     bindSearchOpen(body, refresh);
-    return view("Finance", body);
+    return view("Money", body);
   }
 };

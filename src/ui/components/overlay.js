@@ -60,12 +60,22 @@ export const confirmAction = (title, message, label) => new Promise((resolve) =>
   no.onclick = () => close(false);
 });
 
-export function toast(message, type = "ok") {
+export function toast(message, type = "ok", action = null) {
   let region = document.querySelector(".toasts");
   if (!region) document.body.append((region = h("div", { className: "toasts", role: "status", ariaLive: "polite" })));
-  const item = h("div", { className: `toast toast--${type}`, textContent: message });
+  const item = h("div", { className: `toast toast--${type}` }, h("span", { textContent: message }));
+  if (action?.run) {
+    item.classList.add("toast--action");
+    item.append(h("button", {
+      type: "button", className: "toast__action", textContent: action.label || "Undo",
+      onclick: async () => {
+        item.remove();
+        try { await action.run(); toast("Undone."); } catch (e) { toast(e.message, "error"); }
+      }
+    }));
+  }
   region.append(item);
-  const ttl = type === "saving" ? 1600 : 4000;
+  const ttl = type === "saving" ? 1600 : action?.run ? 7000 : 4000;
   setTimeout(() => item.remove(), ttl);
   return () => item.remove();
 }

@@ -20,12 +20,13 @@ function ring(part, whole, { cap = true } = {}) {
 
 export function planSection(data, refresh) {
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
+  const opsById = new Map(data.operations.map((o) => [o.id, o]));
   const goals = data.savings_goals.filter((g) => !g.archived).map((g) => {
     const money = (v) => formatAmount(v, g.currency);
     const total = goalTotal(data.savings_allocations, g.id);
     const remaining = g.targetMinor ? BigInt(g.targetMinor) - total : 0n;
     const history = data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => {
-      const op = data.operations.find((o) => o.id === r.operationId);
+      const op = opsById.get(r.operationId);
       if (!op) return null;
       const row = h("div", { className: "row" }, h("span", { textContent: `${op.occurredOn}${reversed.has(op.id) ? " (reversed)" : ""}` }), h("span", { textContent: money(r.amountMinor) }));
       if (op.type === "savings_earmark" && !reversed.has(op.id) && g.currency === BASE_CURRENCY) row.append(button("Reverse", async () => {
@@ -39,7 +40,7 @@ export function planSection(data, refresh) {
       [select("direction", "Action", [["add", "Allocate"], ["withdraw", "Withdraw"]]), input("amount", "Amount in EUR", "decimal")],
       (id, d) => allocate(id, { ...d, goalId: g.id }), refresh);
     const open = () => present(g.name, goalSlides({ currency: g.currency, current: total, target: BigInt(g.targetMinor), currentLabel: "Allocated to this goal",
-      entries: data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => ({ op: data.operations.find((o) => o.id === r.operationId), r }))
+      entries: data.savings_allocations.filter((r) => r.goalId === g.id).map((r) => ({ op: opsById.get(r.operationId), r }))
         .filter((x) => x.op)
         .sort((a, b) => a.op.createdAt.localeCompare(b.op.createdAt)).map(({ op, r }) => ({ date: op.occurredOn, amount: BigInt(r.amountMinor) })),
       actions: [["Allocate or withdraw", allocateForm]] }));

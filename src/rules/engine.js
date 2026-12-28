@@ -1,13 +1,12 @@
-import { all } from "../health/records.js";
-import { load, spent } from "../finance/service.js";
-import { listReminders } from "../reminders/reminders.js";
-import { listTasks } from "../tasks/tasks.js";
+import { run } from "../core/db/client.js";
+import { spent } from "../finance/service.js";
 import { pushNotification, showBrowserNotification } from "../notifications/center.js";
 import { todayIso } from "../core/locale.js";
 import { countdownNotices } from "../planning/countdown.js";
-import { loadHabitData } from "../progress/habits.js";
 import { isActiveOn, isScheduled, isQuota, quotaPerWeek } from "../progress/consistency.js";
 import { weekStart } from "../progress/dates.js";
+import { readStores } from "../progress/store.js";
+import { on, onRemoteChange } from "../core/events.js";
 
 const DEFAULTS = {
   reminderDue: true,
@@ -31,49 +30,75 @@ export function habitReminderCandidates(habits, completions, today, now) {
 }
 
 export async function loadRules() {
-  const meta = await all("meta");
-  return { ...DEFAULTS, ...(meta.find((m) => m.id === "rules:config") || {}) };
+  const meta = await readStores(["meta"]).then((d) => d.meta);
+  return rulesFrom(meta);
 }
 
-async function announce(spec, created) {
-  const before = (await all("notifications")).some((n) => n.id === spec.id);
-  const note = await pushNotification(spec);
-  created.push(note);
-  if (!before) showBrowserNotification(note.title, note.body);
+const rulesFrom = (meta) => ({ ...DEFAULTS, ...(meta.find((m) => m.id === "rules:config") || {}) });
+
+// Finance rows are the largest read the check needs. They are kept between checks and
+// dropped whenever this tab or another tab changes any record.
+let financeCache = null;
+const dropCache = () => { financeCache = null; };
+on("*", (payload) => { if (!String(payload.type || "").startsWith("notification.")) dropCache(); });
+onRemoteChange(dropCache);
+
+function financeRows() {
+  financeCache ??= readStores(["operations", "ledger_transactions", "categories"]).catch((e) => { financeCache = null; throw e; });
+  return financeCache;
 }
 
-export async function evaluateRules() {
-  const rules = await loadRules();
+/** Completions dated in [from, to], read through the date index instead of the whole store. */
+function completionsBetween(from, to) {
+  return run(["habit_completions"], "readonly", (tx, done, fail) => {
+    const req = tx.objectStore("habit_completions").index("by_date").getAll(IDBKeyRange.bound(from, to));
+    req.onsuccess = () => done(req.result || []);
+    req.onerror = () => fail(req.error);
+  });
+}
+
+async function evaluateOnce() {
   const today = todayIso();
   const hour = new Date().getHours();
   const created = [];
+  const { meta, reminders, tasks, budgets, notifications, habits } = await readStores(["meta", "reminders", "tasks", "budgets", "notifications", "habits"]);
+  const rules = rulesFrom(meta);
+  const known = new Set(notifications.map((n) => n.id));
+
+  const announce = async (spec) => {
+    if (known.has(spec.id)) return;
+    known.add(spec.id);
+    const note = await pushNotification(spec);
+    created.push(note);
+    showBrowserNotification(note.title, note.body);
+  };
 
   if (rules.reminderDue !== false) {
-    for (const reminder of await listReminders()) {
+    for (const reminder of reminders) {
       if (reminder.completed || !reminder.date) continue;
-      for (const notice of countdownNotices({
-        id: reminder.id, title: reminder.title, dueDate: reminder.date, today, hour,
-        href: "#/reminders", kind: "reminder"
-      })) {
-        await announce({ ...notice, type: "reminder" }, created);
+      for (const notice of countdownNotices({ id: reminder.id, title: reminder.title, dueDate: reminder.date, today, hour, href: "#/reminders", kind: "reminder" })) {
+        await announce({ ...notice, type: "reminder" });
       }
     }
   }
 
   if (rules.budgetWarning !== false) {
-    const fin = await load();
     const month = today.slice(0, 7);
-    for (const budget of fin.budgets.filter((b) => b.period === month && !b.archived)) {
-      const used = spent(fin, budget);
-      if (used * 100n < BigInt(budget.amountMinor) * 80n) continue;
-      const category = fin.categories.find((c) => c.id === budget.categoryId)?.name || "Category";
-      await announce({
-        id: `notif:budget:${budget.id}:${month}:${used >= BigInt(budget.amountMinor) ? "over" : "warn"}`,
-        type: "budget",
-        title: used >= BigInt(budget.amountMinor) ? `Budget reached: ${category}` : `Budget warning: ${category}`,
-        body: `${month} spending is at or above 80% of the planned amount.`,
-        href: "#/finance"
-      }, created);
+    const live = budgets.filter((b) => b.period === month && !b.archived);
+    if (live.length) {
+      const fin = await financeRows();
+      for (const budget of live) {
+        const used = spent(fin, budget);
+        if (used * 100n < BigInt(budget.amountMinor) * 80n) continue;
+        const category = fin.categories.find((c) => c.id === budget.categoryId)?.name || "Category";
+        await announce({
+          id: `notif:budget:${budget.id}:${month}:${used >= BigInt(budget.amountMinor) ? "over" : "warn"}`,
+          type: "budget",
+          title: used >= BigInt(budget.amountMinor) ? `Budget reached: ${category}` : `Budget warning: ${category}`,
+          body: `${month} spending is at or above 80% of the planned amount.`,
+          href: "#/finance"
+        });
+      }
     }
   }
 
@@ -81,53 +106,62 @@ export async function evaluateRules() {
     const soon = new Date();
     soon.setDate(soon.getDate() + 7);
     const limit = soon.toLocaleDateString("en-CA");
-    for (const goal of (await all("meta")).filter((m) => m.id.startsWith("goal:") && m.status !== "completed" && m.deadline)) {
+    for (const goal of meta.filter((m) => m.id.startsWith("goal:") && m.status !== "completed" && m.deadline)) {
       if (goal.deadline > limit) continue;
-      await announce({
-        id: `notif:goal:${goal.id}:${goal.deadline}`,
-        type: "goal",
-        title: `Goal deadline: ${goal.name}`,
-        body: `Deadline ${goal.deadline}`,
-        href: "#/goals"
-      }, created);
+      await announce({ id: `notif:goal:${goal.id}:${goal.deadline}`, type: "goal", title: `Goal deadline: ${goal.name}`, body: `Deadline ${goal.deadline}`, href: "#/goals" });
     }
   }
 
   if (rules.taskDue !== false) {
-    for (const task of await listTasks()) {
+    for (const task of tasks) {
       if (task.completed || !task.dueDate) continue;
-      for (const notice of countdownNotices({
-        id: task.id, title: task.title, dueDate: task.dueDate, today, hour,
-        href: "#/planning", kind: "task"
-      })) {
-        await announce({ ...notice, type: "task" }, created);
+      for (const notice of countdownNotices({ id: task.id, title: task.title, dueDate: task.dueDate, today, hour, href: "#/planning", kind: "task" })) {
+        await announce({ ...notice, type: "task" });
       }
     }
   }
 
   if (rules.habitReminder !== false) {
     const now = new Date().toTimeString().slice(0, 5);
-    const { habits, completions } = await loadHabitData();
-    for (const habit of habitReminderCandidates(habits, completions, today, now)) {
-      await announce({
-        id: `notif:habit:${habit.id}:${today}`,
-        type: "habit",
-        title: `Scheduled today: ${habit.name}`,
-        body: "Mark it in Consistency when it is done. A rest day is fine too.",
-        href: "#/habits"
-      }, created);
+    const timed = habits.filter((h) => h.status === "active" && h.reminderTime && now >= h.reminderTime);
+    if (timed.length) {
+      const completions = await completionsBetween(weekStart(today), today);
+      for (const habit of habitReminderCandidates(timed, completions, today, now)) {
+        await announce({
+          id: `notif:habit:${habit.id}:${today}`,
+          type: "habit",
+          title: `Scheduled today: ${habit.name}`,
+          body: "Mark it in Consistency when it is done. A rest day is fine too.",
+          href: "#/habits"
+        });
+      }
     }
   }
 
   if (rules.weeklyReview !== false && new Date(`${today}T12:00:00`).getDay() === 0) {
-    await announce({
-      id: `notif:review:${today}`,
-      type: "review",
-      title: "Weekly review is ready",
-      body: "Open Weekly Review to inspect this week's stored records.",
-      href: "#/review"
-    }, created);
+    await announce({ id: `notif:review:${today}`, type: "review", title: "Weekly review is ready", body: "Open Weekly Review to inspect this week's stored records.", href: "#/review" });
   }
 
   return created;
+}
+
+let running = null;
+let again = false;
+
+/**
+ * Checks every enabled rule once. Calls that arrive while a check runs share it and
+ * trigger one more pass afterwards, so a burst of writes never stacks overlapping checks.
+ */
+export function evaluateRules() {
+  if (running) { again = true; return running; }
+  running = (async () => {
+    let created = [];
+    try {
+      do { again = false; created = await evaluateOnce(); } while (again);
+      return created;
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
 }

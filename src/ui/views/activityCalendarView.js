@@ -9,7 +9,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export const activityCalendarView = {
-  id: "calendar", label: "Activity Calendar", title: "Activity Calendar — My Assistant",
+  id: "calendar", label: "Calendar", title: "Calendar — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingState("Loading calendar…"));
     const now = new Date();
@@ -102,6 +102,6 @@ export const activityCalendarView = {
     }).catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     reload();
     bindLive(body, reload);
-    return view("Activity Calendar", body);
+    return view("Calendar", body);
   }
 };

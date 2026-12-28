@@ -10,7 +10,7 @@ import { listPersonalGoals } from "../../goals/personal.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 export const planningView = {
-  id: "planning", label: "Planning", title: "Planning — My Assistant",
+  id: "planning", label: "Plan", title: "Plan — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingState("Loading plan…"));
     const refresh = async () => {
@@ -89,6 +89,6 @@ export const planningView = {
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     bindLive(body, refresh);
     bindSearchOpen(body, refresh);
-    return view("Planning", body);
+    return view("Plan", body);
   }
 };

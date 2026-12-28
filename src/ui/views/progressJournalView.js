@@ -140,7 +140,7 @@ function entryCard(entry, open) {
 }
 
 export const progressJournalView = {
-  id: "progress", label: "Progress Journal", title: "Progress Journal — My Assistant",
+  id: "progress", label: "Journal", title: "Journal — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingSkeleton(3));
     const state = { q: "", type: "all", category: "all", minImportance: 0, from: "", to: "", shown: PAGE };
@@ -246,6 +246,6 @@ export const progressJournalView = {
     refresh();
     bindLive(body, refresh);
     bindSearchOpen(body, refresh);
-    return view("Progress Journal", body);
+    return view("Journal", body);
   }
 };

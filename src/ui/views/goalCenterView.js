@@ -33,7 +33,7 @@ function goalFields() {
 }
 
 export const goalCenterView = {
-  id: "goals", label: "Goal Center", title: "Goal Center — My Assistant",
+  id: "goals", label: "Goals", title: "Goals — My Assistant",
   render() {
     const body = h("div", { className: "stack" }, loadingState("Loading goals…"));
     const refresh = () => Promise.all([load(), listPersonalGoals()]).then(([data, personal]) => {
@@ -125,6 +125,6 @@ export const goalCenterView = {
     refresh();
     bindLive(body, refresh);
     bindSearchOpen(body, refresh);
-    return view("Goal Center", body);
+    return view("Goals", body);
   }
 };

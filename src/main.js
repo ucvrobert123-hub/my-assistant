@@ -15,9 +15,11 @@ import { progressJournalView } from "./ui/views/progressJournalView.js";
 import { habitsView } from "./ui/views/habitsView.js";
 import { milestonesView } from "./ui/views/milestonesView.js";
 import { realityView } from "./ui/views/realityView.js";
-import { openOverlay } from "./ui/components/overlay.js";
-import { h } from "./ui/views/shared.js";
-import { mountShell } from "./ui/shell.js";
+import { moreView } from "./ui/views/moreView.js";
+import { hydrateIcons } from "./ui/components/kit_signature.js";
+import { mountShell, openCommandCenter, openQuickAdd } from "./ui/shell.js";
+import { installShortcuts } from "./ui/shortcuts.js";
+import { readPrefs } from "./core/prefs.js";
 import { retireObsoleteAiData } from "./core/ai-retire.js";
 import { resolvedTheme, setThemePreference, startTheme } from "./core/theme.js";
 import { ensureOwner, paintOwner } from "./core/owner.js";
@@ -39,26 +41,36 @@ const routes = Object.freeze({
   [progressJournalView.id]: progressJournalView,
   [habitsView.id]: habitsView,
   [milestonesView.id]: milestonesView,
-  [realityView.id]: realityView
+  [realityView.id]: realityView,
+  [moreView.id]: moreView
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
-const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "shopping", "progress", "habits", "milestones", "reality"]);
+const PRIMARY = new Set(["dashboard", "finance", "planning", "health"]);
+const ROUTE_SPACE = Object.freeze({
+  dashboard: "today", finance: "money", planning: "plan", reminders: "plan", shopping: "plan", health: "health",
+  progress: "progress", habits: "progress", milestones: "progress", goals: "progress", review: "progress",
+  reality: "progress", journal: "progress", calendar: "progress", settings: "system", more: "system"
+});
 
-function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
+function updateNavigation(route, navLinks, shell) {
   for (const link of navLinks) {
+    const isActive = link.dataset.route === route.id || (link.id === "nav-more" && !PRIMARY.has(route.id));
+    link.classList.toggle("active", isActive);
+    if (link.dataset.route === route.id) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  for (const link of document.querySelectorAll(".sidebar-secondary-link[data-route]")) {
     const isActive = link.dataset.route === route.id;
     link.classList.toggle("active", isActive);
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  const more = document.getElementById("nav-more");
-  if (more) more.classList.toggle("active", SECONDARY.has(route.id));
-  for (const link of document.querySelectorAll(".sidebar-secondary-link[data-route]")) {
-    link.classList.toggle("active", link.dataset.route === route.id);
+  for (const label of document.querySelectorAll("#mobile-section-label, #desktop-section-label")) label.textContent = route.label;
+  if (shell) {
+    shell.dataset.activeRoute = route.id;
+    shell.dataset.space = ROUTE_SPACE[route.id] || "today";
   }
-  if (mobileSectionLabel) mobileSectionLabel.textContent = route.label;
-  if (shell) shell.dataset.activeRoute = route.id;
 }
 
 function renderView(route, contentContainer) {
@@ -73,57 +85,26 @@ function syncThemeControls() {
   const dark = resolvedTheme() === "dark";
   const toggle = document.getElementById("toggle-theme");
   if (toggle) {
-    toggle.textContent = dark ? "Light mode" : "Dark mode";
+    const label = toggle.querySelector(".toggle-theme__label");
+    if (label) label.textContent = dark ? "Light mode" : "Dark mode";
+    else toggle.textContent = dark ? "Light mode" : "Dark mode";
     toggle.setAttribute("aria-pressed", dark ? "true" : "false");
   }
 }
 
 async function initApp() {
+  hydrateIcons();
   startTheme();
   syncThemeControls();
   document.getElementById("toggle-theme")?.addEventListener("click", () => {
     setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
     syncThemeControls();
   });
+  addEventListener("my-assistant:theme", syncThemeControls);
   const shell = document.getElementById("app-shell");
   const contentContainer = document.getElementById("app-content");
-  const mobileSectionLabel = document.getElementById("mobile-section-label");
   const navLinks = Array.from(document.querySelectorAll(".nav-link[data-route]"));
   if (!contentContainer) throw new Error("Missing #app-content mount element.");
-  document.getElementById("nav-more")?.addEventListener("click", () => {
-    const progress = [
-      ["Progress Journal", "#/progress"],
-      ["Consistency", "#/habits"],
-      ["Milestones", "#/milestones"],
-      ["Reality Check", "#/reality"]
-    ];
-    const destinations = [
-      ["Shopping", "#/shopping"],
-      ["Reminders", "#/reminders"],
-      ["Timeline", "#/journal"],
-      ["Goals", "#/goals"],
-      ["Calendar", "#/calendar"],
-      ["Weekly Review", "#/review"],
-      ["Settings", "#/settings"]
-    ];
-    const links = (items) => h("div", { className: "shortcut-grid" }, ...items.map(([label, href]) =>
-      h("a", { className: "ghost-link", href, textContent: label })
-    ));
-    openOverlay("More", h("div", { className: "stack" },
-      h("p", { className: "section-heading", textContent: "Personal progress" }),
-      links(progress),
-      h("p", { className: "section-heading", textContent: "Everything else" }),
-      links(destinations),
-      h("button", {
-        type: "button", className: "btn",
-        textContent: resolvedTheme() === "dark" ? "Use light mode" : "Use dark mode",
-        onclick: () => {
-          setThemePreference(resolvedTheme() === "dark" ? "light" : "dark");
-          syncThemeControls();
-        }
-      })
-    ), undefined, { kind: "menu" });
-  });
   let router = null;
   // A newer app version may upgrade the database from another tab while this one is open.
   addEventListener(TOO_NEW_EVENT, () => { router?.stop(); showDatabaseTooNew(databaseTooNew()); });
@@ -134,12 +115,14 @@ async function initApp() {
     return;
   }
   let currentRoute = DEFAULT_ROUTE;
+  const startRoute = readPrefs().startRoute;
+  if (!location.hash && startRoute !== DEFAULT_ROUTE && routes[startRoute]) history.replaceState(null, "", `#/${startRoute}`);
   router = createRouter({
     routes,
     defaultRoute: DEFAULT_ROUTE,
     onRouteChange(route, { isInitial }) {
       currentRoute = route.id;
-      updateNavigation(route, navLinks, mobileSectionLabel, shell);
+      updateNavigation(route, navLinks, shell);
       renderView(route, contentContainer);
       if (!isInitial) window.scrollTo({ top: 0, behavior: "auto" });
     }
@@ -147,6 +130,7 @@ async function initApp() {
   document.querySelector(".skip-link")?.addEventListener("click", (e) => { e.preventDefault(); contentContainer.focus(); });
   router.start();
   mountShell({ getRoute: () => currentRoute });
+  installShortcuts({ openSearch: openCommandCenter, openQuick: openQuickAdd });
   paintOwner();
   ensureOwner().then((owner) => paintOwner(owner.name)).catch(() => paintOwner());
   retireObsoleteAiData().catch(() => {});

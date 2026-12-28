@@ -9,21 +9,22 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 const LEADS = {
-  Dashboard: "Goals, food, spending, and what is due today.",
-  Finance: "Accounts, spending, debts, and savings in one place.",
+  Today: "What needs you today, across every part of your life.",
+  Money: "Accounts, spending, debts, and savings in euro. Older lei records stay as they were.",
   Health: "Weight, nutrition, and training recorded on this device.",
-  "Goal Center": "Personal goals, savings targets, and remaining obligations.",
-  "Weekly Review": "Ten slides built from this week’s stored records.",
-  "Activity Calendar": "Days with records, shown without treating missing data as inactivity.",
+  Goals: "Personal goals, savings targets, and the tasks that move them.",
+  "Weekly Review": "Slides built from this week’s stored records.",
+  Calendar: "Days with records, shown without treating missing data as inactivity.",
   "Life Timeline": "A chronological record of activity across every module.",
-  "Progress Journal": "Achievements, reflections, and important moments, recorded as they happen.",
-  Consistency: "Habits measured against the rhythm you chose. Missed days are not failures.",
+  Journal: "Achievements, reflections, and important moments, recorded as they happen.",
+  Habits: "Habits measured against the rhythm you chose. Missed days are not failures.",
   Milestones: "The big goals and what you have already reached.",
   "Reality Check": "What your stored records actually show, with their period and source.",
-  "Settings & Backup": "Local backup, restore, and notification controls.",
+  "Settings & Backup": "Local backup, restore, preferences, and notification controls.",
   Reminders: "One-time and recurring reminders stored on this device.",
-  Planning: "Tasks, priorities, and routines for the days ahead.",
-  Shopping: "Lists, templates, and optional Finance recording after you confirm."
+  Plan: "Tasks and reminders by day, with priorities and repeats.",
+  Shopping: "Lists, templates, and optional Money recording after you confirm.",
+  More: "Every part of My Assistant, with what is waiting in each."
 };
 export const view = (title, ...children) =>
   h("section", { className: "view" }, h("header", { className: "view-header" },

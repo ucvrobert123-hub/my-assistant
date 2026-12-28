@@ -16,9 +16,39 @@ export function fromIso(value) {
   return new Date(y, m - 1, d, 12);
 }
 
+// Day arithmetic on plain calendar numbers (days since 1970-01-01 in the proleptic Gregorian
+// calendar). It never touches a time zone, so it gives the same result as the local-noon
+// Date path in every zone, and it is many times faster on long habit histories.
+function dayNumber(value) {
+  const s = String(value);
+  if (s.length !== 10 || s[4] !== "-" || s[7] !== "-") return null;
+  const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d) || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const yy = m <= 2 ? y - 1 : y;
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+function fromDayNumber(n) {
+  const z = n + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  const y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+  return `${String(y).padStart(4, "0")}-${pad2(m)}-${pad2(d)}`;
+}
+
 export function isValidIso(value) {
   if (!ISO.test(String(value || ""))) return false;
-  return toIso(fromIso(value)) === value;
+  const n = dayNumber(value);
+  return n != null && fromDayNumber(n) === value;
 }
 
 export function requireIso(value, label = "date") {
@@ -27,6 +57,8 @@ export function requireIso(value, label = "date") {
 }
 
 export function addDays(value, days) {
+  const n = dayNumber(value);
+  if (n != null && Number.isInteger(days)) return fromDayNumber(n + days);
   const d = fromIso(value);
   return toIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 12));
 }
@@ -40,11 +72,18 @@ export function addMonths(value, months) {
 
 /** Whole calendar days from `a` to `b` (positive when b is later). */
 export function daysBetween(a, b) {
+  const na = dayNumber(a), nb = dayNumber(b);
+  if (na != null && nb != null) return nb - na;
   return Math.round((fromIso(b) - fromIso(a)) / 86400000);
 }
 
 /** Monday = 0 … Sunday = 6. */
-export const weekday = (value) => (fromIso(value).getDay() + 6) % 7;
+export const weekday = (value) => {
+  const n = dayNumber(value);
+  // 1970-01-01 was a Thursday (Monday-based index 3).
+  if (n != null) return (((n + 3) % 7) + 7) % 7;
+  return (fromIso(value).getDay() + 6) % 7;
+};
 
 export const weekStart = (value) => addDays(value, -weekday(value));
 
