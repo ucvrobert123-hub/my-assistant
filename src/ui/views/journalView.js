@@ -8,17 +8,18 @@ import { bindSearchOpen, queueSearchOpen, takeSearchOpen } from "../../search/pe
 import { loadingState } from "../components/kit_signature.js";
 import { setChildren } from "../progress/parts.js";
 import { foldText, matchesWords } from "../../progress/store.js";
+import { formatDay, formatMonth, weekStart, isValidIso, fromIso } from "../../progress/dates.js";
+
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
+const SPACE = { Finance: "money", Shopping: "money", Food: "health", Health: "health", Workouts: "health", Goals: "progress", Milestones: "progress", Journal: "progress", Reminders: "plan", Planning: "plan" };
+const AREA_LABEL = { Finance: "Money", Planning: "Plan" };
 
 function groupKey(dateStr, mode) {
+  if (!isValidIso(dateStr)) return "Undated";
   if (mode === "year") return dateStr.slice(0, 4);
-  if (mode === "month") return dateStr.slice(0, 7);
-  if (mode === "week") {
-    const d = new Date(`${dateStr}T12:00:00`);
-    const day = (d.getDay() + 6) % 7;
-    d.setDate(d.getDate() - day);
-    return `Week of ${d.toLocaleDateString("en-CA")}`;
-  }
-  return dateStr;
+  if (mode === "month") return formatMonth(dateStr);
+  if (mode === "week") return `Week of ${formatDay(weekStart(dateStr))}`;
+  return `${WEEKDAY.format(fromIso(dateStr))}, ${formatDay(dateStr)}`;
 }
 
 function openIn(kind, id, hash) {
@@ -35,7 +36,7 @@ export const journalView = {
       const data = await loadJournalData();
       const all = events(data).sort((a, b) => b.date.localeCompare(a.date));
       const search = input("search", "Search timeline");
-      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Journal", "Reminders", "Planning"].map((d) => [d, d]));
+      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Journal", "Reminders", "Planning"].map((d) => [d, AREA_LABEL[d] || d]));
       const grouping = select("group", "Group by", [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]]);
       const period = periodPicker(() => draw());
       const list = h("div", { className: "stack" });
@@ -43,10 +44,10 @@ export const journalView = {
       function openDetail(ev) {
         if (ev.domain === "Journal") return openIn("journal", ev.id, "#/progress");
         if (ev.domain === "Milestones") return openIn("milestone", ev.id, "#/milestones");
-        openOverlay(`${ev.domain} · ${ev.date}`, h("div", { className: "stack" },
+        openOverlay(`${AREA_LABEL[ev.domain] || ev.domain} · ${formatDay(ev.date) || ev.date}`, h("div", { className: "stack" },
           h("h3", { className: "panel__title", textContent: ev.title }),
           h("p", { textContent: ev.detail || "No additional details." }),
-          h("p", { className: "kpi-sub", textContent: `Recorded on ${ev.date}` })
+          h("p", { className: "kpi-sub", textContent: `Dated ${formatDay(ev.date) || ev.date}` })
         ));
       }
 
@@ -73,18 +74,19 @@ export const journalView = {
           nodes.push(h("section", { className: "panel timeline-group" },
             h("div", { className: "timeline-group__header" },
               h("h2", { className: "section-heading", textContent: k }),
-              h("span", { className: "kpi-sub", textContent: `${items.length} events` })
+              h("span", { className: "kpi-sub", textContent: `${items.length} ${items.length === 1 ? "event" : "events"}` })
             ),
             ...items.slice(0, 60).map((ev) => h("button", {
-              type: "button", className: "timeline-item", onclick: () => openDetail(ev)
+              type: "button", className: "timeline-item", "data-space": SPACE[ev.domain] || "system", onclick: () => openDetail(ev)
             },
               h("div", { className: "timeline-item__meta" },
-                h("span", { className: "badge-domain", textContent: ev.domain }),
-                h("span", { textContent: ev.date })
+                h("span", { className: "badge-domain", textContent: AREA_LABEL[ev.domain] || ev.domain }),
+                grouping.value === "day" ? null : h("span", { textContent: formatDay(ev.date) || ev.date })
               ),
-              h("strong", { textContent: ev.title }),
+              h("strong", { textContent: ev.title.charAt(0).toUpperCase() + ev.title.slice(1) }),
               ...(ev.detail ? [h("span", { className: "kpi-sub", textContent: ev.detail })] : [])
-            ))
+            )),
+            items.length > 60 ? h("p", { className: "kpi-sub", textContent: `Showing 60 of ${items.length}. Narrow the period or search to see the rest.` }) : null
           ));
         }
         list.replaceChildren(...nodes);
@@ -97,14 +99,10 @@ export const journalView = {
       const pending = takeSearchOpen(["journal"]);
       if (pending) openIn("journal", pending.id, "#/progress");
       setChildren(body, 
-        h("div", { className: "panel stack-xs" },
-          h("h2", { className: "section-heading", textContent: "Journal" }),
-          h("p", { className: "kpi-sub", textContent: "Journal entries, including notes written before Personal OS, are written and edited in the Progress Journal. They still appear here in the timeline." }),
-          h("div", { className: "row row--plain" }, h("a", { className: "ghost-link", href: "#/progress", textContent: "Open Progress Journal" }))
-        ),
-        h("div", { className: "panel" },
-          h("div", { className: "row" }, labeled(search, "Search"), labeled(domain, "Area"), labeled(grouping, "Group by")),
-          period.element
+        h("div", { className: "panel stack" },
+          h("div", { className: "filter-grid" }, labeled(search, "Search"), labeled(domain, "Area"), labeled(grouping, "Group by")),
+          period.element,
+          h("p", { className: "kpi-sub" }, "Everything you recorded, by date. Journal entries are written and edited in the ", h("a", { href: "#/progress", textContent: "Journal" }), ".")
         ),
         list
       );

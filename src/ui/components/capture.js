@@ -95,6 +95,7 @@ export function captureBox({ placeholder = "Add a task, reminder or expense…",
   const form = h("form", { className: "capture", ariaLabel: label },
     h("div", { className: "capture__row" }, field, submit), preview, money);
   field.addEventListener("input", () => { if (!field.value.trim()) forced = ""; paint(); });
+  field.addEventListener("focus", () => { finance = null; });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const parsed = paint();

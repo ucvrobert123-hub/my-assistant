@@ -73,7 +73,7 @@ export const shoppingView = () => section(async (refresh) => {
         await checkout(id, data);
       }, refresh)));
   } else if (bought.length && !eurAccounts.length) {
-    parts.push(h("p", { className: "warning", textContent: "Add a EUR account in Finance before recording a purchase." }));
+    parts.push(h("p", { className: "warning", textContent: "Add a EUR account in Money before recording a purchase." }));
   }
   const groups = new Map();
   for (const item of open) groups.set(item.category, [...(groups.get(item.category) || []), item]);
@@ -117,7 +117,7 @@ export const shoppingRouteView = {
     return h("section", { className: "view" },
       h("header", { className: "view-header" },
         h("h1", { className: "view-title", textContent: "Shopping" }),
-        h("p", { className: "view-lead", textContent: "Lists, templates, and optional EUR Finance recording after you confirm." })
+        h("p", { className: "view-lead", textContent: "Lists, templates, and optional EUR spending records after you confirm." })
       ),
       shoppingView());
   }

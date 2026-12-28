@@ -220,7 +220,12 @@ export const dashboardView = {
           if (!sections[id]) continue;
           (MAIN.has(id) ? main : side).append(sections[id]());
         }
-        setChildren(body, order.includes("capture") ? capture : null, h("div", { className: "today-grid" }, main.childElementCount ? main : null, side.childElementCount ? side : null));
+        const grid = h("div", { className: "today-grid" }, main.childElementCount ? main : null, side.childElementCount ? side : null);
+        // Redraws leave the capture box in place, so typing there keeps focus and text when data changes.
+        if (order.includes("capture") && body.firstElementChild === capture) {
+          while (capture.nextSibling) capture.nextSibling.remove();
+          body.append(grid);
+        } else setChildren(body, order.includes("capture") ? capture : null, grid);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }

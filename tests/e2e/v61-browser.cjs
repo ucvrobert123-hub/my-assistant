@@ -264,7 +264,7 @@ async function restoreFlow(browser, record) {
   await review.waitFor();
   await pause(page, RECORD ? 1500 : 100);
   const reviewText = await review.innerText();
-  check("restore review names the backup's app and database version", /by My Assistant v6\.1, database version 4/.test(reviewText), reviewText);
+  check("restore review names the backup's app and database version", /by My Assistant v7\.0, database version 4/.test(reviewText), reviewText);
   check("restore review compares areas and flags losses", /Journal entries\s+3\s+2 \(1 fewer\)/.test(reviewText) && /Milestones\s+1\s+0 \(1 fewer\)/.test(reviewText) && /more records than the backup in: journal entries, milestones/.test(reviewText), reviewText);
   await shot(page, "restore-review");
   await axeScan(page, "restore review dialog", "dialog[open]");

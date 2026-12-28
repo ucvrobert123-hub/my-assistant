@@ -133,7 +133,7 @@ export const goalCenterView = {
           h("p", { textContent: `${formatAmount(left, d.currency)} remaining` })));
       }
       if (cards.length === 1) {
-        cards.push(emptyState({ title: "No goals yet", description: "Add a personal goal, or create a savings goal or debt in Finance.", actionLabel: "Add personal goal", onAction: () => document.querySelector(".view .btn--primary")?.click() }));
+        cards.push(emptyState({ title: "No goals yet", description: "Add a personal goal, or create a savings goal or debt in Money.", actionLabel: "Add personal goal", onAction: () => document.querySelector(".view .btn--primary")?.click() }));
       }
       const [toolbar, ...rest] = cards;
       body.replaceChildren(toolbar, rest.length && !rest[0].classList.contains("empty-card") ? h("div", { className: "bento-grid" }, ...rest) : rest[0]);
