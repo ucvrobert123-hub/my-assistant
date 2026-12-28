@@ -1,4 +1,4 @@
-# Personal OS (v6.0)
+# Personal OS (v6.0, corrected in v6.1)
 
 Four modules that record progress over time: Progress Journal, Consistency, Milestones, and Reality Check. Everything stays in this browser's IndexedDB. There is no login, no AI, and no external service. Nothing is pre-filled: every number on these screens comes from records the owner entered.
 
@@ -95,6 +95,18 @@ Field details are in `DATA_MODEL.md`.
 - Validation also checks the new records: journal titles and dates, habit names, start dates and frequencies, that every completion belongs to a habit in the same file, and milestone titles and statuses.
 - V5.10 cannot restore a version 4 backup. It rejects it as an unsupported version without changing anything.
 
+## Changes in v6.1
+
+- Newer data is never touched. A database or backup from a newer version is refused with a plain message, and nothing is deleted, upgraded, or rewritten. See "Newer database guard" in `ARCHITECTURE.md`. V5.10 and older lack this guard: they show a raw storage error on a version 4 database, without changing it.
+- Restore shows a review of records on this device and in the backup for each area before anything is replaced. It downloads a safety copy first. Empty, truncated, foreign, newer, and damaged files are refused with a message that stays on screen.
+- Progress Journal: editing an entry keeps its date. Optional fields are collapsed until needed. Search ignores diacritics and word order.
+- Consistency: a habit's start date cannot be moved past its first recorded completion; the form names that date. The form explains each frequency. Months before the habit started show "–" instead of 0%.
+- Milestones: status labels on every card, filters (Active, Completed, Paused, Cancelled, All), and the All list grouped by status. A completed numeric milestone keeps its value at completion. Future completion dates are refused.
+- Reality Check: the month-to-date finance comparison uses the same number of days in each month. Habit observations name the real start date when a habit began inside the period. "How this is calculated" explains each rule.
+- Other open tabs refresh after a change. The open screen refreshes when the day changes.
+- Large histories: see "Performance (v6.1)" in `ARCHITECTURE.md`.
+- Accessibility: chart labels, sidebar group labels, and the sidebar footer meet AA contrast in Light. The desktop header is a `header` landmark.
+
 ## Code layout
 
 | Path | Role |
@@ -118,9 +130,28 @@ Serve the repository: `python3 -m http.server 8765 --bind 127.0.0.1`, then:
 - `http://127.0.0.1:8765/tests.html`: the existing suite. Its live probes use this origin's database and restore it afterwards, as before.
 - `http://127.0.0.1:8765/tests-personal-os.html`: the Personal OS suite. It only opens temporary databases named `my-assistant-test-…`, deletes them at the end, and never opens `my-assistant-db`. It covers dates, statistics, Reality Check, validation, migration from a V5.10-shaped database (including an injected failure), journal, habit and milestone data, search, and backup (including a real encrypted V5.10 backup in `tests/fixtures/v5.10-backup.json`, password `fixture-pass-2026`).
 
-Headless scripts in `tests/e2e/` need Playwright (`NODE_PATH=<folder with playwright>/node_modules node <script>`):
+- `http://127.0.0.1:8765/tests-v61.html`: the v6.1 suite. It covers downgrade protection, the data-format record, backup refusals and review summaries, and the journal, habit, milestone, Reality Check, search, cross-tab, and performance corrections. It also uses only `my-assistant-test-…` databases.
 
-- `run-suites.cjs` runs both pages, the Personal OS suite in four time zones.
+Headless scripts in `tests/e2e/` need Playwright, and `v61-browser.cjs` also needs axe-core. One-time setup:
+
+```
+mkdir -p /tmp/pw && cd /tmp/pw && npm install playwright@1.49.1 axe-core@4.10.2
+npx playwright@1.49.1 install ffmpeg      # only for RECORD=<folder> videos
+```
+
+Run each script with `NODE_PATH=/tmp/pw/node_modules node tests/e2e/<script>`:
+
+- `run-suites.cjs` runs `tests.html` once, and `tests-personal-os.html` and `tests-v61.html` in four time zones each.
+- `v61-browser.cjs` checks the following in real headless Chrome:
+  - a version 5 database blocks the app and stays unchanged;
+  - the real V5.10 code opened on v6.1 data leaves it intact;
+  - the full restore flow, including refusals;
+  - cross-tab refresh and Finance paging;
+  - phone and desktop layouts in portrait and landscape;
+  - axe-core scans in Light and Dark.
+
+  The V5.10 setup is in the script header. `SHOTS=<folder>` saves screenshots and `RECORD=<folder>` saves videos.
+- `perf-v61.cjs` seeds 6,408 finance operations, 3,000 journal entries, 100 habits, 10,000 completions, and 500 milestones. It times every screen, a cold start, four searches, and backup build, encryption, and decryption. It exits 1 if a screen exceeds 2 s.
 - `personal-os-ui.cjs` walks every new screen at 390×844 and 1280×800: empty states, create, edit, delete, filters, two-tap Search, Dashboard, Light, Dark, and System, horizontal overflow, console errors.
 - `v510-upgrade.cjs` opens the real V5.10 code (commit `bcadbb6`), records data and exports a backup with it, then opens v6.0 on the same origin and checks the upgrade.
 - `perf.cjs` loads 3,000 journal entries, about 5,200 completions, and 150 milestones and times every screen.
@@ -131,6 +162,7 @@ Each script uses a fresh temporary browser profile.
 
 - Reminder notices are in-app and appear when the app is open or next opened. There is no background push.
 - Images are stored inside IndexedDB and backups. Many photos make backups larger.
-- Statistics are recomputed when a screen renders. With several years of data this measured under 300 ms per screen. Much larger histories may need cached summaries later.
-- Downgrading to V5.10 after the upgrade is not supported, and V5.10 cannot restore v6.0 backups.
+- Statistics are recomputed when a screen renders. With the v6.1 load set, screens took about 0.3 to 2.3 s on a shared 4-core test machine. Milestones with 500 cards was the slowest and sometimes went over 2 s. Much larger histories may need cached summaries later.
+- Changing a habit's frequency recalculates its whole history with the new frequency. Earlier periods are not kept under the old rule.
+- Downgrading to V5.10 after the upgrade is not supported, and V5.10 cannot restore v6.0 or v6.1 backups. V5.10 shows a raw storage error instead of the v6.1 explanation, but it does not change the data.
 - Reality Check compares like-for-like periods only. A new user sees observations without comparisons until enough history exists.

@@ -126,3 +126,38 @@ Why: the app tracked money, health, and plans, but not progress over time. Perso
 - Life Timeline groups by local date instead of UTC
 - `tests-personal-os.html` with temporary databases; `tests/e2e/` scripts for suites, UI, real V5.10 upgrade, and load; real V5.10 encrypted backup fixture
 - Cache bumped to `my-assistant-v6.0`
+
+## 2026-12-28 — Version 6.1 quality cycle
+
+Why: before more features, newer data had to be impossible to damage, restores had to be reviewable, and the Personal OS results, search, and large histories had to be correct and fast. No new features, no AI, no login. EUR stays the only currency for new money.
+
+Started from `main` at `99f1dd3` (V6.0). Database version stays `4`.
+
+- `b335ee3`, newer-database guard:
+  - `src/core/version.js`;
+  - `DatabaseTooNewError`, `probeDatabase`, the `app:schema` data-format check, and the 5 s blocked-open wait in `src/core/db/client.js`;
+  - the block screen in `src/ui/compatibility.js`, called from `src/main.js`.
+- `b13d509`, restore:
+  - newer, empty, truncated, foreign, duplicate, and invalid backups refused with plain messages (`src/core/backup/validation.js`, `backup.js`);
+  - `appVersion` in backups;
+  - the review dialog `src/ui/restoreReview.js`;
+  - the safety copy before replacing (`src/ui/views/settingsView.js`).
+- `b08e391`: refresh across tabs on the `my-assistant-data` BroadcastChannel (`src/core/events.js`), and when the day changes (`src/core/live.js`).
+- `f4c056a`: search folds diacritics (`foldText`) and drops stale results (`src/ui/shell.js`); editing a journal entry keeps its date.
+- `8724cb7`, corrections and clearer forms and status:
+  - habits: start date not after recorded completions; frequency hint; "–" before the start;
+  - milestones: `completedValue`, future dates refused, start moved back on an earlier completion, status labels, filters, and grouping;
+  - Reality Check: like-for-like month-to-date and "How this is calculated";
+  - Progress Journal: optional fields collapsed.
+- `3f890e1`: every search screen matches all words in any order (`matchesWords`).
+- `aa157ee`: `tests-v61.html`, run in four time zones by `tests/e2e/run-suites.cjs`.
+- `e28438b`, performance with unchanged results:
+  - Life Timeline indexes rows by operation (`src/journal/journal.js`);
+  - Finance shows 100 transactions per page (`src/ui/views/financeView.js`);
+  - cached completion grouping (`src/progress/consistency.js`);
+  - one record read per Search panel (`src/commands/registry.js`);
+  - first rule check when idle (`src/ui/shell.js`).
+- `e04a810`: AA contrast for chart, sidebar, and footer labels in Light; the desktop header is a `header` landmark.
+- `eebae4a`: `tests/e2e/v61-browser.cjs` (real-browser guard, V5.10, restore, tabs, paging, layouts, axe) and `tests/e2e/perf-v61.cjs`.
+- `23f7008`: restore refusal messages are styled as warnings and scrolled into view.
+- Cache bumped to `my-assistant-v6.1`.

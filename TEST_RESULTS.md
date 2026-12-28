@@ -1,5 +1,79 @@
 # Test Results
 
+## v6.1 quality cycle
+
+Date: 2026-12-28  
+Build: v6.1 (`main`, cache `my-assistant-v6.1`)  
+Environment: headless Chrome driven by Playwright 1.49.1 and axe-core 4.10.2 on a shared 4-core Linux VM. The app was served at `http://127.0.0.1:8765/`, and V5.10 at `http://127.0.0.1:8766/v510` on the same origin as v6.1. Every run used a fresh temporary browser profile and `my-assistant-test-…` databases. No real browser data was opened.
+
+| Command | Result |
+| --- | --- |
+| `node tests/e2e/run-suites.cjs`: `tests.html` (unchanged) | 60 passed, 0 failed |
+| the same run: `tests-personal-os.html` (unchanged), in each of Europe/Bucharest, UTC, Pacific/Kiritimati, and America/Los_Angeles | 161 passed, 0 failed |
+| the same run: `tests-v61.html` (new), in the same four zones | 84 passed, 0 failed |
+| `node tests/e2e/personal-os-ui.cjs` (unchanged) | 112 passed, 0 failed |
+| `node tests/e2e/v510-upgrade.cjs` (real V5.10 `bcadbb6`, then the current build) | 14 passed, 0 failed |
+| `node tests/e2e/v61-browser.cjs` (new) | 98 passed, 0 failed |
+| `node tests/e2e/perf.cjs` (V6.0 load set) | all screens under 2 s |
+| `node tests/e2e/perf-v61.cjs` (new, larger load set) | exit 1: one screen over 2 s in the last run, see below |
+
+Every command was run as `NODE_PATH=/tmp/pw/node_modules node …`.
+
+`v61-browser.cjs` checks:
+
+- Newer database (version 5), at 390×844 and 1440×900:
+  - the block screen appears with no navigation;
+  - it names both versions and says nothing changed;
+  - it does not scroll sideways, and changing the address opens nothing;
+  - axe finds nothing;
+  - the database keeps its version, stores, and every record.
+- Real V5.10 on a v6.1 database: it shows "Storage error: The requested version (3) is less than the existing version (4)." It changes nothing, and v6.1 opens the same records afterwards.
+- Restore:
+  - a newer backup is refused before the password;
+  - a truncated file gets a plain message;
+  - the refusal is on screen as a warning;
+  - the review names the backup's app and database version and lists records for each area;
+  - cancelling changes nothing;
+  - the safety copy is a password-protected backup of the device;
+  - the device then holds exactly the backup.
+- Two tabs: a journal entry and a habit saved in one tab appear in the other.
+- Finance with a long history: the first 100 transactions are shown, Show more reveals the rest, and search reaches and opens older rows.
+- Layouts at 390×844, 844×390, 820×1180, and 1440×900:
+  - no sideways scrolling;
+  - no `null`, `undefined`, or `NaN` text;
+  - all 10 dashboard links open their own screen;
+  - search without diacritics finds Romanian text, and Enter opens the first result;
+  - no console errors.
+- axe-core in Light and Dark, at phone and desktop width:
+  - Dashboard, Progress Journal, Consistency, Milestones, Reality Check, Settings, and the habit form show no serious or critical issues;
+  - forms open with the first field focused.
+
+### Load (`perf-v61.cjs`)
+
+Seeded: 6,408 operations, 6,007 ledger rows, 401 savings allocations, 3,000 journal entries, 100 habits, 10,000 completions, and 500 milestones. Each screen is timed after the app has settled, with a 2 s limit.
+
+| | V6.0 code, same data | v6.1, last run | v6.1, run before |
+| --- | --- | --- | --- |
+| Finance | 7.1 s | 1.2 s | 1.4 s |
+| Dashboard | 3.9 s | 1.5 s | 3.5 s |
+| Progress Journal | 3.4 s | 1.2 s | 1.0 s |
+| Life Timeline | 2.3 s | 1.0 s | 1.0 s |
+| Milestones | — | 2.3 s | 1.1 s |
+| Consistency | — | 1.5 s | 2.3 s |
+| Reality Check | — | 1.7 s | 2.3 s |
+| Searches | 1.5–3.0 s | 0.8–1.0 s | 1.3–1.6 s |
+| Cold start to Dashboard | — | 1.1 s | 1.5 s |
+
+The two v6.1 runs used the same code and data. Timings on this shared VM vary by up to 2× between runs, and the load average stayed around 3.4 on 4 cores with no other test running. Each run had one to three screens just over 2 s, and the slow screens changed between runs. Backup of the full set: 6.3 MB; building it took 0.8–1.0 s, encrypting 0.7–0.9 s, and decrypting and validating 1.2–1.6 s. The 2 s limit was kept rather than raised.
+
+`perf.cjs` (V6.0 load set), two runs each on the same VM: V6.0 code 0.27–1.75 s and v6.1 0.28–1.23 s per screen. Both were under 2 s, with no regression. v6.1 finds 12 search results where V6.0 found 4, because accented and unaccented spellings now match.
+
+### Fixed in the test runs themselves
+
+The V6.0 report recorded 161/161 in four zones. Running the unchanged V6.0 code here three times crashed the suite twice with "Another My Assistant tab is still using the older database". The browser reports a "blocked" open even for connections that are already closing. v6.1 waits 5 s before reporting a block, and four full runs after the change, and every run since, were clean.
+
+## v6.0 Personal OS
+
 Date: 2026-12-28  
 Build: v6.0 Personal OS  
 Environment: headless Chrome driven by Playwright 1.49.1, app served at `http://127.0.0.1:8765/`, fresh temporary browser profile for every run.  

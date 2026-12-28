@@ -25,7 +25,7 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Backup and restore | TESTED | Invalid file rejected; restore recovered checkout state; failed restore rolled back; v5.6 exports are password protected |
 | Responsive layout | TESTED | Nine required viewports, 11 modules, no horizontal overflow |
 | Appearance | TESTED | Light, Dark, or System; stored on this device |
-| PWA cache | IMPLEMENTED | Cache name `my-assistant-v6.0`; network-first; new modules listed for offline use |
+| PWA cache | IMPLEMENTED | Cache name `my-assistant-v6.1`; network-first; new modules listed for offline use |
 | Available EUR | TESTED | Finance shows unallocated EUR after savings allocations |
 | Native Android package | NOT STARTED | No APK or Play package was built |
 | Progress Journal | TESTED | Create, edit, delete, filters, insights, links, images; notes from before v6.0 shown and moved on edit |
@@ -37,3 +37,9 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Habit reminders | TESTED | In-app notice after the habit's reminder time on scheduled days; toggle in Settings |
 | Database version 4 | TESTED | Real V5.10 database upgraded with every record kept; injected failure rolled back to version 3 |
 | Backup v6.0 | TESTED | New stores exported and restored; real V5.10 encrypted backup restores with new stores empty |
+| Newer database guard (v6.1) | TESTED | Version 5 database blocked in a real browser and left unchanged; newer data format refused; V5.10 lacks the guard but leaves v6.1 data unchanged |
+| Restore review (v6.1) | TESTED | Newer, truncated, and foreign files refused; per-area review; cancel changes nothing; safety copy, then exact replace |
+| Cross-tab refresh (v6.1) | TESTED | Journal entry and habit saved in one tab appear in the other |
+| Search folding (v6.1) | TESTED | Diacritics and word order ignored in Search, journal, finance, and timeline searches |
+| Large histories (v6.1) | TESTED | 6,408 operations, 3,000 entries, 10,000 completions, 500 milestones; most screens 1–2 s on a shared VM, some runs just over 2 s |
+| Accessibility (v6.1) | TESTED | axe-core: no serious or critical issues on main screens in Light and Dark, phone and desktop |

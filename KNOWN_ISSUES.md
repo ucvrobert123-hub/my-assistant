@@ -13,11 +13,34 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## v6.1
+
+- V5.10 and older releases have no newer-database guard. They cannot be changed now. Opened on a version 4 database, V5.10 shows "Storage error: The requested version (3) is less than the existing version (4)." instead of an explanation. It changes nothing; this was checked with the real V5.10 code. v6.1 and later refuse newer databases and backups with a plain message.
+- Changing a habit's frequency recalculates its whole history with the new frequency.
+- After every write, the rules engine still reads every store again. This is fine at the tested sizes, but it is the next thing to cache if very large histories feel slow.
+- On a shared 4-core test VM, with 6,408 operations, 3,000 entries, 10,000 completions, and 500 milestones, screens took 0.3–2.3 s, and one to three screens per run went just over 2 s. Milestones with 500 cards is the heaviest screen. See `TEST_RESULTS.md`.
+- On desktop windows about 800 px tall, the sidebar scrolls with the page. This is the existing layout.
+- The Windows local clone and the Desktop copy (`C:\Users\Fasswhole\…`) could not be reached from the cloud environment and were not synced. Pull `main` to update them.
+
+## Resolved in v6.1
+
+- V6.0 showed the raw IndexedDB error on a newer database. It checked a backup's version only after the password and decryption, and only by database version. v6.1 shows a block screen, refuses newer backups before the password, and also checks the data-format record.
+- Restore replaced records without showing what would be lost. It now shows a per-area review and downloads a safety copy first.
+- A tab kept showing old data after another tab changed it.
+- Search needed exact diacritics and word order ("intalnire banca" did not find "Întâlnire la bancă").
+- Editing a journal entry could reset its date.
+- A habit's start date could be moved after its recorded completions.
+- A completed numeric milestone changed when its linked source changed later. Completing with a date before the start date failed.
+- Reality Check compared a partial month with a full month, and dated habit periods from before the habit started.
+- Life Timeline took about 2 s to build with 6,000 ledger rows, and Finance took about 7 s to draw 6,400 transactions.
+- The Personal OS suite crashed intermittently on "blocked" database opens; this also affected V6.0.
+- Light-theme chart labels and sidebar labels were below AA contrast.
+
 ## Personal OS (v6.0)
 
 - Habit reminders are in-app notices. They appear while the app is open or when it is next opened, not as background push.
 - Journal images are stored inside IndexedDB and inside backups. Many photos make backups larger.
-- Statistics are recomputed on each render. A load test with 3,000 entries, about 5,200 completions, and 150 milestones stayed under 300 ms per screen.
+- Statistics are recomputed on each render. A load test with 3,000 entries, about 5,200 completions, and 150 milestones stayed under 300 ms per screen on the V6.0 test machine. On the v6.1 test VM, the same test took up to 1.9 s for both V6.0 and v6.1.
 - After the version 4 upgrade, V5.10 code cannot open the database, and V5.10 cannot restore v6.0 backups. Older backups restore in v6.0.
 - Reality Check shows comparisons only once records cover two complete periods of the same length.
 - The interface fonts are still loaded from Google Fonts, as in V5.10. All records stay on the device.

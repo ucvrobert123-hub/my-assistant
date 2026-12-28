@@ -1,7 +1,8 @@
 # Data Model
 
 Database: `my-assistant-db`  
-Version: `4` (v6.0 Personal OS)
+Version: `4` (v6.0 Personal OS; unchanged in v6.1)  
+Data format: `DATA_VERSION = 1` (`src/core/version.js`)
 
 ## Existing V4 stores
 
@@ -39,6 +40,16 @@ Relationships: completions point to their habit; journal entries hold links; mil
 - `owner` personal profile for Robert. Created automatically if missing. This is not a finance account.
 - existing `weight:*`, `goal:*`, `review:*`, `profile`
 - `journal:*` notes from before v6.0. They show as General notes in the Progress Journal and move into `journal_entries` when edited.
+- `app:schema` (reserved since v6.1). v6.1 does not write it. If a later version changes record shapes without raising the database version, it records `{ id: "app:schema", dataVersion }` here. v6.1 refuses to open a database, or restore a backup, whose `dataVersion` is above `1`.
+
+## Milestone fields added in v6.1
+
+- `completedValue` (numeric milestones) is the progress value recorded at completion. A later change in the linked source does not change a completed milestone. It is `null` for other milestones.
+- "Complete with date" moves `startDate` back when the chosen date is earlier. The edit form refuses a completion date before the start date. Both refuse future completion dates.
+
+## Backup file
+
+Format 1 (`{ app: "my-assistant", format: 1, dbVersion, appVersion, exportedAt, data, checksum }`) is wrapped by format 2 (PBKDF2-SHA-256 with 210,000 iterations and AES-GCM). Since v6.1, format 1 includes `appVersion`, and the format 2 wrapper repeats `dbVersion` and `appVersion` in clear text, so a newer backup is refused before the password is asked for. Older backups without `appVersion` are still accepted. Checksums are calculated for each `dbVersion`.
 
 ## Obsolete AI data
 
@@ -50,6 +61,7 @@ Existing `shopping_items` without `listId` are assigned to `list:default` when S
 
 ## Migration rules
 
+- A database above version 4, or with a newer `app:schema.dataVersion`, is never opened for writing, upgraded, deleted, or rewritten (v6.1 and later). V5.10 and older lack this guard. They stop with an IndexedDB "requested version is less than the existing version" error and leave the data unchanged.
 - Version 4 creates `journal_entries`, `habits`, `habit_completions`, and `milestones` with their indexes. It changes nothing else. A failed upgrade rolls back to version 3 with every record.
 - Version 3 creates missing stores only.
 - Existing records are preserved.

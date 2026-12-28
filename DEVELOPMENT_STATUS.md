@@ -1,7 +1,8 @@
 # Development Status
 
-- Version: 6.0 Personal OS
-- Branch: `main` (also pushed as `feature/personal-os-progress`)
+- Version: 6.1 (quality, reliability, and UX cycle on top of 6.0 Personal OS)
+- Branch: `main`
+- Previous: V6.0 at `99f1dd3`
 - Previous stable: V5.10 at `bcadbb61a93cda66dade94f800eabde563faa93f`
 - Recovery point: `recovery/v5.2-8df8d58` at `8df8d587cc0ffd20fa3290cf1afd408cba255ccc`
 - Local project: `C:\Users\Fasswhole\Documents\GitHub\my-assistant`
@@ -51,7 +52,8 @@
 - IndexedDB version 4 with four new stores; safe upgrade from V5.10 with rollback on failure
 - Backups include the new stores; V5.10 and older backups still restore
 - Personal OS test page with temporary databases, plus headless upgrade, UI, and load scripts in `tests/e2e/`
-- Service worker cache `my-assistant-v6.0`
+- Service worker cache `my-assistant-v6.1`
+- v6.1: newer database and backup guard, restore review with safety copy, cross-tab refresh, diacritic- and order-insensitive search, journal, habit, milestone, and Reality Check corrections, large-history performance, AA contrast fixes, `tests-v61.html`, `v61-browser.cjs`, and `perf-v61.cjs`
 
 ## Partial
 
@@ -62,4 +64,6 @@
 ## Not started or blocked
 
 - Native Android package
+- Newer-database guard in V5.10 and older (released versions cannot be changed)
+- Sync of the Windows local clone and Desktop copy (unreachable from the cloud environment)
 - Background push for habit reminders (needs a push server)
