@@ -34,16 +34,33 @@ export function isScheduled(habit, date) {
   return true;
 }
 
-/** Groups a habit's completions by date. */
-export function indexCompletions(completions, habitId) {
+function groupByDate(completions) {
   const map = new Map();
   for (const c of completions) {
-    if (habitId && c.habitId !== habitId) continue;
-    const list = map.get(c.date) || [];
-    list.push(c);
-    map.set(c.date, list);
+    const list = map.get(c.date);
+    if (list) list.push(c); else map.set(c.date, [c]);
   }
   return map;
+}
+
+// Screens ask for every habit's records in turn; grouping the whole array once keeps that linear.
+// Records are never edited in place, and an appended row changes the length, which rebuilds the cache.
+const grouped = new WeakMap();
+
+/** Groups a habit's completions by date. The returned map is shared and must not be changed. */
+export function indexCompletions(completions, habitId) {
+  if (!habitId) return groupByDate(completions);
+  let cached = grouped.get(completions);
+  if (!cached || cached.length !== completions.length) {
+    const byHabit = new Map();
+    for (const c of completions) {
+      const list = byHabit.get(c.habitId);
+      if (list) list.push(c); else byHabit.set(c.habitId, [c]);
+    }
+    cached = { length: completions.length, byHabit: new Map([...byHabit].map(([id, rows]) => [id, groupByDate(rows)])) };
+    grouped.set(completions, cached);
+  }
+  return cached.byHabit.get(habitId) || new Map();
 }
 
 const doneCount = (list = []) => list.filter((c) => c.status === "done").length;

@@ -88,31 +88,53 @@ export const COMMANDS = [
 
 const hit = (q, ...parts) => matchesWords(parts.filter((p) => p != null && p !== "").join(" "), q);
 const take = (rows, n = 6) => rows.slice(0, n);
+/** The first `n` rows that pass `test`, without testing or formatting the rest. */
+function firstMatches(rows, test, n = 6) {
+  const out = [];
+  for (const row of rows) {
+    if (!test(row)) continue;
+    out.push(row);
+    if (out.length === n) break;
+  }
+  return out;
+}
 const record = (kind, id, type, title, detail) => ({
   kind: "record", id, type, title, detail, label: `${type}: ${title}`,
   run: () => openSearchRecord(kind, id)
 });
 
-export async function searchCommands(query) {
+const loadSources = () => Promise.all([
+  loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
+  all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions"),
+  readStores(["journal_entries", "habits", "habit_completions", "milestones"])
+]);
+
+/**
+ * Searches commands and records. Pass the same `session` object for every query typed into one
+ * open search panel: records are read once per panel instead of on every keystroke. Nothing can
+ * write while the panel is open, so the copy stays current.
+ */
+export async function searchCommands(query, session = null) {
   const q = foldText(String(query || "").trim());
   const commands = COMMANDS.filter((c) => !q || matchesWords(`${c.label} ${c.keywords}`, q))
     .map((c) => ({ kind: "command", type: "Command", title: c.label, detail: "Action", label: c.label, run: c.run }));
   if (!q) return commands;
 
-  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress] = await Promise.all([
-    loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
-    all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions"),
-    readStores(["journal_entries", "habits", "habit_completions", "milestones"])
-  ]);
+  if (session && !session.sources) {
+    const loading = loadSources();
+    session.sources = loading;
+    loading.catch(() => { if (session.sources === loading) session.sources = null; });
+  }
+  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress] = await (session?.sources || loadSources());
   const habitsById = new Map(progress.habits.map((habit) => [habit.id, habit]));
   const entries = [...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)];
 
   const records = [
-    ...take(finance.operations.filter((op) => hit(q, op.description, op.type, op.occurredOn)).map((op) => {
+    ...firstMatches(finance.operations, (op) => hit(q, op.description, op.type, op.occurredOn)).map((op) => {
       const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
       const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
       return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
-    })),
+    }),
     ...take(finance.accounts.filter((account) => hit(q, account.name, account.currency, account.type)).map((account) =>
       record("account", account.id, "Account", account.name, `${account.currency}${account.archived ? " · archived" : ""}`))),
     ...take(finance.savings_goals.filter((goal) => hit(q, goal.name, goal.kind)).map((goal) =>

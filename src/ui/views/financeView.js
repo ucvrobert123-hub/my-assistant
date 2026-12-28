@@ -11,18 +11,30 @@ import { load, openAccount, post, reverse, correct, balance, move, adjust, addCa
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
-import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
+import { bindSearchOpen, peekSearchOpen, takeSearchOpen } from "../../search/pending.js";
 import { foldText, matchesWords } from "../../progress/store.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
 
-function operationAmount(data, op) {
-  const rows = data.ledger_transactions.filter((r) => r.operationId === op.id);
-  if (!rows.length) return null;
-  const currency = rows[0].currency;
-  const total = rows.reduce((s, r) => s + BigInt(r.amountMinor), 0n);
-  return { total, currency, account: data.accounts.find((a) => a.id === rows[0].accountId)?.name || "Account" };
+const ACTIVITY_PAGE = 100;
+
+/** Ledger rows grouped by operation, so each activity row costs one lookup instead of a full scan. */
+function activityIndex(data) {
+  const rowsByOp = new Map();
+  for (const r of data.ledger_transactions) {
+    const list = rowsByOp.get(r.operationId);
+    if (list) list.push(r); else rowsByOp.set(r.operationId, [r]);
+  }
+  const accountNames = new Map(data.accounts.map((a) => [a.id, a.name]));
+  const reversed = new Set(data.operations.map((o) => o.reversesOperationId).filter(Boolean));
+  const amount = (op) => {
+    const rows = rowsByOp.get(op.id);
+    if (!rows?.length) return null;
+    const total = rows.reduce((s, r) => s + BigInt(r.amountMinor), 0n);
+    return { total, currency: rows[0].currency, account: accountNames.get(rows[0].accountId) || "Account" };
+  };
+  return { amount, reversed };
 }
 
 export const financeView = {
@@ -162,17 +174,28 @@ export const financeView = {
       const search = input("search", "Search transactions");
       const kind = select("kind", "Type", [["all", "All types"], ["income", "Income"], ["expense", "Expense"], ["transfer", "Transfer"], ["debt_payment", "Debt repayment"], ["savings_earmark", "Savings"], ["cash_adjustment", "Adjustment"]]);
       const list = h("div", { className: "stack" });
+      const index = activityIndex(data);
+      const newestFirst = [...data.operations].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      // Long histories draw in pages; a search result further back opens with enough rows to show it.
+      const wanted = peekSearchOpen();
+      const wantedAt = wanted && (wanted.kind === "transaction" || wanted.kind === "repayment") ? newestFirst.findIndex((o) => o.id === wanted.id) : -1;
+      let shown = Math.max(ACTIVITY_PAGE, wantedAt + 1);
       const drawOps = () => {
         const q = foldText(search.value.trim());
-        const ops = [...data.operations].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((o) => {
+        const matching = newestFirst.filter((o) => {
           return (!q || matchesWords(`${o.occurredOn} ${o.description || ""} ${o.type}`, q)) && (kind.value === "all" || o.type === kind.value);
         });
-        if (!ops.length) {
+        if (!matching.length) {
           list.replaceChildren(h("p", { className: "empty-state", textContent: data.operations.length ? "No transactions match this filter." : "No transactions recorded yet." }));
           return;
         }
+        const ops = matching.slice(0, shown);
+        const more = matching.length - ops.length;
+        const footer = more ? h("div", { className: "row activity-more" },
+          h("span", { className: "kpi-sub", textContent: `Showing ${ops.length} of ${matching.length} transactions.` }),
+          button(`Show ${Math.min(ACTIVITY_PAGE, more)} more`, () => { shown += ACTIVITY_PAGE; drawOps(); })) : null;
         list.replaceChildren(...ops.map((o) => {
-          const money = operationAmount(data, o);
+          const money = index.amount(o);
           const amountClass = !money ? "amount--neutral" : money.total > 0n ? "amount--in" : money.total < 0n ? "amount--out" : "amount--neutral";
           const row = h("div", { className: "txn", "data-search-record": `transaction:${o.id}` },
             h("div", { className: "stack-xs" },
@@ -181,7 +204,7 @@ export const financeView = {
             ),
             h("div", { className: "stack-xs" },
               money ? h("span", { className: `txn__amount ${amountClass}`, textContent: formatAmount(money.total, money.currency) }) : h("span"),
-              o.type !== "reversal" && o.type !== "opening_cash" && o.type !== "opening_debt" && !data.operations.some((r) => r.reversesOperationId === o.id)
+              o.type !== "reversal" && o.type !== "opening_cash" && o.type !== "opening_debt" && !index.reversed.has(o.id)
                 ? h("div", { className: "row" },
                   (o.type === "income" || o.type === "expense") && o.description !== "Shopping" ? button("Correct", () => {
                     const abs = money ? (money.total < 0n ? -money.total : money.total) : 0n;
@@ -209,10 +232,10 @@ export const financeView = {
             )
           );
           return row;
-        }));
+        }), ...(footer ? [footer] : []));
       };
-      search.oninput = drawOps;
-      kind.onchange = drawOps;
+      search.oninput = () => { shown = ACTIVITY_PAGE; drawOps(); };
+      kind.onchange = () => { shown = ACTIVITY_PAGE; drawOps(); };
       drawOps();
 
       const sections = [

@@ -105,10 +105,13 @@ export async function openCommandCenter() {
     buttons[active]?.scrollIntoView({ block: "nearest" });
   };
   let drawn = 0;
-  const draw = async () => {
+  const session = {};
+  let latest = Promise.resolve();
+  const draw = () => (latest = drawNow());
+  const drawNow = async () => {
     const query = field.value.trim();
     const ticket = ++drawn;
-    const found = await searchCommands(field.value);
+    const found = await searchCommands(field.value, session);
     if (ticket !== drawn) return;
     hits = found;
     active = 0;
@@ -143,8 +146,8 @@ export async function openCommandCenter() {
     if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); paint(); }
     if (e.key === "Enter") {
       e.preventDefault();
-      // Enter right after typing waits for the results of what was typed, not the previous query.
-      Promise.resolve(typing ? flush() : null).then(() => {
+      // Enter waits for the results of what was typed, not the previous query.
+      Promise.resolve(typing ? flush() : latest).then(() => {
         const item = hits[active];
         if (!item) return;
         close();
@@ -251,7 +254,10 @@ export function mountShell() {
     if (String(payload.type || "").startsWith("notification.")) { refreshBadge(); return; }
     evaluateRules().then(refreshBadge).catch(() => {});
   });
-  evaluateRules().then(refreshBadge).catch(() => {});
+  // The first check reads every store; letting the first screen load before it keeps start-up quick.
+  const firstCheck = () => { evaluateRules().then(refreshBadge).catch(() => {}); };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(firstCheck, { timeout: 2000 });
+  else setTimeout(firstCheck, 1000);
   setInterval(() => { evaluateRules().then(refreshBadge).catch(() => {}); }, 30000);
 }
 

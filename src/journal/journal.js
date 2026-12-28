@@ -18,8 +18,17 @@ export const loadJournalData = () => run(NAMES, "readonly", (tx, done) => {
 export function events(data) {
   const shopping = new Set(data.shopping_checkouts.map((c) => c.id));
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
+  const byOperation = (list) => {
+    const map = new Map();
+    for (const r of list) {
+      const rows = map.get(r.operationId);
+      if (rows) rows.push(r); else map.set(r.operationId, [r]);
+    }
+    return map;
+  };
+  const sources = [data.ledger_transactions, data.savings_allocations, data.debt_entries].map(byOperation);
   const amount = (op) => {
-    const rows = [data.ledger_transactions, data.savings_allocations, data.debt_entries].map((list) => list.filter((r) => r.operationId === op.id)).find((r) => r.length) || [];
+    const rows = sources.map((map) => map.get(op.id) || []).find((r) => r.length) || [];
     return rows.map((r) => formatAmount(r.amountMinor ?? r.deltaMinor, r.currency)).join(" → ");
   };
   const out = data.operations.map((op) => ({
