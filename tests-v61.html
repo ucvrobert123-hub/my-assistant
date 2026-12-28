@@ -12,6 +12,9 @@
     import { useDatabase, databaseName, DEFAULT_DB_NAME, DB_VERSION, DatabaseTooNewError, databaseTooNew, probeDatabase, run, SCHEMA_RECORD_ID, TOO_NEW_EVENT } from "./src/core/db/client.js";
     import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
     import * as D from "./src/progress/dates.js";
+    import * as C from "./src/progress/consistency.js";
+    import * as TL from "./src/journal/journal.js";
+    import { formatAmount } from "./src/finance/money.js";
     import * as J from "./src/progress/journal.js";
     import * as H from "./src/progress/habits.js";
     import * as M from "./src/progress/milestones.js";
@@ -285,6 +288,44 @@
       }
       check("special characters never break search", specialOk);
       check("special characters still match literally", (await searchCommands("Țintă: 10")).some((r) => r.type === "Milestone"));
+
+      // --------------------------------------------------- faster, same results
+      section = "Performance changes keep results";
+      const rows = [
+        { id: "1", habitId: "a", date: "2026-12-01", status: "done" },
+        { id: "2", habitId: "b", date: "2026-12-01", status: "done" },
+        { id: "3", habitId: "a", date: "2026-12-01", status: "partial" },
+        { id: "4", habitId: "a", date: "2026-12-02", status: "done" }
+      ];
+      const plainIndex = (list, id) => { const m = new Map(); for (const c of list) if (c.habitId === id) m.set(c.date, [...(m.get(c.date) || []), c]); return m; };
+      const asText = (m) => JSON.stringify([...m].sort());
+      check("habit records grouped once give the same days and rows", asText(C.indexCompletions(rows, "a")) === asText(plainIndex(rows, "a")) && asText(C.indexCompletions(rows, "b")) === asText(plainIndex(rows, "b")) && C.indexCompletions(rows, "zzz").size === 0);
+      check("grouping without a habit still groups every row", C.indexCompletions(rows).get("2026-12-01").length === 3);
+      rows.push({ id: "5", habitId: "a", date: "2026-12-03", status: "done" });
+      check("a row added to the same list is picked up", C.indexCompletions(rows, "a").has("2026-12-03"));
+      check("statistics match before and after grouping is reused", same(C.summarize({ id: "a", name: "A", status: "active", pauses: [], archivedOn: "", frequency: { type: "daily" }, startDate: "2026-12-01" }, rows, "2026-12-01", "2026-12-05", "2026-12-06"), C.summarize({ id: "a", name: "A", status: "active", pauses: [], archivedOn: "", frequency: { type: "daily" }, startDate: "2026-12-01" }, [...rows], "2026-12-01", "2026-12-05", "2026-12-06")));
+
+      const timeline = TL.events({
+        operations: [{ id: "o1", type: "expense", occurredOn: "2026-12-01", createdAt: "2026-12-01T10:00:00.000Z", description: "Lunch" }, { id: "o2", type: "savings_earmark", occurredOn: "2026-12-02", createdAt: "2026-12-02T10:00:00.000Z" }, { id: "o3", type: "debt_payment", occurredOn: "2026-12-03", createdAt: "2026-12-03T10:00:00.000Z", reversesOperationId: "" }, { id: "o4", type: "reversal", occurredOn: "2026-12-04", createdAt: "2026-12-04T10:00:00.000Z", reversesOperationId: "o1" }],
+        ledger_transactions: [{ id: "l1", operationId: "o1", amountMinor: -1230, currency: "EUR" }, { id: "l2", operationId: "o3", amountMinor: -5000, currency: "EUR" }, { id: "l3", operationId: "o4", amountMinor: 1230, currency: "EUR" }],
+        savings_allocations: [{ id: "s1", operationId: "o2", amountMinor: 2500, currency: "EUR" }],
+        debt_entries: [{ id: "d1", operationId: "o3", deltaMinor: -5000, currency: "EUR" }],
+        shopping_checkouts: [], savings_goals: [], meal_logs: [], workout_sessions: [], meta: [], reminders: [], tasks: [], shopping_items: [], journal_entries: [], milestones: []
+      });
+      const ev = Object.fromEntries(timeline.map((e) => [e.id, e]));
+      check("timeline amounts come from the ledger first, then savings, then debts", ev.o1.detail === `Lunch, ${formatAmount(-1230, "EUR")}` && ev.o2.detail === formatAmount(2500, "EUR") && ev.o3.detail === formatAmount(-5000, "EUR"), JSON.stringify(timeline.map((e) => e.detail)));
+      check("timeline still marks reversed entries", ev.o1.title === "expense (reversed)" && ev.o4.title === "reversal");
+
+      await freshDb("search-session");
+      await J.saveEntry({ title: "Session search entry" });
+      const sessionCache = {};
+      const first = await searchCommands("session search", sessionCache);
+      const plain = await searchCommands("session search");
+      await J.saveEntry({ title: "Written after the panel opened" });
+      const cached = await searchCommands("written after", sessionCache);
+      const freshPanel = await searchCommands("written after", {});
+      check("one search panel reads records once and gives the same results", same(first.map((r) => r.label), plain.map((r) => r.label)) && first.some((r) => r.title === "Session search entry"));
+      check("a new search panel sees new records", !cached.some((r) => r.type === "Journal") && freshPanel.some((r) => r.title === "Written after the panel opened"));
 
       // ----------------------------------------------------------- other tabs
       section = "Other tabs";
