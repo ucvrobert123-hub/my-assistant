@@ -19,7 +19,15 @@ export const settingsView = {
       const last = meta.find((m) => m.id === "backup:last");
       backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}${last.encrypted ? " · password protected" : ""}.` : "No backup recorded on this device yet.";
     }).catch((e) => { backupNote.textContent = e.message; });
-    const guard = (work) => async () => { try { await work(); } catch (e) { status.textContent = e.message; } };
+    // The message sits below the backup buttons, which can be under the fold, so it is brought into view.
+    const guard = (work) => async () => {
+      status.classList.remove("warning");
+      try { await work(); } catch (e) {
+        status.textContent = e.message;
+        status.classList.add("warning");
+        status.scrollIntoView({ block: "nearest" });
+      }
+    };
     const file = h("input", { type: "file", accept: ".json,application/json", className: "field", ariaLabel: "Backup file" });
     const saveBackup = h("button", { className: "btn", textContent: "Export backup", onclick: guard(async () => {
       const password = await askBackupPassword({ title: "Protect this backup" });

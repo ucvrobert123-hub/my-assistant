@@ -248,6 +248,9 @@ async function restoreFlow(browser, record) {
   await fileInput.setInputFiles(newerFile);
   await click(page, restoreButton);
   await pause(page, 300);
+  const statusInView = await status.evaluate((n) => { const r = n.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1; });
+  check("restore: the refusal message is on screen, styled as a warning", statusInView && await status.evaluate((n) => n.classList.contains("warning")));
+  await shot(page, "restore-refused-newer");
   check("restore: a backup from a newer version is refused before the password", /newer version.*database version 5, app v7\.0.*Nothing was changed/.test(await status.innerText()) && !(await page.locator("dialog[open]").count()), await status.innerText());
   await fileInput.setInputFiles(brokenFile);
   await click(page, restoreButton);
