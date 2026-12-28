@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant Personal OS tests</title>
+</head>
+<body>
+  <h1>My Assistant Personal OS tests</h1>
+  <p>Every write goes to a temporary database named <code>my-assistant-test-…</code>, which is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
+  <pre id="out">Running…</pre>
+  <script type="module">
+    import { useDatabase, databaseName, DEFAULT_DB_NAME, DB_VERSION } from "./src/core/db/client.js";
+    import * as D from "./src/progress/dates.js";
+    import * as C from "./src/progress/consistency.js";
+    import * as J from "./src/progress/journal.js";
+    import * as H from "./src/progress/habits.js";
+    import * as M from "./src/progress/milestones.js";
+    import { buildRealityCheck, windows } from "./src/progress/reality.js";
+    import { loadSnapshot } from "./src/progress/snapshot.js";
+    import { readStores } from "./src/progress/store.js";
+    import { buildBackup, encryptBackup, decryptBackup, restore, validate } from "./src/core/backup/backup.js";
+    import { checksum, LEGACY_STORES, EXTRA_STORES, PROGRESS_STORES, STORES } from "./src/core/backup/validation.js";
+    import { openAccount, post, addGoal, allocate } from "./src/finance/service.js";
+    import { formatAmount } from "./src/finance/money.js";
+    import { searchCommands, COMMANDS } from "./src/commands/registry.js";
+    import { habitReminderCandidates } from "./src/rules/engine.js";
+
+    const out = [];
+    let section = "";
+    const check = (name, ok, detail = "") => out.push({ section, name, ok: Boolean(ok), detail: ok ? "" : String(detail) });
+    const throws = (fn, pattern) => { try { fn(); return false; } catch (e) { return pattern ? pattern.test(e.message) : true; } };
+    const rejects = async (fn, pattern) => { try { await fn(); return false; } catch (e) { return pattern ? pattern.test(e.message) : true; } };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    const created = [];
+    async function freshDb(label, options) {
+      const name = `my-assistant-test-${label}-${crypto.randomUUID()}`;
+      created.push(name);
+      await useDatabase(name, options);
+      if (databaseName() === DEFAULT_DB_NAME) throw new Error("Refusing to run against the owner's database.");
+      return name;
+    }
+    const openRaw = (name, version) => new Promise((resolve, reject) => {
+      const r = version ? indexedDB.open(name, version) : indexedDB.open(name);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.onblocked = () => reject(new Error("blocked"));
+    });
+    const deleteDb = (name) => new Promise((resolve) => {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = r.onerror = r.onblocked = () => resolve();
+    });
+    async function inspect(name) {
+      const db = await openRaw(name);
+      const info = { version: db.version, stores: [...db.objectStoreNames].sort(), indexes: {}, rows: {} };
+      for (const n of db.objectStoreNames) {
+        const store = db.transaction(n).objectStore(n);
+        info.indexes[n] = [...store.indexNames].sort();
+        info.rows[n] = await new Promise((resolve) => { store.getAll().onsuccess = (e) => resolve(e.target.result); });
+      }
+      db.close();
+      return info;
+    }
+
+    // V5.10 schema exactly as `bcadbb6` creates it: 24 stores keyed by id, two indexes.
+    const V3_STORES = [...LEGACY_STORES, ...EXTRA_STORES];
+    function createV510Database(name, seed) {
+      return new Promise((resolve, reject) => {
+        const r = indexedDB.open(name, 3);
+        r.onupgradeneeded = () => {
+          const db = r.result;
+          for (const n of V3_STORES) {
+            const s = db.createObjectStore(n, { keyPath: "id" });
+            if (n === "operations") s.createIndex("by_reversesOperationId", "reversesOperationId", { unique: true });
+            if (n === "ledger_transactions") s.createIndex("by_operationId", "operationId");
+          }
+          for (const [n, rows] of Object.entries(seed)) for (const row of rows) r.transaction.objectStore(n).put(row);
+        };
+        r.onsuccess = () => { r.result.close(); resolve(); };
+        r.onerror = () => reject(r.error);
+      });
+    }
+    const V510_SEED = {
+      meta: [
+        { id: "owner", name: "Robert", createdAt: "2026-01-02T10:00:00.000Z" },
+        { id: "journal:old-1", date: "2026-11-20", title: "Old note", body: "From V5.10", mood: "calm", tags: [], updatedAt: "2026-11-20T18:00:00.000Z" },
+        { id: "weight:w1", date: "2026-11-01", kg: 82.4 }
+      ],
+      accounts: [{ id: "acct:old", name: "Old account", currency: "EUR", type: "checking", archived: false, createdAt: "2026-01-02T10:00:00.000Z" }],
+      operations: [{ id: "op:old", type: "opening_cash", occurredOn: "2026-01-02", createdAt: "2026-01-02T10:00:00.000Z" }],
+      ledger_transactions: [{ id: "lt:old", operationId: "op:old", accountId: "acct:old", amountMinor: 12345, currency: "EUR" }],
+      reminders: [{ id: "rem:old", title: "Old reminder", done: false }]
+    };
+
+    const today = D.localToday();
+    try {
+      // ---------------------------------------------------------------- dates
+      section = "Dates";
+      check("local today uses the device date just after midnight", D.localToday(new Date(2026, 11, 28, 0, 30)) === "2026-12-28");
+      check("local today uses the device date just before midnight", D.localToday(new Date(2026, 11, 28, 23, 59)) === "2026-12-28");
+      check("timestamps map to the local day", D.isoDateOf(new Date(2026, 11, 28, 0, 15).toISOString()) === "2026-12-28" && D.isoDateOf(new Date(2026, 11, 28, 23, 45).toISOString()) === "2026-12-28");
+      check("month end crossing", D.addDays("2026-01-31", 1) === "2026-02-01" && D.addDays("2026-03-01", -1) === "2026-02-28");
+      check("leap day exists in 2028", D.addDays("2028-02-28", 1) === "2028-02-29" && D.daysInMonth("2028-02-10") === 29);
+      check("no leap day in 2027", D.addDays("2027-02-28", 1) === "2027-03-01" && D.daysInMonth("2027-02-10") === 28);
+      check("leap-year rule", D.isLeapYear(2000) && !D.isLeapYear(1900) && D.isLeapYear(2028) && !D.isLeapYear(2026));
+      check("daylight saving changes do not skip days", D.addDays("2026-03-28", 1) === "2026-03-29" && D.addDays("2026-03-29", 1) === "2026-03-30" && D.addDays("2026-10-24", 2) === "2026-10-26" && D.daysBetween("2026-03-28", "2026-03-30") === 2 && D.daysBetween("2026-10-24", "2026-10-26") === 2);
+      check("weeks start on Monday", D.weekStart("2026-12-27") === "2026-12-21" && D.weekStart("2026-12-28") === "2026-12-28" && D.weekday("2026-12-28") === 0);
+      check("invalid calendar dates are rejected", !D.isValidIso("2026-02-30") && !D.isValidIso("2027-02-29") && D.isValidIso("2028-02-29") && throws(() => D.requireIso("2026-13-01")));
+      check("adding months clamps to the month end", D.addMonths("2026-01-31", 1) === "2026-02-28" && D.addMonths("2028-01-31", 1) === "2028-02-29");
+      check("presets end today", same(D.presetRange("7d", "2026-12-28"), ["2026-12-22", "2026-12-28"]) && D.presetRange("30d", "2026-12-28")[0] === "2026-11-29" && same(D.presetRange("12m", "2026-12-28"), ["2025-12-29", "2026-12-28"]));
+
+      // ---------------------------------------------------------- consistency
+      section = "Consistency statistics";
+      const T = "2026-12-28";
+      const habit = (over) => ({ id: over.id || "h", name: "Test", status: "active", pauses: [], archivedOn: "", frequency: { type: "daily" }, ...over });
+      const done = (id, dates, extra = {}) => dates.map((date) => ({ id: `hc:${id}:${date}`, habitId: id, date, status: "done", value: null, ...extra }));
+      const days = (from, to) => [...D.eachDay(from, to)];
+
+      const daily = habit({ id: "daily", startDate: "2026-12-01" });
+      const dailyDone = done("daily", [...days("2026-12-01", "2026-12-20"), ...days("2026-12-22", "2026-12-27")]);
+      let s = C.summarize(daily, dailyDone, "2026-12-01", "2026-12-31", T);
+      check("daily: today is not counted as missed", s.expected === 27 && s.met === 26, `${s.met}/${s.expected}`);
+      let st = C.streaks(daily, dailyDone, T);
+      check("daily: current and longest streak", st.current === 6 && st.longest === 20 && st.unit === "day", JSON.stringify(st));
+      const withToday = [...dailyDone, ...done("daily", [T])];
+      s = C.summarize(daily, withToday, "2026-12-01", "2026-12-31", T);
+      st = C.streaks(daily, withToday, T);
+      check("daily: completing today counts it", s.expected === 28 && s.met === 27 && st.current === 7);
+      check("daily: today is in progress until completed", C.dayState(daily, T, C.indexCompletions(dailyDone, "daily"), T) === "in_progress" && C.dayState(daily, "2026-12-21", C.indexCompletions(dailyDone, "daily"), T) === "not_completed");
+
+      const newHabit = habit({ id: "new", startDate: T });
+      s = C.summarize(newHabit, [], T, T, T);
+      check("new habit: nothing expected on its first day", s.expected === 0 && s.rate === null && C.formatRate(s) === "No scheduled sessions yet");
+
+      const quota = habit({ id: "q", startDate: "2026-11-30", frequency: { type: "times_per_week", times: 3 } });
+      const quotaDone = done("q", ["2026-12-01", "2026-12-03", "2026-12-05", "2026-12-08", "2026-12-10", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-22", "2026-12-24", "2026-12-26", "2026-12-28"]);
+      s = C.summarize(quota, quotaDone, "2026-11-30", "2027-01-03", T);
+      check("3× per week: measured per week, not per day", s.expected === 13 && s.met === 12 && s.sessions === 13, `${s.met}/${s.expected} sessions ${s.sessions}`);
+      st = C.streaks(quota, quotaDone, T);
+      check("3× per week: streak counts weeks; the running week is not a miss", st.unit === "week" && st.current === 2 && st.longest === 2, JSON.stringify(st));
+      const qIdx = C.indexCompletions(quotaDone, "q");
+      check("3× per week: an empty day is neutral, not missed", C.dayState(quota, "2026-12-23", qIdx, T) === "open" && C.dayState(quota, "2026-12-29", qIdx, T) === "future");
+      const prorated = habit({ id: "p", startDate: "2026-12-03", frequency: { type: "times_per_week", times: 3 } });
+      s = C.summarize(prorated, [], "2026-12-03", "2026-12-06", T);
+      check("3× per week: a first week of 4 days expects 2", s.expected === 2 && s.met === 0, `${s.expected}`);
+      const weekly = habit({ id: "w", startDate: "2026-11-30", frequency: { type: "weekly" } });
+      s = C.summarize(weekly, done("w", ["2026-12-02", "2026-12-16", "2026-12-17"]), "2026-11-30", "2026-12-27", T);
+      check("weekly: one session per week", s.expected === 4 && s.met === 2 && s.sessions === 3);
+
+      const mwf = habit({ id: "mwf", startDate: "2026-12-01", frequency: { type: "days", days: [0, 2, 4] } });
+      const mwfDays = days("2026-12-01", "2026-12-27").filter((d) => [0, 2, 4].includes(D.weekday(d)));
+      s = C.summarize(mwf, done("mwf", mwfDays), "2026-12-01", "2026-12-27", T);
+      st = C.streaks(mwf, done("mwf", mwfDays), T);
+      check("specific days: only scheduled days are expected", mwfDays.length === 11 && s.expected === 11 && s.met === 11 && s.rate === 1);
+      check("specific days: rest days do not break the streak", st.current === 11 && C.dayState(mwf, "2026-12-01", new Map(), T) === "rest");
+
+      const interval = habit({ id: "i", startDate: "2026-12-01", frequency: { type: "interval", interval: 3 } });
+      check("every 3 days from the start date", C.isScheduled(interval, "2026-12-04") && !C.isScheduled(interval, "2026-12-05") && C.isScheduled(interval, "2026-12-07"));
+
+      const paused = habit({ id: "pz", startDate: "2026-12-01", pauses: [{ from: "2026-12-10", to: "2026-12-15" }] });
+      const pausedDone = done("pz", [...days("2026-12-01", "2026-12-09"), ...days("2026-12-16", "2026-12-27")]);
+      s = C.summarize(paused, pausedDone, "2026-12-01", "2026-12-27", T);
+      st = C.streaks(paused, pausedDone, T);
+      check("paused days are never expected", s.expected === 21 && s.met === 21);
+      check("a pause neither adds to nor breaks the streak", st.current === 21 && C.dayState(paused, "2026-12-12", new Map(), T) === "paused");
+
+      const archived = habit({ id: "a", status: "archived", startDate: "2026-12-01", archivedOn: "2026-12-20" });
+      s = C.summarize(archived, [], "2026-12-01", "2026-12-27", T);
+      check("archived habits stop expecting sessions", s.expected === 19 && C.dayState(archived, "2026-12-22", new Map(), T) === "outside");
+      const ended = habit({ id: "e", startDate: "2026-12-01", endDate: "2026-12-10" });
+      check("habits with an end date stop expecting sessions", C.summarize(ended, [], "2026-12-01", "2026-12-27", T).expected === 10);
+
+      const midMonth = habit({ id: "mm", startDate: "2026-12-15" });
+      const months = C.monthlyOverview(midMonth, [], T, 2);
+      check("a habit created mid-month only expects days after its start", months[0].expected === 0 && months[0].rate === null && months[1].expected === 13 && months[1].inProgress);
+
+      const leap = habit({ id: "lp", startDate: "2028-02-01" });
+      s = C.summarize(leap, done("lp", days("2028-02-01", "2028-02-29")), "2028-02-01", D.monthEnd("2028-02-01"), "2028-03-05");
+      check("leap-year February has 29 expected days", s.expected === 29 && s.met === 29);
+      const boundary = habit({ id: "b", startDate: "2026-01-30" });
+      s = C.summarize(boundary, done("b", ["2026-01-30", "2026-01-31", "2026-02-01"]), "2026-01-30", "2026-02-01", "2026-02-02");
+      st = C.streaks(boundary, done("b", ["2026-01-30", "2026-01-31", "2026-02-01"]), "2026-02-02");
+      check("statistics run across a month boundary", s.expected === 3 && s.met === 3 && st.current === 3);
+
+      const targeted = habit({ id: "t5", startDate: "2026-11-30", weeklyTarget: 5 });
+      const wta = C.weeklyTargetAchievement(targeted, done("t5", [...days("2026-12-01", "2026-12-05"), ...days("2026-12-07", "2026-12-10")]), "2026-11-30", "2026-12-27", T);
+      check("weekly target: complete weeks only", wta.weeks === 4 && wta.achieved === 1 && wta.target === 5, JSON.stringify(wta));
+      const weeks = C.weeklyOverview(targeted, [], T, 8);
+      check("weekly overview flags the running week", weeks.length === 8 && weeks.at(-1).inProgress && !weeks.at(-2).inProgress && weeks.at(-1).target === 5);
+
+      const partialHabit = habit({ id: "pt", startDate: "2026-12-20", target: 30, unit: "min" });
+      const pc = [{ id: "hc:pt:2026-12-21", habitId: "pt", date: "2026-12-21", status: "partial", value: 20 }, ...done("pt", ["2026-12-22"], { value: 35 })];
+      s = C.summarize(partialHabit, pc, "2026-12-20", "2026-12-27", T);
+      check("partial sessions are shown but not counted as met", s.met === 1 && s.partial === 1 && s.value === 55 && C.dayState(partialHabit, "2026-12-21", C.indexCompletions(pc, "pt"), T) === "partial");
+      const cells = C.heatmap(daily, dailyDone, "2026-12-01", "2026-12-31", T);
+      check("heatmap has one cell per day with neutral states", cells.length === 31 && cells[20].state === "not_completed" && cells[27].state === "in_progress" && cells[30].state === "future");
+
+      check("empty data: no habits, nothing due", same(C.todayOverview([], [], T), { dueToday: [], weekly: [], active: 0, paused: 0 }));
+      const ov = C.todayOverview([daily, quota, archived, mwf], quotaDone, T);
+      check("today overview: due habits and weekly quotas", ov.dueToday.map((r) => r.habit.id).join() === "daily,mwf" && ov.weekly.length === 1 && ov.weekly[0].done === 1 && ov.weekly[0].target === 3);
+
+      const reminder = { ...daily, reminderTime: "08:00" };
+      check("habit reminder waits for its time", habitReminderCandidates([reminder], [], T, "07:59").length === 0 && habitReminderCandidates([reminder], [], T, "08:00").length === 1);
+      check("habit reminder skips done, paused and rest days", habitReminderCandidates([reminder], done("daily", [T]), T, "09:00").length === 0 &&
+        habitReminderCandidates([{ ...reminder, status: "paused" }], [], T, "09:00").length === 0 &&
+        habitReminderCandidates([{ ...mwf, reminderTime: "08:00" }], [], "2026-12-29", "09:00").length === 0);
+      check("habit reminder stops once the weekly quota is met", habitReminderCandidates([{ ...quota, reminderTime: "08:00" }], done("q", ["2026-12-28", "2026-12-29", "2026-12-30"]), "2026-12-31", "09:00").length === 0 &&
+        habitReminderCandidates([{ ...quota, reminderTime: "08:00" }], done("q", ["2026-12-28"]), "2026-12-29", "09:00").length === 1);
+
+      // -------------------------------------------------------------- pure builders
+      section = "Validation";
+      check("journal title is required", throws(() => J.buildEntry({}), /title/i));
+      check("journal date must exist", throws(() => J.buildEntry({ title: "x", eventDate: "2026-02-30" })));
+      const linked = J.buildEntry({ title: "x", links: [{ kind: "milestone", id: "ms:1" }, { kind: "milestone", id: "ms:1" }, { kind: "nope", id: "1" }, { kind: "habit" }] });
+      check("journal links are validated and de-duplicated", same(linked.links, [{ kind: "milestone", id: "ms:1" }]));
+      check("journal image must be an image", throws(() => J.buildEntry({ title: "x", image: { dataUrl: "javascript:alert(1)" } })));
+      check("habit name is required", throws(() => H.buildHabit({}), /name/i));
+      check("specific days need at least one day", throws(() => H.buildHabit({ name: "x", frequency: "days", days: [] })));
+      check("times per week stays between 1 and 7", throws(() => H.buildHabit({ name: "x", frequency: "times_per_week", times: 9 })));
+      check("habit end date must follow the start", throws(() => H.buildHabit({ name: "x", startDate: "2026-12-10", endDate: "2026-12-01" })));
+      const hb = H.buildHabit({ name: "Run", frequency: "days", days: "4,0,2,2", startDate: "2026-12-01", target: "30", unit: "min" }, null, T);
+      check("habit days are cleaned and sorted", same(hb.frequency, { type: "days", days: [0, 2, 4] }) && hb.id.startsWith("habit:"));
+      check("completions cannot be in the future", throws(() => H.buildCompletion(hb, { date: "2026-12-29" }, null, T)));
+      check("completions cannot be before the start", throws(() => H.buildCompletion(hb, { date: "2026-11-30" }, null, T)));
+      check("a value below the daily amount is partial", H.buildCompletion(hb, { date: T, value: "20" }, null, T).status === "partial" && H.buildCompletion(hb, { date: T, value: "30" }, null, T).status === "done");
+      check("one completion id per habit and day", H.completionId(hb, T) === `hc:${hb.id}:${T}` && H.completionId({ ...hb, allowMultiple: true }, T) !== H.completionId({ ...hb, allowMultiple: true }, T));
+      const p1 = H.nextStatus({ ...hb, status: "active" }, "paused", "2026-12-05");
+      const r1 = H.nextStatus(p1, "active", "2026-12-09");
+      check("pause then resume records the paused days", same(r1.pauses, [{ from: "2026-12-05", to: "2026-12-08" }]) && r1.status === "active");
+      const a1 = H.nextStatus({ ...hb, status: "active" }, "archived", "2026-12-10");
+      const r2 = H.nextStatus(a1, "active", "2026-12-20");
+      check("archive then restore keeps the archived gap out of statistics", a1.archivedOn === "2026-12-10" && same(r2.pauses, [{ from: "2026-12-10", to: "2026-12-19" }]) && r2.archivedOn === "");
+      check("pause and resume on the same day leaves no pause", H.nextStatus(H.nextStatus({ ...hb, status: "active" }, "paused", T), "active", T).pauses.length === 0);
+      check("milestone title is required", throws(() => M.buildMilestone({}), /title/i));
+      check("numeric milestone needs a target", throws(() => M.buildMilestone({ title: "x", kind: "numeric" })));
+      check("a linked source must be chosen explicitly", throws(() => M.buildMilestone({ title: "x", kind: "numeric", targetValue: "5", sourceKind: "habit" })));
+      check("progress stays between 0 and 100", throws(() => M.buildMilestone({ title: "x", progress: "150" })));
+      check("completion cannot precede the start", throws(() => M.buildMilestone({ title: "x", status: "completed", startDate: "2026-12-10", completedDate: "2026-12-01" })));
+      const money = M.buildMilestone({ title: "Fund", kind: "numeric", unit: "€", targetValue: "1.500,00", currentValue: "250" }, null, T);
+      check("euro milestones use the app's amount parser and format", money.targetValue === 1500 && money.currentValue === 250 && M.formatFigure(1500, "€") === formatAmount(150000, "EUR"));
+      check("milestone progress from start to target", M.resolveProgress({ kind: "numeric", targetValue: 80, startValue: 90, currentValue: 85, status: "in_progress" }).percent === 50);
+      check("missing linked record is reported", M.resolveProgress({ kind: "numeric", targetValue: 10, source: { kind: "habit", id: "gone" }, status: "planned" }).missing);
+      const weightMs = M.resolveProgress({ kind: "numeric", targetValue: 80, startValue: 84, source: { kind: "weight" }, status: "in_progress" }, { weights: [{ date: "2026-12-01", kg: 83 }, { date: "2026-12-20", kg: 82 }] });
+      check("weight source reads the latest weight", weightMs.current === 82 && weightMs.percent === 50);
+      const tl = M.milestoneTimeline([{ id: "1", title: "A", status: "completed", startDate: "2026-01-01", completedDate: "2026-03-01" }, { id: "2", title: "B", status: "paused" }, { id: "3", title: "C", status: "planned", targetDate: "2027-01-01" }]);
+      check("milestone timeline with durations", tl.completed[0].tookDays === 59 && tl.paused.length === 1 && tl.active.length === 1);
+
+      // ---------------------------------------------------------- reality check
+      section = "Reality Check";
+      const empty = buildRealityCheck({}, T);
+      check("empty data gives no observations", empty.areas.length === 0 && empty.comparisons.length === 0 && empty.recent.length === 0);
+      const journalSnap = { journal: [
+        { id: "j0", title: "Old", type: "note", eventDate: "2026-10-01" },
+        { id: "j1", title: "A", type: "achievement", eventDate: "2026-12-01" },
+        { id: "j2", title: "B", type: "note", eventDate: "2026-12-10" },
+        { id: "j3", title: "C", type: "note", eventDate: "2026-12-20" },
+        { id: "j4", title: "D", type: "note", eventDate: "2026-11-15" },
+        { id: "j5", title: "Future", type: "note", eventDate: "2027-01-10" }
+      ] };
+      const rc = buildRealityCheck(journalSnap, T);
+      const jc = rc.comparisons.find((c) => c.id === "journal-30-vs-prev");
+      check("journal: last 30 days compared with the previous 30", jc && jc.text.startsWith("3 from") && jc.text.includes("1 from") && jc.text.includes("2 more journal entries"), jc?.text);
+      check("journal: plural wording is correct", rc.areas[0].observations[0].text === "You recorded 3 journal entries in the last 30 days.", rc.areas[0].observations[0].text);
+      check("no comparison with a period before records began", !buildRealityCheck({ journal: journalSnap.journal.slice(1, 4) }, T).comparisons.length);
+      check("no year comparison without last year's records", !rc.comparisons.some((c) => c.id === "journal-ytd"));
+      check("achievements come from records only", rc.recent.length === 1 && rc.recent[0].id === "j1");
+      check("same input gives the same output", same(buildRealityCheck(journalSnap, T), buildRealityCheck(journalSnap, T)));
+
+      const op = (id, type, occurredOn) => ({ id, type, occurredOn });
+      const lt = (id, operationId, amountMinor, currency = "EUR") => ({ id, operationId, accountId: "a", amountMinor, currency });
+      const financeSnap = {
+        accounts: [{ id: "a", name: "A", currency: "EUR", archived: false }],
+        operations: [op("o1", "opening_cash", "2026-09-01"), op("o2", "expense", "2026-11-03"), op("o3", "income", "2026-12-05"), op("o4", "expense", "2026-12-06"), op("o5", "savings_earmark", "2026-12-07")],
+        ledger_transactions: [lt("l1", "o1", 100000), lt("l2", "o2", -3000), lt("l3", "o3", 20000), lt("l4", "o4", -5000)],
+        savings_goals: [{ id: "g", name: "Rainy day", kind: "emergency", currency: "EUR", archived: false }],
+        savings_allocations: [{ id: "s1", operationId: "o5", goalId: "g", amountMinor: 2500, currency: "EUR" }]
+      };
+      const fin = buildRealityCheck(financeSnap, T);
+      const fa = fin.areas.find((a) => a.id === "finance");
+      const pos = fa?.observations.find((o) => o.id === "finance-position-month");
+      check("finance: balance now vs last month end", pos && pos.text.includes(formatAmount(112000n, "EUR")) && pos.text.includes(formatAmount(97000n, "EUR")) && pos.text.includes(`+${formatAmount(15000n, "EUR")}`), pos?.text);
+      check("finance: month-to-date income and expenses", fa.observations.some((o) => o.id === "finance-mtd" && o.text.includes(formatAmount(20000n, "EUR")) && o.text.includes(formatAmount(5000n, "EUR"))));
+      check("finance: emergency fund change this month", fa.observations.some((o) => o.text.startsWith("Your emergency fund increased by") && o.text.includes(formatAmount(2500n, "EUR"))));
+      const full = fin.comparisons.find((c) => c.id === "finance-last-full-months");
+      check("finance: complete months compared", full && full.text.includes(formatAmount(3000n, "EUR")) && full.text.includes("higher"), full?.text);
+      check("finance: a newer ledger gets no month comparison", !buildRealityCheck({ ...financeSnap, operations: financeSnap.operations.map((o) => o.id === "o1" ? { ...o, occurredOn: "2026-12-02" } : o) }, T).comparisons.some((c) => c.id.startsWith("finance-mtd") || c.id === "finance-last-full-months"));
+      check("finance: RON history is noted, not converted", buildRealityCheck({ ...financeSnap, ledger_transactions: [...financeSnap.ledger_transactions, lt("r1", "o2", -100, "RON")] }, T).areas[0].observations.some((o) => o.id === "finance-ron"));
+
+      const habitsSnap = { habits: [daily], habit_completions: dailyDone };
+      const ha = buildRealityCheck(habitsSnap, T).areas.find((a) => a.id === "habits");
+      check("habits: completed vs scheduled days in 30 days", ha && ha.observations[0].text.startsWith("You completed Test on 26 of 27 scheduled days in the last 30 days."), ha?.observations[0].text);
+      const weightSnap = { meta: [{ id: "weight:1", date: "2026-11-01", kg: 82.4 }, { id: "weight:2", date: "2026-12-20", kg: 81.6 }] };
+      check("weight change over 90 days", buildRealityCheck(weightSnap, T).areas[0].observations[0].text.includes("(-0.8 kg, 2 measurements)"));
+      const all = [rc, fin, buildRealityCheck(habitsSnap, T), buildRealityCheck(weightSnap, T)];
+      const observations = all.flatMap((r) => [...r.areas.flatMap((a) => a.observations), ...r.comparisons]);
+      check("every observation names its period and source", observations.length === 10 && observations.every((o) => o.period?.from && o.period?.to && o.period?.label && o.source));
+      check("no bare percentages or judgement words", observations.every((o) => !o.text.includes("%") && !/\b(great|amazing|awesome|failed|failure|lazy|bad|keep it up|well done)\b/i.test(o.text)));
+      const ww = windows("2028-02-29");
+      check("year-to-date on 29 February compares with 28 February", ww.prevYtd[1] === "2027-02-28" && ww.prevMtd[1] === "2028-01-29");
+      const wm = windows("2026-03-31");
+      check("month-to-date on the 31st stops at the shorter month end", wm.prevMtd[1] === "2026-02-28");
+
+      // ---------------------------------------------------------- migration
+      section = "Migration";
+      const migName = await freshDb("migration");
+      await useDatabase("my-assistant-test-idle");
+      await createV510Database(migName, V510_SEED);
+      const before = await inspect(migName);
+      check("simulated V5.10 database is version 3 with 24 stores", before.version === 3 && before.stores.length === 24);
+      await useDatabase(migName);
+      const opened = await readStores(["meta", "journal_entries", "habits"]);
+      const after = await inspect(migName);
+      check("opening upgrades to version 4", after.version === DB_VERSION && DB_VERSION === 4);
+      check("all 28 stores exist after the upgrade", after.stores.length === 28 && PROGRESS_STORES.every((n) => after.stores.includes(n)));
+      check("every V5.10 record is unchanged", V3_STORES.every((n) => same(before.rows[n], after.rows[n])));
+      check("existing indexes are kept", same(after.indexes.operations, ["by_reversesOperationId"]) && same(after.indexes.ledger_transactions, ["by_operationId"]));
+      check("new indexes are created", same(after.indexes.journal_entries, ["by_eventDate", "by_type"]) && same(after.indexes.habit_completions, ["by_date", "by_habitId", "by_habit_date"]) && same(after.indexes.milestones, ["by_category", "by_status"]) && same(after.indexes.habits, ["by_status"]));
+      check("new stores start empty", opened.journal_entries.length === 0 && opened.habits.length === 0);
+      const legacyEntries = await J.loadEntries();
+      check("V5.10 journal notes show as General notes", legacyEntries.length === 1 && legacyEntries[0].legacy && legacyEntries[0].type === "note" && legacyEntries[0].eventDate === "2026-11-20" && legacyEntries[0].mood === "calm");
+      await useDatabase(migName);
+      const again = await readStores(["meta"]);
+      const reopened = await inspect(migName);
+      check("reopening is a no-op", reopened.version === 4 && again.meta.length === before.rows.meta.length && same(reopened.rows, after.rows));
+
+      const failName = await freshDb("migration-fault");
+      await useDatabase("my-assistant-test-idle");
+      await createV510Database(failName, V510_SEED);
+      await useDatabase(failName, { fault: () => { throw new Error("injected failure"); } });
+      const failed = await rejects(() => readStores(["meta"]), /rolled back.*injected failure/);
+      const rolledBack = await inspect(failName);
+      check("a failed upgrade reports a clear error", failed);
+      check("a failed upgrade leaves version 3", rolledBack.version === 3 && rolledBack.stores.length === 24);
+      check("a failed upgrade keeps every record", V3_STORES.every((n) => same(before.rows[n], rolledBack.rows[n])));
+      await useDatabase(failName);
+      await readStores(["meta"]);
+      const retried = await inspect(failName);
+      check("the upgrade succeeds on the next normal open", retried.version === 4 && retried.stores.length === 28 && V3_STORES.every((n) => same(before.rows[n], retried.rows[n])));
+
+      const freshName = await freshDb("fresh-install");
+      await readStores(["meta"]);
+      const fresh = await inspect(freshName);
+      check("a fresh install creates all 28 stores at version 4", fresh.version === 4 && fresh.stores.length === 28 && same(fresh.stores, [...STORES].sort()));
+
+      // ---------------------------------------------------------- data (isolated DB)
+      section = "Progress Journal data";
+      await freshDb("journal");
+      check("suite never uses the owner's database", databaseName().startsWith("my-assistant-test-"));
+      const e1 = await J.saveEntry({ title: "Promotion talk", type: "career", category: "Work", eventDate: today, description: "Asked about the senior role.", tags: "work, career, work", importance: "2", value: "5", unit: "km" });
+      let entries = await J.loadEntries();
+      check("create: entry is stored", entries.length === 1 && entries[0].id === e1.id && e1.id.startsWith("pj:"));
+      check("create: tags, importance and value are parsed", same(e1.tags, ["work", "career"]) && e1.importance === 2 && e1.value === 5 && e1.createdAt === e1.updatedAt);
+      await new Promise((r) => setTimeout(r, 5));
+      const e2 = await J.saveEntry({ ...e1, title: "Promotion talk (edited)", tags: e1.tags.join(", ") }, e1);
+      entries = await J.loadEntries();
+      check("edit: same id and creation time, new update time", entries.length === 1 && e2.id === e1.id && e2.createdAt === e1.createdAt && e2.updatedAt > e1.updatedAt && entries[0].title === "Promotion talk (edited)");
+      const e3 = await J.saveEntry({ title: "Ran 10 km", type: "achievement", category: "Fitness", eventDate: D.addDays(today, -40), importance: 3 });
+      const e4 = await J.saveEntry({ title: "Reflection", type: "reflection", eventDate: D.addDays(today, -5), description: "Calmer week" });
+      entries = await J.loadEntries();
+      check("entries are newest first", entries.map((e) => e.id).join() === [e1.id, e4.id, e3.id].join());
+      check("filter by type", J.filterEntries(entries, { type: "achievement" }).length === 1);
+      check("filter by text, tags and category", J.filterEntries(entries, { q: "senior" }).length === 1 && J.filterEntries(entries, { q: "career" }).length === 1 && J.filterEntries(entries, { category: "Fitness" }).length === 1);
+      check("filter by importance and dates", J.filterEntries(entries, { minImportance: 3 }).length === 1 && J.filterEntries(entries, { from: D.addDays(today, -10), to: today }).length === 2);
+      check("category list comes from entries", same(J.categoriesOf(entries), ["Fitness", "Work"]));
+      const ins = J.journalInsights(entries, today);
+      check("insights count stored entries only", ins.total === 3 && ins.last30 === 2 && ins.months.length === 12 && ins.months.at(-1).count === entries.filter((e) => e.eventDate.slice(0, 7) === today.slice(0, 7)).length && ins.achievements[0].id === e3.id);
+      await J.deleteEntry(entries.find((e) => e.id === e4.id));
+      check("delete removes the entry", (await J.loadEntries()).length === 2);
+      await (await import("./src/health/records.js")).save("meta", { id: "journal:legacy-x", date: "2026-11-02", title: "Legacy", body: "Old body", mood: "ok", tags: [], updatedAt: "2026-11-02T08:00:00.000Z" });
+      entries = await J.loadEntries();
+      const legacy = entries.find((e) => e.id === "journal:legacy-x");
+      check("legacy notes appear without being rewritten", legacy?.legacy && (await readStores(["journal_entries"])).journal_entries.length === 2);
+      await J.saveEntry({ ...legacy, title: "Legacy (edited)", tags: "" }, legacy);
+      const afterMove = await readStores(["journal_entries", "meta"]);
+      check("editing a legacy note moves it in one step", afterMove.journal_entries.some((e) => e.id === "journal:legacy-x" && e.title === "Legacy (edited)" && e.description === "Old body" && e.mood === "ok") && !afterMove.meta.some((m) => m.id === "journal:legacy-x"));
+      await (await import("./src/health/records.js")).save("meta", { id: "journal:legacy-y", date: "2026-11-03", title: "Legacy two", body: "", tags: [], updatedAt: "2026-11-03T08:00:00.000Z" });
+      await J.deleteEntry((await J.loadEntries()).find((e) => e.id === "journal:legacy-y"));
+      check("deleting a legacy note removes its row", !(await readStores(["meta"])).meta.some((m) => m.id === "journal:legacy-y"));
+
+      section = "Consistency data";
+      await freshDb("habits");
+      const read = await H.saveHabit({ name: "Read", frequency: "daily", startDate: D.addDays(today, -6), category: "learning", icon: "book" });
+      const c1 = await H.recordCompletion(read, {});
+      check("create habit and record today", c1.id === `hc:${read.id}:${today}` && (await H.loadHabitData()).completions.length === 1);
+      check("a second completion for the same day is refused", await rejects(() => H.recordCompletion(read, {}), /already marked/));
+      check("the refused duplicate leaves one record", (await H.loadHabitData()).completions.length === 1);
+      const c2 = await H.recordCompletion(read, { date: D.addDays(today, -2), note: "Chapter 3" });
+      const moved = await H.updateCompletion(read, c2, { date: D.addDays(today, -3), note: "Chapter 3" });
+      let hd = await H.loadHabitData();
+      check("correcting a completion's date moves it", moved.id === `hc:${read.id}:${D.addDays(today, -3)}` && hd.completions.length === 2 && !hd.completions.some((c) => c.id === c2.id));
+      check("moving onto a recorded day is refused", await rejects(() => H.updateCompletion(read, moved, { date: today }), /already marked/));
+      await H.undoCompletion(c1);
+      hd = await H.loadHabitData();
+      check("undo removes today's completion", hd.completions.length === 1 && !hd.completions.some((c) => c.date === today));
+      const water = await H.saveHabit({ name: "Water", frequency: "daily", allowMultiple: true, startDate: today });
+      await H.recordCompletion(water, {});
+      await H.recordCompletion(water, {});
+      check("habits that allow several entries per day keep each one", (await H.loadHabitData()).completions.filter((c) => c.habitId === water.id).length === 2);
+      const pausedRead = await H.setHabitStatus(read, "paused");
+      const archivedRead = await H.setHabitStatus(pausedRead, "archived");
+      const restoredRead = await H.setHabitStatus(archivedRead, "active");
+      check("pause, archive and restore keep the habit and its history", pausedRead.status === "paused" && archivedRead.status === "archived" && restoredRead.status === "active" && (await H.loadHabitData()).completions.length === 3);
+      const ms = await M.saveMilestone({ title: "Read 20 times", kind: "numeric", sourceKind: "habit", sourceId: read.id, targetValue: "20", startDate: D.addDays(today, -6) });
+      const linkedEntry = await J.saveEntry({ title: "Reading again", links: [{ kind: "habit", id: read.id }, { kind: "habit", id: water.id }] });
+      await H.deleteHabit(restoredRead);
+      const orphanCheck = await readStores(["habits", "habit_completions", "journal_entries", "milestones"]);
+      check("deleting a habit removes its completions only", orphanCheck.habits.length === 1 && orphanCheck.habit_completions.length === 2 && orphanCheck.habit_completions.every((c) => c.habitId === water.id));
+      check("deleting a habit removes links to it", same(orphanCheck.journal_entries.find((e) => e.id === linkedEntry.id).links, [{ kind: "habit", id: water.id }]));
+      const keptMs = orphanCheck.milestones.find((m) => m.id === ms.id);
+      check("milestones that followed the habit keep the counted value", keptMs.source === null && keptMs.currentValue === 1);
+
+      section = "Milestone data";
+      await freshDb("milestones");
+      const binary = await M.saveMilestone({ title: "Get the driving licence", category: "personal", importance: "3", targetDate: D.addDays(today, 30) });
+      check("create a planned milestone", binary.status === "planned" && binary.id.startsWith("ms:") && binary.source === null);
+      const completed = await M.setMilestoneStatus(binary, "completed", D.addDays(today, -1));
+      check("complete with a chosen date", completed.status === "completed" && completed.completedDate === D.addDays(today, -1));
+      const reopenedMs = await M.setMilestoneStatus(completed, "in_progress");
+      check("reopening clears the completion date", reopenedMs.completedDate === "" && reopenedMs.status === "in_progress");
+      const manual = await M.saveMilestone({ title: "Read 12 books", kind: "numeric", targetValue: "12", startValue: "0", currentValue: "3", unit: "books" });
+      const bumped = await M.updateMilestoneValue(manual, "6");
+      check("updating a value moves planned to in progress", bumped.currentValue === 6 && bumped.status === "in_progress" && M.resolveProgress(bumped).percent === 50);
+      await openAccount("acct:m", { name: "Test account", opening: "500.00" });
+      await addGoal("sg:m", { name: "Holiday", amount: "300.00" });
+      await allocate("op:m-alloc", { goalId: "sg:m", direction: "add", amount: "75.00" });
+      const saving = await M.saveMilestone({ title: "Holiday fund", kind: "numeric", sourceKind: "savings_goal", sourceId: "sg:m", targetValue: "300" });
+      const snap = await loadSnapshot();
+      const resolved = M.resolveProgress(saving, snap);
+      check("savings source reads only the chosen goal", resolved.current === 75 && resolved.percent === 25 && resolved.sourceLabel.includes("Holiday"));
+      const note = await J.saveEntry({ title: "Booked flights", links: [{ kind: "milestone", id: saving.id }, { kind: "milestone", id: manual.id }] });
+      await M.deleteMilestone(saving);
+      const afterMs = await readStores(["milestones", "journal_entries"]);
+      check("deleting a milestone removes links to it", !afterMs.milestones.some((m) => m.id === saving.id) && same(afterMs.journal_entries.find((e) => e.id === note.id).links, [{ kind: "milestone", id: manual.id }]));
+
+      section = "Search";
+      const found = await searchCommands("holiday");
+      const reading = await searchCommands("books");
+      check("search still finds existing records such as savings goals", found.some((r) => r.type === "Savings goal" && r.title === "Holiday"));
+      check("search finds milestones", reading.some((r) => r.type === "Milestone" && r.title === "Read 12 books"));
+      const fl = await searchCommands("flights");
+      check("search finds journal entries", fl.some((r) => r.type === "Journal" && r.title === "Booked flights" && r.detail.includes("General note")));
+      check("commands to open and create the new modules", ["nav.progress", "nav.habits", "nav.milestones", "nav.reality", "create.journal", "create.habit", "create.milestone"].every((id) => COMMANDS.some((c) => c.id === id)));
+
+      // ---------------------------------------------------------- backup
+      section = "Backup";
+      await freshDb("backup-source");
+      await openAccount("acct:b", { name: "Backup account", opening: "500.00" });
+      await post("op:b-exp", { accountId: "acct:b", type: "expense", amount: "12.30", description: "Backup lunch" });
+      await addGoal("sg:b", { name: "Backup goal", amount: "300.00" });
+      await allocate("op:b-alloc", { goalId: "sg:b", direction: "add", amount: "50.00" });
+      const bh = await H.saveHabit({ name: "Backup habit", frequency: "times_per_week", times: "3", startDate: D.addDays(today, -3) });
+      await H.recordCompletion(bh, { date: D.addDays(today, -1), note: "kept" });
+      await H.recordCompletion(bh, {});
+      const bm1 = await M.saveMilestone({ title: "Backup savings milestone", kind: "numeric", sourceKind: "savings_goal", sourceId: "sg:b", targetValue: "300" });
+      const bm2 = await M.saveMilestone({ title: "Backup habit milestone", kind: "numeric", sourceKind: "habit", sourceId: bh.id, targetValue: "20", startDate: D.addDays(today, -3) });
+      const be = await J.saveEntry({ title: "Backup entry", type: "achievement", importance: 3, tags: "backup", links: [{ kind: "milestone", id: bm1.id }, { kind: "habit", id: bh.id }, { kind: "savings", id: "sg:b" }] });
+      const backup = await buildBackup();
+      check("export includes the new stores at dbVersion 4", backup.dbVersion === 4 && backup.data.journal_entries.length === 1 && backup.data.habits.length === 1 && backup.data.habit_completions.length === 2 && backup.data.milestones.length === 2);
+      check("export still includes finance", backup.data.accounts.length === 1 && backup.data.savings_allocations.length === 1);
+      check("export password needs 8 characters", await rejects(() => encryptBackup(backup, "short"), /8 characters/));
+      const encrypted = await encryptBackup(backup, "correct horse battery");
+      check("encrypted export hides record text", encrypted.format === 2 && !JSON.stringify(encrypted).includes("Backup entry"));
+      check("wrong password is rejected", await rejects(() => decryptBackup(encrypted, "wrong password!"), /password is wrong/));
+      const decrypted = await decryptBackup(encrypted, "correct horse battery");
+      const validated = await validate(decrypted);
+      await freshDb("backup-target");
+      await J.saveEntry({ title: "Will be replaced" });
+      await restore(validated);
+      const restored = await readStores([...STORES]);
+      check("restore brings back every store exactly", STORES.every((n) => same([...restored[n]].sort((a, b) => a.id.localeCompare(b.id)), [...backup.data[n]].sort((a, b) => a.id.localeCompare(b.id)))));
+      const rEntry = restored.journal_entries[0];
+      check("relationships survive: completions → habit", restored.habit_completions.every((c) => restored.habits.some((h) => h.id === c.habitId)));
+      check("relationships survive: entry links and milestone sources", rEntry.id === be.id && rEntry.links.length === 3 && restored.milestones.find((m) => m.id === bm2.id).source.id === bh.id);
+      const rSnap = await loadSnapshot();
+      check("restored milestone progress reads restored records", M.resolveProgress(restored.milestones.find((m) => m.id === bm1.id), rSnap).current === 50 && M.resolveProgress(restored.milestones.find((m) => m.id === bm2.id), rSnap).current === 2);
+
+      const fixtureFile = await (await fetch("./tests/fixtures/v5.10-backup.json", { cache: "no-store" })).json();
+      const v510 = await decryptBackup(fixtureFile, "fixture-pass-2026");
+      check("real V5.10 backup decrypts", v510.format === 1 && v510.dbVersion === 3 && !("habits" in v510.data));
+      const v510data = await validate(v510);
+      check("real V5.10 backup validates; new stores default to empty", PROGRESS_STORES.every((n) => Array.isArray(v510data[n]) && v510data[n].length === 0));
+      await restore(v510data);
+      const afterV510 = await readStores([...STORES]);
+      check("restoring a V5.10 backup brings back its records", afterV510.accounts.some((a) => a.id === "acct:fixture-current") && afterV510.savings_allocations.length === 1 && afterV510.reminders.some((r) => r.id === "rem:fixture") && afterV510.workout_sessions.length === 1);
+      check("restoring a V5.10 backup empties the new stores", PROGRESS_STORES.every((n) => afterV510[n].length === 0));
+      check("its journal note shows in the Progress Journal", (await J.loadEntries()).some((e) => e.id === "journal:fixture-legacy" && e.legacy));
+      const afterRestoreHabit = await H.saveHabit({ name: "After restore", frequency: "daily" });
+      check("new records can be added after restoring a V5.10 backup", (await H.loadHabitData()).habits.some((h) => h.id === afterRestoreHabit.id));
+
+      const legacyOnly = Object.fromEntries(LEGACY_STORES.map((n) => [n, v510.data[n]]));
+      const v1 = { app: "my-assistant", format: 1, dbVersion: 1, exportedAt: "2026-01-01T00:00:00.000Z", data: legacyOnly, checksum: await checksum(legacyOnly) };
+      const v1data = await validate(v1);
+      check("a version 1 backup still validates with later stores empty", [...EXTRA_STORES, ...PROGRESS_STORES].every((n) => v1data[n].length === 0));
+      const v3source = Object.fromEntries([...LEGACY_STORES, ...EXTRA_STORES].map((n) => [n, v510.data[n] || []]));
+      check("a plain version 3 backup still validates", Boolean(await validate({ app: "my-assistant", format: 1, dbVersion: 3, data: v3source, checksum: await checksum(v3source) })));
+      const tampered = structuredClone(backup);
+      tampered.data.habits[0].name = "Changed";
+      check("a changed record fails the checksum", await rejects(() => validate(tampered), /checksum/));
+      const orphan = structuredClone(backup);
+      orphan.data.habit_completions.push({ id: "hc:ghost:2026-01-01", habitId: "habit:ghost", date: "2026-01-01", status: "done" });
+      orphan.checksum = await checksum(Object.fromEntries(STORES.map((n) => [n, orphan.data[n]])));
+      check("a completion without its habit is rejected", await rejects(() => validate(orphan), /habit completion without its habit/));
+      const badDate = structuredClone(backup);
+      badDate.data.journal_entries[0].eventDate = "yesterday";
+      badDate.checksum = await checksum(Object.fromEntries(STORES.map((n) => [n, badDate.data[n]])));
+      check("a journal entry without a valid date is rejected", await rejects(() => validate(badDate), /invalid journal entry/));
+      check("an unknown backup version is rejected", await rejects(() => validate({ ...backup, dbVersion: 5 }), /unsupported/));
+      const beforeBad = await readStores([...STORES]);
+      const broken = structuredClone(validated);
+      broken.milestones.push({ title: "no id", status: "planned" });
+      check("a restore that fails part-way is refused", await rejects(() => restore(broken), /missing an id/));
+      check("a failed restore changes nothing", same(await readStores([...STORES]), beforeBad));
+    } catch (error) {
+      check("suite crashed", false, `${error.message}\n${error.stack}`);
+    } finally {
+      await useDatabase("my-assistant-test-idle");
+      for (const name of [...created, "my-assistant-test-idle"]) await deleteDb(name);
+      const left = (await indexedDB.databases?.() || []).filter((d) => d.name?.startsWith("my-assistant-test-"));
+      check("temporary test databases are deleted", left.length === 0, left.map((d) => d.name).join(", "));
+      await useDatabase();
+    }
+
+    const failedCount = out.filter((r) => !r.ok).length;
+    const lines = [];
+    let last = "";
+    for (const r of out) {
+      if (r.section !== last) { lines.push(`\n## ${r.section}`); last = r.section; }
+      lines.push(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.detail ? ` — ${r.detail}` : ""}`);
+    }
+    lines.unshift(`${out.length - failedCount} passed, ${failedCount} failed (time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}, today ${today})`);
+    document.getElementById("out").textContent = lines.join("\n");
+    document.body.dataset.passed = String(out.length - failedCount);
+    document.body.dataset.failed = String(failedCount);
+    document.title = failedCount ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

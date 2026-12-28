@@ -12,6 +12,26 @@ import { savePersonalGoal } from "../goals/personal.js";
 import { h } from "../ui/views/shared.js";
 import { openSearchRecord } from "../search/records.js";
 import { setThemePreference } from "../core/theme.js";
+import { readStores } from "../progress/store.js";
+import { fromLegacy, isLegacyJournal, typeLabel } from "../progress/journal.js";
+import { frequencyLabel } from "../progress/habits.js";
+import { categoryLabel, statusLabel } from "../progress/milestones.js";
+import { formatDay } from "../progress/dates.js";
+
+export async function openProgressForm(kind) {
+  const { loadSnapshot } = await import("../progress/snapshot.js");
+  const snapshot = await loadSnapshot();
+  if (kind === "journal") {
+    const { openEntryForm } = await import("../ui/views/progressJournalView.js");
+    openEntryForm(snapshot, null, { onSaved: () => { location.hash = "#/progress"; } });
+  } else if (kind === "habit") {
+    const { openHabitForm } = await import("../ui/views/habitsView.js");
+    openHabitForm(null, { onSaved: () => { location.hash = "#/habits"; } });
+  } else {
+    const { openMilestoneForm } = await import("../ui/views/milestonesView.js");
+    openMilestoneForm(snapshot, null, { onSaved: () => { location.hash = "#/milestones"; } });
+  }
+}
 
 async function createExpense() {
   const data = await load();
@@ -42,7 +62,14 @@ export const COMMANDS = [
   { id: "nav.planning", label: "Open daily planning", keywords: "tasks planning today", run: () => { location.hash = "#/planning"; } },
   { id: "nav.review", label: "Open weekly review", keywords: "weekly review", run: () => { location.hash = "#/review"; } },
   { id: "nav.calendar", label: "Open calendar", keywords: "calendar", run: () => { location.hash = "#/calendar"; } },
-  { id: "nav.journal", label: "Open timeline and journal", keywords: "journal timeline", run: () => { location.hash = "#/journal"; } },
+  { id: "nav.journal", label: "Open life timeline", keywords: "timeline history activity", run: () => { location.hash = "#/journal"; } },
+  { id: "nav.progress", label: "Open Progress Journal", keywords: "journal progress achievements reflections notes", run: () => { location.hash = "#/progress"; } },
+  { id: "nav.habits", label: "Open Consistency", keywords: "habits consistency streak routine tracker", run: () => { location.hash = "#/habits"; } },
+  { id: "nav.milestones", label: "Open Milestones", keywords: "milestones life goals achievements", run: () => { location.hash = "#/milestones"; } },
+  { id: "nav.reality", label: "Open Reality Check", keywords: "reality check progress overview evidence", run: () => { location.hash = "#/reality"; } },
+  { id: "create.journal", label: "Write a journal entry", keywords: "create journal entry achievement reflection note", run: () => openProgressForm("journal") },
+  { id: "create.habit", label: "Create a habit", keywords: "create habit consistency", run: () => openProgressForm("habit") },
+  { id: "create.milestone", label: "Add a milestone", keywords: "create milestone", run: () => openProgressForm("milestone") },
   { id: "nav.settings", label: "Open settings", keywords: "settings backup", run: () => { location.hash = "#/settings"; } },
   { id: "backup.export", label: "Export a backup", keywords: "export backup password", run: () => { location.hash = "#/settings"; } },
   { id: "create.expense", label: "Create expense", keywords: "create expense spent", run: createExpense },
@@ -72,10 +99,13 @@ export async function searchCommands(query) {
     .map((c) => ({ kind: "command", type: "Command", title: c.label, detail: "Action", label: c.label, run: c.run }));
   if (!q) return commands;
 
-  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts] = await Promise.all([
+  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress] = await Promise.all([
     loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
-    all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions")
+    all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions"),
+    readStores(["journal_entries", "habits", "habit_completions", "milestones"])
   ]);
+  const habitsById = new Map(progress.habits.map((habit) => [habit.id, habit]));
+  const entries = [...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)];
 
   const records = [
     ...take(finance.operations.filter((op) => hit(q, op.description, op.type, op.occurredOn)).map((op) => {
@@ -111,8 +141,15 @@ export async function searchCommands(query) {
       record("routine", routine.id, "Routine", routine.name, `${(routine.items || []).length} items`))),
     ...take(reminders.filter((reminder) => hit(q, reminder.title, reminder.description, reminder.category)).map((reminder) =>
       record("reminder", reminder.id, "Reminder", reminder.title, [reminder.date, reminder.time].filter(Boolean).join(" · ")))),
-    ...take(meta.filter((row) => row.id.startsWith("journal:") && hit(q, row.title, row.body, row.mood)).map((entry) =>
-      record("journal", entry.id, "Journal", entry.title, entry.date))),
+    ...take(entries.filter((entry) => hit(q, entry.title, entry.description, entry.category, entry.mood, typeLabel(entry.type), ...(entry.tags || []).map((tag) => `#${tag} ${tag}`)))
+      .sort((a, b) => String(b.eventDate).localeCompare(String(a.eventDate))).map((entry) =>
+        record("journal", entry.id, "Journal", entry.title, [typeLabel(entry.type), formatDay(entry.eventDate), ...(entry.tags || []).map((tag) => `#${tag}`)].filter(Boolean).join(" · "))), 8),
+    ...take(progress.habits.filter((habit) => hit(q, habit.name, habit.description, habit.category, habit.unit)).map((habit) =>
+      record("habit", habit.id, "Habit", habit.name, [frequencyLabel(habit.frequency), habit.status === "active" ? "" : habit.status].filter(Boolean).join(" · ")))),
+    ...take(progress.habit_completions.filter((row) => row.note && habitsById.has(row.habitId) && hit(q, row.note)).sort((a, b) => b.date.localeCompare(a.date)).map((row) =>
+      record("habit", row.habitId, "Habit note", habitsById.get(row.habitId).name, `${formatDay(row.date)} · ${row.note}`)), 4),
+    ...take(progress.milestones.filter((m) => hit(q, m.title, m.description, m.notes, categoryLabel(m), statusLabel(m.status))).map((m) =>
+      record("milestone", m.id, "Milestone", m.title, [statusLabel(m.status), categoryLabel(m), m.completedDate && formatDay(m.completedDate)].filter(Boolean).join(" · ")))),
     ...take(meta.filter((row) => row.id.startsWith("goal:") && hit(q, row.name, row.description, row.category)).map((goal) =>
       record("goal", goal.id, "Goal", goal.name, goal.status || "active"))),
     ...take(lists.filter((list) => hit(q, list.name)).map((list) =>
@@ -133,7 +170,7 @@ export async function searchCommands(query) {
 
   const seen = new Set();
   const unique = records.filter((row) => {
-    const key = `${row.type}:${row.id}`;
+    const key = `${row.type}:${row.id}:${row.detail}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

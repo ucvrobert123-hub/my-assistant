@@ -1,16 +1,41 @@
-const STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines shopping_lists reminders tasks notifications conversations".split(" ");
-const DB_NAME = "my-assistant-db";
-const DB_VERSION = 3;
+const V3_STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines shopping_lists reminders tasks notifications conversations".split(" ");
+export const PROGRESS_STORES = ["journal_entries", "habits", "habit_completions", "milestones"];
+const STORES = [...V3_STORES, ...PROGRESS_STORES];
+export const DEFAULT_DB_NAME = "my-assistant-db";
+export const DB_VERSION = 4;
+let dbName = DEFAULT_DB_NAME;
+let upgradeFault = null;
 let opening;
 
+const INDEXES = {
+  operations: [["by_reversesOperationId", "reversesOperationId", { unique: true }]],
+  ledger_transactions: [["by_operationId", "operationId"]],
+  journal_entries: [["by_eventDate", "eventDate"], ["by_type", "type"]],
+  habits: [["by_status", "status"]],
+  habit_completions: [["by_habitId", "habitId"], ["by_date", "date"], ["by_habit_date", ["habitId", "date"]]],
+  milestones: [["by_status", "status"], ["by_category", "category"]]
+};
+
 function ensureIndexes(store, name) {
-  if (name === "operations" && !store.indexNames.contains("by_reversesOperationId")) {
-    store.createIndex("by_reversesOperationId", "reversesOperationId", { unique: true });
-  }
-  if (name === "ledger_transactions" && !store.indexNames.contains("by_operationId")) {
-    store.createIndex("by_operationId", "operationId");
+  for (const [index, keyPath, options] of INDEXES[name] || []) {
+    if (!store.indexNames.contains(index)) store.createIndex(index, keyPath, options);
   }
 }
+
+/**
+ * Points the client at another database, closing the current connection.
+ * Used by tests so they never open the owner's `my-assistant-db`.
+ * `fault` is called inside the upgrade transaction to prove a failed upgrade rolls back.
+ */
+export async function useDatabase(name = DEFAULT_DB_NAME, { fault = null } = {}) {
+  const current = opening;
+  opening = undefined;
+  try { (await current)?.close(); } catch { /* connection never opened */ }
+  dbName = name;
+  upgradeFault = fault;
+}
+
+export const databaseName = () => dbName;
 
 function readStoreRows(store) {
   return new Promise((resolve, reject) => {
@@ -74,13 +99,19 @@ function migrateStores(db, tx, names, index, done, fail) {
 
 function openDb() {
   return (opening ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
+    const req = indexedDB.open(dbName, DB_VERSION);
+    let upgradeError = null;
+    req.onupgradeneeded = (event) => {
       const db = req.result;
       const tx = req.transaction;
-      migrateStores(db, tx, STORES, 0, () => {}, () => {
+      const abort = (error) => {
+        upgradeError = error instanceof Error ? error : new Error(String(error || "Upgrade failed."));
         try { tx.abort(); } catch { /* upgrade already finished */ }
-      });
+      };
+      // Version 4 only adds the Personal OS stores and indexes. Existing stores keep their records.
+      migrateStores(db, tx, STORES, 0, () => {
+        try { upgradeFault?.({ db, tx, oldVersion: event.oldVersion }); } catch (e) { abort(e); }
+      }, abort);
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -108,7 +139,9 @@ function openDb() {
       };
       resolve(db);
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(upgradeError
+      ? new Error(`The database update failed and was rolled back. Your records were not changed. (${upgradeError.message})`)
+      : req.error);
     req.onblocked = () => reject(new Error("Close other My Assistant tabs, then reload."));
   }).catch((e) => { opening = undefined; throw e; }));
 }

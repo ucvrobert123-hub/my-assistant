@@ -11,6 +11,10 @@ import { activityCalendarView } from "./ui/views/activityCalendarView.js";
 import { remindersView } from "./ui/views/remindersView.js";
 import { planningView } from "./ui/views/planningView.js";
 import { shoppingRouteView } from "./ui/views/shoppingView.js";
+import { progressJournalView } from "./ui/views/progressJournalView.js";
+import { habitsView } from "./ui/views/habitsView.js";
+import { milestonesView } from "./ui/views/milestonesView.js";
+import { realityView } from "./ui/views/realityView.js";
 import { openOverlay } from "./ui/components/overlay.js";
 import { h } from "./ui/views/shared.js";
 import { mountShell } from "./ui/shell.js";
@@ -29,11 +33,15 @@ const routes = Object.freeze({
   [activityCalendarView.id]: activityCalendarView,
   [remindersView.id]: remindersView,
   [planningView.id]: planningView,
-  [shoppingRouteView.id]: shoppingRouteView
+  [shoppingRouteView.id]: shoppingRouteView,
+  [progressJournalView.id]: progressJournalView,
+  [habitsView.id]: habitsView,
+  [milestonesView.id]: milestonesView,
+  [realityView.id]: realityView
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
-const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "shopping"]);
+const SECONDARY = new Set(["goals", "review", "calendar", "journal", "settings", "reminders", "shopping", "progress", "habits", "milestones", "reality"]);
 
 function updateNavigation(route, navLinks, mobileSectionLabel, shell) {
   for (const link of navLinks) {
@@ -81,19 +89,29 @@ function initApp() {
   const navLinks = Array.from(document.querySelectorAll(".nav-link[data-route]"));
   if (!contentContainer) throw new Error("Missing #app-content mount element.");
   document.getElementById("nav-more")?.addEventListener("click", () => {
+    const progress = [
+      ["Progress Journal", "#/progress"],
+      ["Consistency", "#/habits"],
+      ["Milestones", "#/milestones"],
+      ["Reality Check", "#/reality"]
+    ];
     const destinations = [
       ["Shopping", "#/shopping"],
       ["Reminders", "#/reminders"],
-      ["Journal", "#/journal"],
+      ["Timeline", "#/journal"],
       ["Goals", "#/goals"],
       ["Calendar", "#/calendar"],
       ["Weekly Review", "#/review"],
       ["Settings", "#/settings"]
     ];
+    const links = (items) => h("div", { className: "shortcut-grid" }, ...items.map(([label, href]) =>
+      h("a", { className: "ghost-link", href, textContent: label })
+    ));
     openOverlay("More", h("div", { className: "stack" },
-      h("div", { className: "shortcut-grid" }, ...destinations.map(([label, href]) =>
-        h("a", { className: "ghost-link", href, textContent: label })
-      )),
+      h("p", { className: "section-heading", textContent: "Personal progress" }),
+      links(progress),
+      h("p", { className: "section-heading", textContent: "Everything else" }),
+      links(destinations),
       h("button", {
         type: "button", className: "btn",
         textContent: resolvedTheme() === "dark" ? "Use light mode" : "Use dark mode",

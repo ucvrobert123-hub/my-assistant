@@ -61,6 +61,7 @@ export const settingsView = {
     const ruleGoal = h("input", { type: "checkbox", ariaLabel: "Goal deadline warnings" });
     const ruleTask = h("input", { type: "checkbox", ariaLabel: "Task due warnings" });
     const ruleReview = h("input", { type: "checkbox", ariaLabel: "Weekly review reminder" });
+    const ruleHabit = h("input", { type: "checkbox", ariaLabel: "Habit reminders" });
 
     loadRules().then((rules) => {
       ruleReminder.checked = rules.reminderDue !== false;
@@ -68,6 +69,7 @@ export const settingsView = {
       ruleGoal.checked = rules.goalDeadline !== false;
       ruleTask.checked = rules.taskDue !== false;
       ruleReview.checked = rules.weeklyReview !== false;
+      ruleHabit.checked = rules.habitReminder !== false;
     }).catch((e) => { status.textContent = e.message; });
 
     const appearance = h("div", { className: "tab-bar" });
@@ -105,9 +107,9 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
         appearance),
       h("div", { className: "panel stack" },
-        h("p", { textContent: "My Assistant v5.10. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
+        h("p", { textContent: "My Assistant v6.0 Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved." }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}).` }),
-        h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected. Older unencrypted files can still be restored. Export and restore stay on this device." }),
+        h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected and include the Progress Journal, habits, completions, and milestones. Older backups, including unencrypted and v5.10 files, can still be restored; the new modules then start empty. Export and restore stay on this device." }),
         backupNote, saveBackup, file, load, status),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
@@ -123,8 +125,9 @@ export const settingsView = {
         h("label", { className: "row" }, ruleGoal, h("span", { textContent: "Goal deadline warnings" })),
         h("label", { className: "row" }, ruleTask, h("span", { textContent: "Task due and overdue warnings" })),
         h("label", { className: "row" }, ruleReview, h("span", { textContent: "Sunday weekly review reminder" })),
+        h("label", { className: "row" }, ruleHabit, h("span", { textContent: "Habit reminders at the time set on each habit" })),
         h("button", { type: "button", className: "btn", textContent: "Save rules", onclick: guard(async () => {
-          await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked });
+          await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked });
           toast("Rules saved.");
         }) }))
     );

@@ -1,6 +1,6 @@
 import { run } from "../db/client.js";
 import { save } from "../../health/records.js";
-import { STORES, checksum, validate } from "./validation.js";
+import { STORES, BACKUP_DB_VERSION, checksum, validate } from "./validation.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -43,7 +43,7 @@ async function readAll() {
 
 export async function buildBackup() {
   const data = await readAll();
-  return { app: "my-assistant", format: 1, dbVersion: 3, exportedAt: new Date().toISOString(), data, checksum: await checksum(data) };
+  return { app: "my-assistant", format: 1, dbVersion: BACKUP_DB_VERSION, exportedAt: new Date().toISOString(), data, checksum: await checksum(data) };
 }
 
 export async function encryptBackup(backup, password) {
@@ -92,12 +92,13 @@ export async function exportBackup(password) {
   return backup;
 }
 
+/** Replaces every store in one transaction. Stores missing from older backups restore as empty. */
 export async function restore(data) {
   await run(STORES, "readwrite", (tx) => {
     for (const n of STORES) {
       const store = tx.objectStore(n);
       store.clear();
-      for (const record of data[n]) {
+      for (const record of data[n] || []) {
         if (!record || typeof record.id !== "string" || !record.id.trim()) {
           throw new Error(`Backup record in ${n} is missing an id.`);
         }

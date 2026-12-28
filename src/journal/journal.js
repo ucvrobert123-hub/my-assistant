@@ -1,7 +1,7 @@
 import { run } from "../core/db/client.js";
 import { formatAmount } from "../finance/money.js";
 
-const NAMES = ["operations", "ledger_transactions", "debt_entries", "savings_allocations", "shopping_checkouts", "savings_goals", "meal_logs", "workout_sessions", "meta", "reminders", "tasks", "shopping_items"];
+const NAMES = ["operations", "ledger_transactions", "debt_entries", "savings_allocations", "shopping_checkouts", "savings_goals", "meal_logs", "workout_sessions", "meta", "reminders", "tasks", "shopping_items", "journal_entries", "milestones"];
 const local = (iso) => new Date(iso).toLocaleDateString("en-CA");
 
 export const loadJournalData = () => run(NAMES, "readonly", (tx, done) => {
@@ -31,6 +31,8 @@ export function events(data) {
   for (const m of data.meal_logs) out.push({ id: m.id, date: m.date, time: "", domain: "Food", title: m.meal, detail: `${m.name}, ${m.quantity / 100} g` });
   for (const w of data.meta.filter((x) => x.id.startsWith("weight:"))) out.push({ id: w.id, date: w.date, time: "", domain: "Health", title: "Weight recorded", detail: `${w.kg} kg` });
   for (const j of data.meta.filter((x) => x.id.startsWith("journal:"))) out.push({ id: j.id, date: j.date, time: j.updatedAt || "", domain: "Journal", title: j.title, detail: j.body });
+  for (const j of data.journal_entries || []) out.push({ id: j.id, date: j.eventDate, time: j.createdAt || "", domain: "Journal", title: j.title, detail: j.description || "" });
+  for (const m of (data.milestones || []).filter((x) => x.status === "completed" && x.completedDate)) out.push({ id: m.id, date: m.completedDate, time: m.updatedAt || "", domain: "Milestones", title: `Milestone reached: ${m.title}`, detail: m.description || "" });
   for (const s of data.workout_sessions.filter((x) => x.status === "completed")) out.push({ id: s.id, date: s.date, time: s.finishedAt, domain: "Workouts", title: "Workout completed", detail: `${s.name}, ${s.sets.length} sets` });
   for (const r of data.reminders || []) out.push({ id: r.id, date: r.date, time: r.time || "", domain: "Reminders", title: r.completed ? `Completed: ${r.title}` : r.title, detail: [r.category, r.recurrence !== "none" ? r.recurrence : "", r.description].filter(Boolean).join(" · ") });
   for (const t of data.tasks || []) out.push({ id: t.id, date: t.dueDate || t.createdAt.slice(0, 10), time: t.updatedAt || "", domain: "Planning", title: t.completed ? `Done: ${t.title}` : t.title, detail: t.notes || t.priority });

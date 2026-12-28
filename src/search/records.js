@@ -4,6 +4,7 @@ import { listReminders } from "../reminders/reminders.js";
 import { listTasks, listRoutines } from "../tasks/tasks.js";
 import { persistList } from "../ui/views/shoppingView.js";
 import { emitSearchOpen, queueSearchOpen } from "./pending.js";
+import { getRecord } from "../progress/store.js";
 
 async function visit(hash) {
   const target = hash.startsWith("#") ? hash : `#${hash}`;
@@ -88,8 +89,21 @@ export async function openSearchRecord(kind, id) {
   }
 
   if (kind === "journal") {
-    if (!(await all("meta")).find((row) => row.id === id)) throw new Error("Journal entry not found.");
-    await land("#/journal", kind, id);
+    const [meta, entry] = await Promise.all([all("meta"), getRecord("journal_entries", id)]);
+    if (!entry && !meta.find((row) => row.id === id)) throw new Error("Journal entry not found.");
+    await land("#/progress", kind, id);
+    return;
+  }
+
+  if (kind === "habit") {
+    if (!(await getRecord("habits", id))) throw new Error("Habit not found.");
+    await land("#/habits", kind, id);
+    return;
+  }
+
+  if (kind === "milestone") {
+    if (!(await getRecord("milestones", id))) throw new Error("Milestone not found.");
+    await land("#/milestones", kind, id);
     return;
   }
 

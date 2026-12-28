@@ -16,7 +16,7 @@
       } catch (e) {}
     })();
   </script>
-  <meta name="description" content="My Assistant — your minimalist personal operating system for Dashboard, Finance, and Health.">
+  <meta name="description" content="My Assistant — your personal operating system for money, health, planning, and personal progress.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="./src/styles/base.css">
   <link rel="stylesheet" href="./src/styles/layout.css">
   <link rel="stylesheet" href="./src/styles/components.css">
+  <link rel="stylesheet" href="./src/styles/progress.css">
 </head>
 <body>
   <a class="skip-link" href="#app-content">Skip to content</a>
@@ -109,17 +110,23 @@
           <button type="button" class="btn" id="open-quick-desktop">Quick add</button>
           <button type="button" class="btn" id="open-notify-desktop">Notifications<span class="notify-count" data-notify-count hidden></span></button>
         </div>
+        <p class="sidebar-group-label">Personal progress</p>
+        <a class="sidebar-secondary-link" href="#/progress" data-route="progress">Progress Journal</a>
+        <a class="sidebar-secondary-link" href="#/habits" data-route="habits">Consistency</a>
+        <a class="sidebar-secondary-link" href="#/milestones" data-route="milestones">Milestones</a>
+        <a class="sidebar-secondary-link" href="#/reality" data-route="reality">Reality Check</a>
+        <p class="sidebar-group-label">More</p>
         <a class="sidebar-secondary-link" href="#/goals" data-route="goals">Goal Center</a>
         <a class="sidebar-secondary-link" href="#/shopping" data-route="shopping">Shopping</a>
         <a class="sidebar-secondary-link" href="#/reminders" data-route="reminders">Reminders</a>
         <a class="sidebar-secondary-link" href="#/review" data-route="review">Weekly Review</a>
         <a class="sidebar-secondary-link" href="#/calendar" data-route="calendar">Activity Calendar</a>
-        <a class="sidebar-secondary-link" href="#/journal" data-route="journal">Timeline &amp; Journal</a>
+        <a class="sidebar-secondary-link" href="#/journal" data-route="journal">Life Timeline</a>
         <a class="sidebar-secondary-link" href="#/settings" data-route="settings">Settings &amp; Backup</a>
         <button type="button" class="sidebar-secondary-link" id="toggle-theme">Dark mode</button>
         <div class="sidebar-footer__meta">
           <span class="sidebar-footer__label">Paper</span>
-          <span class="sidebar-footer__version">v5.10 EUR</span>
+          <span class="sidebar-footer__version">v6.0 EUR</span>
         </div>
       </div>
     </aside>

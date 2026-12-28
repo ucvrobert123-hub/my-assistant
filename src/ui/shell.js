@@ -2,7 +2,7 @@ import { h } from "./views/shared.js";
 import { openOverlay, openMenu, toast, confirmAction } from "./components/overlay.js";
 import { formSheet, input, select } from "./components/forms.js";
 import { svgIcon } from "./components/kit_signature.js";
-import { searchCommands } from "../commands/registry.js";
+import { searchCommands, openProgressForm } from "../commands/registry.js";
 import { unreadCount, listNotifications, markRead, markAllRead } from "../notifications/center.js";
 import { evaluateRules } from "../rules/engine.js";
 import { on } from "../core/events.js";
@@ -14,7 +14,6 @@ import { createReminder } from "../reminders/reminders.js";
 import { createTask } from "../tasks/tasks.js";
 import { createList } from "../shopping/lists.js";
 import { persistList } from "./views/shoppingView.js";
-import { save } from "../health/records.js";
 import { todayIso } from "../core/locale.js";
 
 const FAB = { idle: "idle", armed: "armed", open: "open" };
@@ -194,16 +193,9 @@ export async function openQuickAdd() {
     }],
     ["Reminder", () => formSheet("Add reminder", [input("title", "Title"), h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }), h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" })], createReminder, () => { location.hash = "#/reminders"; })],
     ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; })],
-    ["Journal entry", () => formSheet("Add journal entry", [
-      h("input", { type: "date", name: "date", className: "field", ariaLabel: "Journal date", value: todayIso() }),
-      input("title", "Journal title"),
-      input("mood", "Mood, optional"),
-      h("textarea", { name: "body", className: "field", ariaLabel: "Journal entry", placeholder: "Write a private note." })
-    ], async (id, d) => {
-      if (!d.title?.trim() || !d.body?.trim()) throw new Error("Enter a title and a note.");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) throw new Error("Choose a valid date.");
-      await save("meta", { id: `journal:${id}`, date: d.date, title: d.title.trim(), body: d.body.trim(), mood: String(d.mood || "").trim(), tags: [], updatedAt: new Date().toISOString() });
-    }, () => { location.hash = "#/journal"; })],
+    ["Journal entry", () => openProgressForm("journal")],
+    ["Habit", () => openProgressForm("habit")],
+    ["Milestone", () => openProgressForm("milestone")],
     ["Task", () => formSheet("Add task", [input("title", "Task"), h("input", { type: "date", name: "dueDate", className: "field", ariaLabel: "Due date", value: todayIso() })], createTask, () => { location.hash = "#/planning"; })]
   ]);
 }

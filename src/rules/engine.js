@@ -5,14 +5,30 @@ import { listTasks } from "../tasks/tasks.js";
 import { pushNotification, showBrowserNotification } from "../notifications/center.js";
 import { todayIso } from "../core/locale.js";
 import { countdownNotices } from "../planning/countdown.js";
+import { loadHabitData } from "../progress/habits.js";
+import { isActiveOn, isScheduled, isQuota, quotaPerWeek } from "../progress/consistency.js";
+import { weekStart } from "../progress/dates.js";
 
 const DEFAULTS = {
   reminderDue: true,
   budgetWarning: true,
   goalDeadline: true,
   taskDue: true,
-  weeklyReview: true
+  weeklyReview: true,
+  habitReminder: true
 };
+
+/** Habits with a reminder time that is scheduled today, has passed, and is not yet recorded. */
+export function habitReminderCandidates(habits, completions, today, now) {
+  const week = weekStart(today);
+  return habits.filter((habit) => {
+    if (habit.status !== "active" || !habit.reminderTime || now < habit.reminderTime || !isActiveOn(habit, today)) return false;
+    const own = completions.filter((c) => c.habitId === habit.id);
+    if (own.some((c) => c.date === today)) return false;
+    if (isQuota(habit)) return own.filter((c) => c.status === "done" && c.date >= week && c.date <= today).length < quotaPerWeek(habit);
+    return isScheduled(habit, today);
+  });
+}
 
 export async function loadRules() {
   const meta = await all("meta");
@@ -86,6 +102,20 @@ export async function evaluateRules() {
       })) {
         await announce({ ...notice, type: "task" }, created);
       }
+    }
+  }
+
+  if (rules.habitReminder !== false) {
+    const now = new Date().toTimeString().slice(0, 5);
+    const { habits, completions } = await loadHabitData();
+    for (const habit of habitReminderCandidates(habits, completions, today, now)) {
+      await announce({
+        id: `notif:habit:${habit.id}:${today}`,
+        type: "habit",
+        title: `Scheduled today: ${habit.name}`,
+        body: "Mark it in Consistency when it is done. A rest day is fine too.",
+        href: "#/habits"
+      }, created);
     }
   }
 

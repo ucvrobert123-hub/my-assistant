@@ -13,6 +13,49 @@ import { bindLive } from "../../core/live.js";
 import { buildDailyPlan } from "../../planning/daily.js";
 import { exportBackup } from "../../core/backup/backup.js";
 import { askBackupPassword } from "../backupPrompt.js";
+import { readStores } from "../../progress/store.js";
+import { fromLegacy, isLegacyJournal, sortEntries } from "../../progress/journal.js";
+import { todayOverview } from "../../progress/consistency.js";
+import { buildRealityCheck } from "../../progress/reality.js";
+import { milestoneTimeline } from "../../progress/milestones.js";
+import { formatDay as formatShortDay } from "../../progress/dates.js";
+import { queueSearchOpen } from "../../search/pending.js";
+
+/** Compact Personal Progress snapshot. Each card opens its module; nothing is duplicated in full. */
+function progressPanel(snapshot, today) {
+  const journal = snapshot.journal;
+  const month = today.slice(0, 7);
+  const habits = todayOverview(snapshot.habits, snapshot.habit_completions, today);
+  const milestones = milestoneTimeline(snapshot.milestones);
+  const report = buildRealityCheck(snapshot, today);
+  const firstObservation = report.areas.flatMap((a) => a.observations)[0];
+  const hasAny = journal.length || snapshot.habits.length || snapshot.milestones.length;
+  const card = (label, value, detail, href) => h("a", { className: "stat-card", href },
+    h("span", { className: "kpi-sub", textContent: label }),
+    h("strong", { className: "kpi-value", textContent: value }),
+    h("span", { className: "kpi-sub", textContent: detail }));
+  const dueDone = habits.dueToday.filter((d) => d.done).length;
+  const nextMilestone = milestones.active.find((m) => m.targetDate) || milestones.active[0];
+  return h("section", { className: "panel progress-panel" },
+    h("div", { className: "row" },
+      h("h2", { className: "section-heading", textContent: "Personal progress" }),
+      h("a", { className: "ghost-link", href: "#/reality", textContent: "Reality Check" })),
+    hasAny ? null : h("p", { className: "kpi-sub", textContent: "Record achievements, habits, and milestones. This area then shows where you stand, using only your own records." }),
+    h("div", { className: "stat-grid" },
+      card("Habits today", habits.dueToday.length ? `${dueDone} of ${habits.dueToday.length}` : String(habits.weekly.length ? habits.weekly.reduce((n, w) => n + w.done, 0) : 0),
+        habits.dueToday.length ? "scheduled habits completed" : habits.weekly.length ? "weekly sessions so far" : snapshot.habits.length ? "Nothing scheduled today" : "Create a habit", "#/habits"),
+      card("Journal this month", String(journal.filter((e) => String(e.eventDate).startsWith(month) && e.eventDate <= today).length),
+        journal[0] ? `Latest: ${journal[0].title}` : "Write the first entry", "#/progress"),
+      card("Active milestones", String(milestones.active.length),
+        nextMilestone ? `${nextMilestone.title}${nextMilestone.targetDate ? ` · ${formatShortDay(nextMilestone.targetDate)}` : ""}` : `${milestones.completed.length} completed`, "#/milestones"),
+      card("Areas with records", String(report.areas.length), firstObservation ? firstObservation.text : "Areas appear once records exist", "#/reality")),
+    report.recent.length ? h("div", { className: "stack-xs" },
+      h("p", { className: "section-heading", textContent: "Recent achievements" }),
+      ...report.recent.slice(0, 3).map((r) => h("button", {
+        type: "button", className: "link-row",
+        onclick: () => { queueSearchOpen(r.kind, r.id); location.hash = r.kind === "milestone" ? "#/milestones" : "#/progress"; }
+      }, h("span", { textContent: r.title }), h("span", { className: "kpi-sub", textContent: formatShortDay(r.date) })))) : null);
+}
 
 async function exportProtectedBackup() {
   const password = await askBackupPassword({ title: "Protect this backup" });
@@ -48,8 +91,9 @@ export const dashboardView = {
         today = todayIso(now);
         dateLabel = formatDate(now);
         await ensureDefaultList();
-        const [fin, food, meta, sessions, reminders, tasks, shopItems] = await Promise.all([
-          load(), loadFood(), all("meta"), all("workout_sessions"), listReminders(), listTasks(), all("shopping_items")
+        const [fin, food, meta, sessions, reminders, tasks, shopItems, progress] = await Promise.all([
+          load(), loadFood(), all("meta"), all("workout_sessions"), listReminders(), listTasks(), all("shopping_items"),
+          readStores(["journal_entries", "habits", "habit_completions", "milestones"])
         ]);
         const accounts = activeAccounts(fin.accounts).filter((a) => a.currency === BASE_CURRENCY);
         const dayFlow = between(fin, today, today, BASE_CURRENCY);
@@ -85,7 +129,8 @@ export const dashboardView = {
               ["Log food", () => { location.hash = "#/health"; }],
               ["Add expense", () => { location.hash = "#/finance"; }],
               ["Add task", () => { location.hash = "#/planning"; }],
-              ["Write journal", () => { location.hash = "#/journal"; }],
+              ["Write journal", () => { location.hash = "#/progress"; }],
+              ["Record habits", () => { location.hash = "#/habits"; }],
               ["Add reminder", () => { location.hash = "#/reminders"; }],
               ["Open shopping", () => { location.hash = "#/shopping"; }]
             ]) }),
@@ -183,7 +228,8 @@ export const dashboardView = {
               ["Shopping", "#/shopping", "spark"],
               ["Planning", "#/planning", "target"],
               ["Reminders", "#/reminders", "calendar"],
-              ["Journal", "#/journal", "timeline"]
+              ["Journal", "#/progress", "timeline"],
+              ["Consistency", "#/habits", "calendar"]
             ].map(([label, href, icon]) => h("a", { className: "ghost-link", href }, svgIcon(icon, "nav-link__icon"), h("span", { textContent: label })))
           )
         );
@@ -197,7 +243,12 @@ export const dashboardView = {
           weights.length > 1 ? svgSparkline(weights.map((w) => w.kg)) : h("p", { className: "kpi-sub", textContent: weights.length ? "Add another measurement to draw the weight trend." : "Record a weight to start the journey." })
         );
 
-        body.replaceChildren(hero, goalsCard, foodCard, spendCard, planCard, healthCard, shortcuts, backupCard);
+        const progressCard = progressPanel({
+          ...fin, ...progress, meta, workout_sessions: sessions,
+          journal: sortEntries([...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)])
+        }, today);
+
+        body.replaceChildren(hero, goalsCard, foodCard, spendCard, planCard, progressCard, healthCard, shortcuts, backupCard);
       } catch (err) {
         body.replaceChildren(errorCard("Storage Error", err.message, loadAll));
       }
