@@ -52,6 +52,12 @@ export function foldText(value) {
   return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+/** True when every word of a folded query appears in the folded text, in any order. */
+export function matchesWords(text, foldedQuery) {
+  const haystack = foldText(text);
+  return foldedQuery.split(/\s+/).every((word) => !word || haystack.includes(word));
+}
+
 export function cleanText(value, max = 4000) {
   return String(value ?? "").trim().slice(0, max);
 }

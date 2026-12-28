@@ -7,6 +7,7 @@ import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, queueSearchOpen, takeSearchOpen } from "../../search/pending.js";
 import { loadingState } from "../components/kit_signature.js";
 import { setChildren } from "../progress/parts.js";
+import { foldText, matchesWords } from "../../progress/store.js";
 
 function groupKey(dateStr, mode) {
   if (mode === "year") return dateStr.slice(0, 4);
@@ -51,10 +52,10 @@ export const journalView = {
 
       function draw() {
         const [from, to] = period.range();
-        const q = search.value.trim().toLowerCase();
+        const q = foldText(search.value.trim());
         const found = all.filter((e) => e.date >= from && e.date <= to &&
           (domain.value === "All" || e.domain === domain.value) &&
-          `${e.title} ${e.detail}`.toLowerCase().includes(q));
+          matchesWords(`${e.title} ${e.detail}`, q));
 
         if (!found.length) {
           list.replaceChildren(h("div", { className: "empty-state", textContent: "No events match this period or filter." }));

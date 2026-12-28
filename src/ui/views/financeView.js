@@ -12,6 +12,7 @@ import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
+import { foldText, matchesWords } from "../../progress/store.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
@@ -162,10 +163,9 @@ export const financeView = {
       const kind = select("kind", "Type", [["all", "All types"], ["income", "Income"], ["expense", "Expense"], ["transfer", "Transfer"], ["debt_payment", "Debt repayment"], ["savings_earmark", "Savings"], ["cash_adjustment", "Adjustment"]]);
       const list = h("div", { className: "stack" });
       const drawOps = () => {
-        const q = search.value.trim().toLowerCase();
+        const q = foldText(search.value.trim());
         const ops = [...data.operations].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((o) => {
-          const hay = `${o.occurredOn} ${o.description || ""} ${o.type}`.toLowerCase();
-          return (!q || hay.includes(q)) && (kind.value === "all" || o.type === kind.value);
+          return (!q || matchesWords(`${o.occurredOn} ${o.description || ""} ${o.type}`, q)) && (kind.value === "all" || o.type === kind.value);
         });
         if (!ops.length) {
           list.replaceChildren(h("p", { className: "empty-state", textContent: data.operations.length ? "No transactions match this filter." : "No transactions recorded yet." }));

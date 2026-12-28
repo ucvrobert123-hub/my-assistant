@@ -1,6 +1,6 @@
 import { run } from "../core/db/client.js";
 import { putRecord } from "../core/db/record.js";
-import { readStores, cleanText, parseNumber, parseTags, clampImportance, nowStamp, newId, emit, foldText } from "./store.js";
+import { readStores, cleanText, parseNumber, parseTags, clampImportance, nowStamp, newId, emit, foldText, matchesWords } from "./store.js";
 import { addDays, addMonths, isoDateOf, localToday, monthStart, requireIso } from "./dates.js";
 
 export const ENTRY_TYPES = [
@@ -137,7 +137,7 @@ export function filterEntries(entries, { q = "", type = "all", category = "all",
     (!from || e.eventDate >= from) &&
     (!to || e.eventDate <= to) &&
     (e.importance || 0) >= minImportance &&
-    (!query || foldText([e.title, e.description, e.category, typeLabel(e.type), ...(e.tags || [])].join(" ")).includes(query)));
+    (!query || matchesWords([e.title, e.description, e.category, typeLabel(e.type), ...(e.tags || [])].join(" "), query)));
 }
 
 export const categoriesOf = (entries) =>
