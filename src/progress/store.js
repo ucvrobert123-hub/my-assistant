@@ -44,6 +44,14 @@ export const nowStamp = () => new Date().toISOString();
 
 export const newId = (prefix) => `${prefix}:${crypto.randomUUID()}`;
 
+/**
+ * Lower-case text without accents, so "sanatate" finds "Sănătate". Romanian ș/ț are
+ * written with a comma or a cedilla; both fold to s and t.
+ */
+export function foldText(value) {
+  return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 export function cleanText(value, max = 4000) {
   return String(value ?? "").trim().slice(0, max);
 }

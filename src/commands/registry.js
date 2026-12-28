@@ -12,7 +12,7 @@ import { savePersonalGoal } from "../goals/personal.js";
 import { h } from "../ui/views/shared.js";
 import { openSearchRecord } from "../search/records.js";
 import { setThemePreference } from "../core/theme.js";
-import { readStores } from "../progress/store.js";
+import { readStores, foldText } from "../progress/store.js";
 import { fromLegacy, isLegacyJournal, typeLabel } from "../progress/journal.js";
 import { frequencyLabel } from "../progress/habits.js";
 import { categoryLabel, statusLabel } from "../progress/milestones.js";
@@ -86,7 +86,7 @@ export const COMMANDS = [
   { id: "theme.system", label: "Use system appearance", keywords: "system theme appearance", run: () => { setThemePreference("system"); } }
 ];
 
-const hit = (q, ...parts) => parts.filter(Boolean).join(" ").toLowerCase().includes(q);
+const hit = (q, ...parts) => foldText(parts.filter((p) => p != null && p !== "").join(" ")).includes(q);
 const take = (rows, n = 6) => rows.slice(0, n);
 const record = (kind, id, type, title, detail) => ({
   kind: "record", id, type, title, detail, label: `${type}: ${title}`,
@@ -94,8 +94,8 @@ const record = (kind, id, type, title, detail) => ({
 });
 
 export async function searchCommands(query) {
-  const q = String(query || "").trim().toLowerCase();
-  const commands = COMMANDS.filter((c) => !q || `${c.label} ${c.keywords}`.toLowerCase().includes(q))
+  const q = foldText(String(query || "").trim());
+  const commands = COMMANDS.filter((c) => !q || foldText(`${c.label} ${c.keywords}`).includes(q))
     .map((c) => ({ kind: "command", type: "Command", title: c.label, detail: "Action", label: c.label, run: c.run }));
   if (!q) return commands;
 

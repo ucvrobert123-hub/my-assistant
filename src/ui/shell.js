@@ -104,9 +104,13 @@ export async function openCommandCenter() {
     buttons.forEach((button, index) => button.classList.toggle("is-active", index === active));
     buttons[active]?.scrollIntoView({ block: "nearest" });
   };
+  let drawn = 0;
   const draw = async () => {
     const query = field.value.trim();
-    hits = await searchCommands(field.value);
+    const ticket = ++drawn;
+    const found = await searchCommands(field.value);
+    if (ticket !== drawn) return;
+    hits = found;
     active = 0;
     if (!hits.length) {
       list.replaceChildren(h("p", { className: "empty-state", textContent: query ? "No matching records or commands." : "Type to search records, or pick a command." }));
@@ -131,16 +135,21 @@ export async function openCommandCenter() {
     h("strong", { textContent: item.title || item.label }),
     item.detail ? h("span", { className: "kpi-sub", textContent: item.detail }) : null
   );
-  field.oninput = () => { draw(); };
+  let typing = 0;
+  const flush = () => { clearTimeout(typing); typing = 0; return draw(); };
+  field.oninput = () => { clearTimeout(typing); typing = setTimeout(() => { flush().catch((e) => toast(e.message, "error")); }, 120); };
   field.onkeydown = (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, Math.max(hits.length, 1) - 1); paint(); }
     if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); paint(); }
     if (e.key === "Enter") {
-      const item = hits[active];
-      if (!item) return;
       e.preventDefault();
-      close();
-      Promise.resolve(item.run?.()).catch((err) => toast(err.message, "error"));
+      // Enter right after typing waits for the results of what was typed, not the previous query.
+      Promise.resolve(typing ? flush() : null).then(() => {
+        const item = hits[active];
+        if (!item) return;
+        close();
+        return item.run?.();
+      }).catch((err) => toast(err.message, "error"));
     }
   };
   const overlayClose = openOverlay("Search", h("div", { className: "stack search-panel" }, field, list), () => {

@@ -1,6 +1,6 @@
 import { run } from "../core/db/client.js";
 import { putRecord } from "../core/db/record.js";
-import { readStores, cleanText, parseNumber, parseTags, clampImportance, nowStamp, newId, emit } from "./store.js";
+import { readStores, cleanText, parseNumber, parseTags, clampImportance, nowStamp, newId, emit, foldText } from "./store.js";
 import { addDays, addMonths, isoDateOf, localToday, monthStart, requireIso } from "./dates.js";
 
 export const ENTRY_TYPES = [
@@ -81,7 +81,8 @@ export function buildEntry(input, existing = null, today = localToday()) {
   const title = cleanText(input.title, 200);
   if (!title) throw new Error("Enter a title.");
   const type = TYPE_IDS.has(input.type) ? input.type : (existing?.type || "note");
-  const eventDate = requireIso(String(input.eventDate || today).trim(), "event date");
+  // An edit never moves an entry to today just because the date field was left empty.
+  const eventDate = requireIso(String(input.eventDate || existing?.eventDate || today).trim(), "event date");
   const stamp = nowStamp();
   const record = {
     id: existing?.id || newId("pj"),
@@ -129,14 +130,14 @@ export async function setEntryLinks(entry, links) {
 }
 
 export function filterEntries(entries, { q = "", type = "all", category = "all", from = "", to = "", minImportance = 0 } = {}) {
-  const query = q.trim().toLowerCase();
+  const query = foldText(q.trim());
   return entries.filter((e) =>
     (type === "all" || e.type === type) &&
     (category === "all" || (e.category || "") === category) &&
     (!from || e.eventDate >= from) &&
     (!to || e.eventDate <= to) &&
     (e.importance || 0) >= minImportance &&
-    (!query || [e.title, e.description, e.category, typeLabel(e.type), ...(e.tags || [])].join(" ").toLowerCase().includes(query)));
+    (!query || foldText([e.title, e.description, e.category, typeLabel(e.type), ...(e.tags || [])].join(" ")).includes(query)));
 }
 
 export const categoriesOf = (entries) =>
