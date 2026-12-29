@@ -9,7 +9,25 @@ const now = () => new Date().toISOString();
 const RECURRENCE = new Set(["none", "daily", "weekly", "monthly"]);
 const PRIORITY = new Set(["low", "normal", "high"]);
 
-export const listReminders = () => all("reminders");
+/** Older reminder rows may store `dueAt` and `done` instead of `date`, `time`, and `completed`. */
+export function readableReminder(row) {
+  if (!row || typeof row !== "object") return row;
+  const next = { ...row };
+  if (!next.date && next.dueAt) {
+    const when = new Date(next.dueAt);
+    if (!Number.isNaN(when.getTime())) {
+      next.date = when.toLocaleDateString("en-CA");
+      if (!next.time) next.time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
+    } else {
+      const day = String(next.dueAt).slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day)) next.date = day;
+    }
+  }
+  if (next.completed == null && typeof next.done === "boolean") next.completed = next.done;
+  return next;
+}
+
+export const listReminders = async () => (await all("reminders")).map(readableReminder);
 
 export function dueState(reminder, today = todayIso(), time = new Date().toTimeString().slice(0, 5)) {
   if (reminder.completed) return "completed";

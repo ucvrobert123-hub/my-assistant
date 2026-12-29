@@ -1,6 +1,7 @@
 import { run } from "../core/db/client.js";
 import { formatAmount } from "../finance/money.js";
 import { occurrences } from "../calendar/events.js";
+import { readableReminder } from "../reminders/reminders.js";
 
 const NAMES = ["operations", "ledger_transactions", "debt_entries", "savings_allocations", "shopping_checkouts", "savings_goals", "meal_logs", "workout_sessions", "meta", "reminders", "tasks", "shopping_items", "journal_entries", "milestones"];
 const local = (iso) => new Date(iso).toLocaleDateString("en-CA");
@@ -44,7 +45,10 @@ export function events(data, range) {
   for (const j of data.journal_entries || []) out.push({ id: j.id, date: j.eventDate, time: j.createdAt || "", domain: "Journal", title: j.title, detail: j.description || "" });
   for (const m of (data.milestones || []).filter((x) => x.status === "completed" && x.completedDate)) out.push({ id: m.id, date: m.completedDate, time: m.updatedAt || "", domain: "Milestones", title: `Milestone reached: ${m.title}`, detail: m.description || "" });
   for (const s of data.workout_sessions.filter((x) => x.status === "completed")) out.push({ id: s.id, date: s.date, time: s.finishedAt, domain: "Workouts", title: "Workout completed", detail: `${s.name}, ${s.sets.length} sets` });
-  for (const r of data.reminders || []) out.push({ id: r.id, date: r.date, time: r.time || "", domain: "Reminders", title: r.completed ? `Completed: ${r.title}` : r.title, detail: [r.category, r.recurrence && r.recurrence !== "none" ? `Repeats ${r.recurrence}` : "", r.description].filter(Boolean).join(" · ") });
+  for (const raw of data.reminders || []) {
+    const r = readableReminder(raw);
+    out.push({ id: r.id, date: r.date || "", time: r.time || "", domain: "Reminders", title: r.completed ? `Completed: ${r.title}` : r.title, detail: [r.category, r.recurrence && r.recurrence !== "none" ? `Repeats ${r.recurrence}` : "", r.description].filter(Boolean).join(" · ") });
+  }
   for (const t of data.tasks || []) out.push({ id: t.id, date: t.dueDate || t.createdAt.slice(0, 10), time: t.updatedAt || "", domain: "Planning", title: t.completed ? `Done: ${t.title}` : t.title, detail: [t.priority === "high" ? "High priority" : "", t.notes].filter(Boolean).join(" · ") });
   for (const i of (data.shopping_items || []).filter((x) => x.purchased)) out.push({ id: `shop:${i.id}`, date: (i.updatedAt || i.createdAt || "").slice(0, 10) || local(new Date().toISOString()), time: "", domain: "Shopping", title: `Purchased: ${i.name}`, detail: [i.quantity, i.unit, i.category].filter(Boolean).join(" ") });
   const personal = (data.meta || []).filter((row) => String(row.id).startsWith("event:") && !row.cancelled);
@@ -63,5 +67,5 @@ export function events(data, range) {
       });
     }
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date) || String(b.time).localeCompare(String(a.time)));
+  return out.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.time || "").localeCompare(String(a.time || "")));
 }

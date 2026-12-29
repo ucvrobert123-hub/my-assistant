@@ -52,7 +52,7 @@ export const journalView = {
 
       function draw() {
         const [from, to] = period.range();
-        const all = events(data, { from, to }).sort((a, b) => b.date.localeCompare(a.date));
+        const all = events(data, { from, to }).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
         const q = foldText(search.value.trim());
         const found = all.filter((e) => e.date >= from && e.date <= to &&
           (domain.value === "All" || e.domain === domain.value) &&
