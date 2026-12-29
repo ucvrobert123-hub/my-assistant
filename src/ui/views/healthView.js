@@ -87,7 +87,6 @@ export const healthView = {
     const root = view("Health", summary, bar, host);
     const refreshLive = () => {
       paintSummary().catch(() => {});
-      show(current);
     };
     bindSearchOpen(root, () => {
       const next = peekSearchOpen();

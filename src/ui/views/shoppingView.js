@@ -2,7 +2,7 @@ import { h } from "./shared.js";
 import { button, line, section, act } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { all, save } from "../../health/records.js";
-import { checkout } from "../../finance/service.js";
+import { checkout, suggestedCheckoutCategory } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { confirmAction, toast, openMenu } from "../components/overlay.js";
 import { ensureDefaultList, createList, renameList, archiveList, duplicateList, addItem, updateItem, setPurchased, removeItem, applyTemplate, TEMPLATES, DEFAULT_LIST_ID } from "../../shopping/lists.js";
@@ -11,6 +11,8 @@ let currentListId = DEFAULT_LIST_ID;
 export const focusShoppingList = (id) => { if (id) currentListId = id; };
 
 export async function persistList(id) {
+  const list = (await all("shopping_lists")).find((row) => row.id === id);
+  if (list?.archived) throw new Error("This shopping list is archived.");
   currentListId = id;
   await save("meta", { id: "shop:currentList", listId: id, updatedAt: new Date().toISOString() });
 }
@@ -21,11 +23,12 @@ async function addShoppingItem(id, data) {
 
 export const shoppingView = () => section(async (refresh) => {
   await ensureDefaultList();
-  const [lists, items, accounts, meta] = [
+  const [lists, items, accounts, meta, categories] = [
     await all("shopping_lists"),
     await all("shopping_items"),
     await all("accounts"),
-    await all("meta")
+    await all("meta"),
+    await all("categories")
   ];
   const saved = meta.find((m) => m.id === "shop:currentList")?.listId;
   if (saved) currentListId = saved;
@@ -65,13 +68,19 @@ export const shoppingView = () => section(async (refresh) => {
     listSelect.value = currentListId;
     listSelect.onchange = async () => { await persistList(listSelect.value); await refresh(); };
   }
+  const expenseCategories = categories.filter((c) => c.kind === "expense");
   if (bought.length && eurAccounts.length) {
-    parts.push(button("Record purchase in Finance", () => formSheet("Record purchase",
-      [select("accountId", "Paid from", eurAccounts.map((a) => [a.id, a.name])), ...bought.map((i) => input(i.id, `Price paid for ${i.name} in EUR`, "decimal"))],
-      async (id, data) => {
-        if (!(await confirmAction("Record spending", "This creates one EUR Finance expense for the purchased items. It will not be recorded twice.", "Record"))) throw new Error("Recording cancelled.");
-        await checkout(id, data);
-      }, refresh)));
+    parts.push(button("Record purchase in Finance", () => {
+      const category = select("categoryId", "Finance category", [["", "Uncategorized"], ...expenseCategories.map((c) => [c.id, c.name])]);
+      const suggested = suggestedCheckoutCategory(bought, expenseCategories);
+      if (suggested) category.value = suggested;
+      formSheet("Record purchase",
+        [select("accountId", "Paid from", eurAccounts.map((a) => [a.id, a.name])), category, ...bought.map((i) => input(i.id, `Price paid for ${i.name} in EUR`, "decimal"))],
+        async (id, data) => {
+          if (!(await confirmAction("Record spending", "This creates one EUR Finance expense for the purchased items. It will not be recorded twice.", "Record"))) throw new Error("Recording cancelled.");
+          await checkout(id, data);
+        }, refresh);
+    }));
   } else if (bought.length && !eurAccounts.length) {
     parts.push(h("p", { className: "warning", textContent: "Add a EUR account in Money before recording a purchase." }));
   }

@@ -116,6 +116,7 @@ export async function openSearchRecord(kind, id) {
   if (kind === "shopping-list") {
     const list = (await all("shopping_lists")).find((row) => row.id === id);
     if (!list) throw new Error("Shopping list not found.");
+    if (list.archived) throw new Error("This shopping list is archived.");
     await persistList(list.id);
     await land("#/shopping", kind, id);
     return;
@@ -124,6 +125,9 @@ export async function openSearchRecord(kind, id) {
   if (kind === "shopping-item") {
     const item = (await all("shopping_items")).find((row) => row.id === id);
     if (!item) throw new Error("Shopping item not found.");
+    if (item.linkedTransactionId) throw new Error("This shopping item was checked out and recorded in Money.");
+    const list = (await all("shopping_lists")).find((row) => row.id === (item.listId || "list:default"));
+    if (list?.archived) throw new Error("This shopping list is archived.");
     await persistList(item.listId || "list:default");
     await land("#/shopping", kind, id);
     return;

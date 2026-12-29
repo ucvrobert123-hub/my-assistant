@@ -182,6 +182,7 @@ export function monthPlan(data, month, today = todayIso()) {
   const debts = (data.debts || []).filter((d) => !d.archived).map((debt) => ({
     id: debt.id,
     name: debt.name,
+    currency: debt.currency,
     remaining: remaining(data.debt_entries || [], debt.id),
     paid: debtPaid(data.debt_entries || [], data.operations || [], debt.id)
   }));

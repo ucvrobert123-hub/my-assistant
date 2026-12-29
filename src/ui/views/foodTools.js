@@ -2,6 +2,7 @@ import { h } from "./shared.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { openOverlay, toast } from "../components/overlay.js";
 import { NUTRIENTS, addFood, editFood, saveFood } from "../../health/nutrition.js";
+import { foldText, matchesWords } from "../../progress/store.js";
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 
@@ -76,12 +77,20 @@ export function rank(foods, logs) {
 
 export function foodLibrary(foods, logs, refresh) {
   const search = input("search", "Search my foods"), list = h("div");
-  const draw = () => list.replaceChildren(...rank(foods, logs).filter((f) => f.name.toLowerCase().includes(search.value.trim().toLowerCase())).map((f) =>
-    h("div", { className: "row" }, h("span", { textContent: f.name }),
-      button(f.favorite ? "★" : "☆", async () => {
-        try { await saveFood({ ...f, favorite: !f.favorite }); await refresh(); } catch (e) { toast(e.message, "error"); }
-      }),
-      h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `food:${f.id}`, onclick: () => foodForm(refresh, f) }))));
+  const draw = () => {
+    const query = foldText(search.value.trim());
+    const found = rank(foods, logs).filter((f) => !query || matchesWords(f.name, query));
+    if (!found.length) {
+      list.replaceChildren(h("p", { className: "empty-state", textContent: query ? "Nothing matched." : "No foods in the library yet." }));
+      return;
+    }
+    list.replaceChildren(...found.map((f) =>
+      h("div", { className: "row" }, h("span", { textContent: f.name }),
+        button(f.favorite ? "★" : "☆", async () => {
+          try { await saveFood({ ...f, favorite: !f.favorite }); await refresh(); } catch (e) { toast(e.message, "error"); }
+        }),
+        h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `food:${f.id}`, onclick: () => foodForm(refresh, f) }))));
+  };
   search.oninput = draw;
   draw();
   return h("div", { className: "stack" }, search, list);

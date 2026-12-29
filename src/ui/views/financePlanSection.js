@@ -56,7 +56,11 @@ export function financePlanSection(data, refresh) {
         const over = used > BigInt(budget.amountMinor);
         return h("div", { className: "row" },
           h("span", { className: over ? "warning" : "kpi-sub", textContent: `${name}: ${money(used)} of ${money(budget.amountMinor)}${over ? ". Over this week's budget." : ""}` }),
-          button("Remove", () => deleteWeekBudget(budget.id, budget).then(refresh)));
+          button("Remove", async () => {
+            if (!(await confirmAction("Remove weekly budget", "This weekly budget is removed. Monthly budgets and Money records stay.", "Remove"))) return;
+            await deleteWeekBudget(budget.id, budget);
+            await refresh();
+          }));
       }),
       h("h3", { className: "section-heading", textContent: "Emergency fund" }),
       goals.length
@@ -72,7 +76,7 @@ export function financePlanSection(data, refresh) {
           })()
         : h("p", { className: "kpi-sub", textContent: "Create a savings goal first. The emergency fund uses that goal; it does not copy the money." }),
       h("h3", { className: "section-heading", textContent: "Debts still open" }),
-      ...(picture.debts.length ? picture.debts.map((debt) => h("p", { className: "kpi-sub", textContent: `${debt.name}: ${money(debt.remaining)} remaining` })) : [h("p", { className: "kpi-sub", textContent: "No open debts." })]),
+      ...(picture.debts.length ? picture.debts.map((debt) => h("p", { className: "kpi-sub", textContent: `${debt.name}: ${formatAmount(debt.remaining, debt.currency)} remaining` })) : [h("p", { className: "kpi-sub", textContent: "No open debts." })]),
       h("h3", { className: "section-heading", textContent: "Budgets over the limit" }),
       ...(picture.overspent.length ? picture.overspent.map((item) => h("p", { className: "warning", textContent: `${cats.find((c) => c.id === item.budget.categoryId)?.name || "Category"}: ${money(item.used)} spent of ${money(item.budget.amountMinor)}` })) : [h("p", { className: "kpi-sub", textContent: "No monthly budget is over its limit." })]),
       h("h3", { className: "section-heading", textContent: "Recent months" }),

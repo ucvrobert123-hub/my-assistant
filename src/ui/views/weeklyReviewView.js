@@ -1,6 +1,7 @@
 import { h, view } from "./shared.js";
 import { load, between, goalTotal, remaining } from "../../finance/service.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
+import { todayIso } from "../../core/locale.js";
 import { loadJournalData, events } from "../../journal/journal.js";
 import { all, save } from "../../health/records.js";
 import { listReminders } from "../../reminders/reminders.js";
@@ -17,6 +18,19 @@ import { fromLegacy, isLegacyJournal } from "../../progress/journal.js";
 import { readRestoreId, withFormGuard } from "../../core/db/revision.js";
 
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
+
+/** A dated open task is missed only when its due date is before today, in the local timezone. */
+export function isMissedTask(task, today) {
+  return Boolean(task && !task.completed && task.dueDate && task.dueDate < today);
+}
+
+export function openDebtRows(debts, entries, remainingOf) {
+  return (debts || []).filter((debt) => !debt.archived).map((debt) => ({
+    name: debt.name,
+    currency: debt.currency,
+    remaining: remainingOf(entries, debt.id)
+  }));
+}
 function deltaPct(curr, prev) {
   if (!prev) return curr ? "New (no prior)" : "No data";
   const pct = Math.round((Number(curr - prev) / Number(prev)) * 100);
@@ -37,9 +51,8 @@ export const weeklyReviewView = {
 
       const fCurr = between(fin, from, to, BASE_CURRENCY);
       const fPrev = between(fin, pFrom, pTo, BASE_CURRENCY);
-      const allEvs = events(jData);
-      const evs = allEvs.filter((e) => e.date >= from && e.date <= to);
-      const prevEvs = allEvs.filter((e) => e.date >= pFrom && e.date <= pTo);
+      const evs = events(jData, { from, to }).filter((e) => e.date >= from && e.date <= to);
+      const prevEvs = events(jData, { from: pFrom, to: pTo }).filter((e) => e.date >= pFrom && e.date <= pTo);
 
       const workouts = evs.filter((e) => e.domain === "Workouts").length;
       const foodLogs = evs.filter((e) => e.domain === "Food").length;
@@ -58,9 +71,12 @@ export const weeklyReviewView = {
       const weekReminders = reminders.filter((r) => r.date >= from && r.date <= to);
       const weekTasks = tasks.filter((t) => (t.dueDate || t.createdAt.slice(0, 10)) >= from && (t.dueDate || t.createdAt.slice(0, 10)) <= to);
       const completedTasks = weekTasks.filter((t) => t.completed).length;
-      const missedTasks = weekTasks.filter((t) => !t.completed && t.dueDate && t.dueDate < to).length;
+      const today = todayIso();
+      const missedTasks = weekTasks.filter((t) => isMissedTask(t, today)).length;
       const shopEvents = evs.filter((e) => e.domain === "Shopping");
-      const debtLeft = fin.debts.filter((d) => !d.archived).reduce((s, d) => s + remaining(fin.debt_entries, d.id), 0n);
+      const openDebts = openDebtRows(fin.debts, fin.debt_entries, remaining);
+      const eurDebtLeft = openDebts.filter((debt) => debt.currency === BASE_CURRENCY).reduce((sum, debt) => sum + debt.remaining, 0n);
+      const historicalDebts = openDebts.filter((debt) => debt.currency !== BASE_CURRENCY);
       const inWeek = (d) => d >= from && d <= to;
       const habitDone = mine.habit_completions.filter((c) => inWeek(c.date)).length;
       const habitNames = new Set(mine.habit_completions.filter((c) => inWeek(c.date)).map((c) => c.habitId));
@@ -88,7 +104,8 @@ export const weeklyReviewView = {
           row("Adjustments", formatAmount(fCurr.adjustments, BASE_CURRENCY)),
           row("Savings allocated", formatAmount(fCurr.savingsAllocated, BASE_CURRENCY)),
           row("Net cash flow", formatAmount(fCurr.flow, BASE_CURRENCY)),
-          row("Debts remaining", formatAmount(debtLeft, BASE_CURRENCY))
+          row("Debts remaining", formatAmount(eurDebtLeft, BASE_CURRENCY)),
+          ...historicalDebts.map((debt) => row(`${debt.name} remaining`, formatAmount(debt.remaining, debt.currency)))
         ] },
         { title: "3. Health", render: () => weights.length ? [...weights.map((w) => row(w.date, `${w.kg} kg`)), row("Change this week", weightChange)] : [h("p", { className: "empty-state", textContent: "No weight recorded this week." })] },
         { title: "4. Nutrition", render: () => [row("Meals logged", String(foodLogs)), row("Calories from logged meals", `${weekKcal} kcal`), h("p", { className: "kpi-sub", textContent: foodLogs ? "Recorded in Health food diary." : "No meals logged this week." })] },

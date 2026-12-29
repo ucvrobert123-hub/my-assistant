@@ -2,6 +2,7 @@ import { run } from "../core/db/client.js";
 import { parseAmount, BASE_CURRENCY, isCurrency, isKnownCurrency } from "./money.js";
 import { emit } from "../core/events.js";
 import { assertCurrent, stamp } from "../core/db/revision.js";
+import { foldText } from "../progress/store.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -583,8 +584,22 @@ export function between({ operations, ledger_transactions: rows, savings_allocat
   return out;
 }
 
-export async function checkout(id, { accountId, ...prices }) {
-  const lines = Object.entries(prices).filter(([key]) => key !== "accountId").map(([itemId, text]) => ({ itemId, totalMinor: parseAmount(text) }));
+/**
+ * Default a checkout to a finance category only when every bought item shares one
+ * shopping category and exactly one expense category has that same name.
+ * Mixed shopping categories stay uncategorized until the user chooses.
+ */
+export function suggestedCheckoutCategory(items, categories) {
+  const names = new Set((items || []).map((item) => foldText(item.category || "").trim()).filter(Boolean));
+  if (names.size !== 1) return "";
+  const wanted = [...names][0];
+  const matches = (categories || []).filter((category) => category.kind === "expense" && foldText(category.name) === wanted);
+  return matches.length === 1 ? matches[0].id : "";
+}
+
+export async function checkout(id, { accountId, categoryId, ...prices }) {
+  const chosen = String(categoryId || "").trim();
+  const lines = Object.entries(prices).filter(([key]) => key !== "accountId" && key !== "categoryId").map(([itemId, text]) => ({ itemId, totalMinor: parseAmount(text) }));
   const total = lines.reduce((s, l) => s + BigInt(l.totalMinor), 0n);
   if (!total || total > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Enter the price of each item.");
   try {
@@ -592,13 +607,23 @@ export async function checkout(id, { accountId, ...prices }) {
       tx.objectStore("accounts").get(accountId).onsuccess = (e) => {
         try {
           const account = requireEur(e.target.result, "Shopping checkout");
-          write(tx, id, "expense", [{ accountId, amountMinor: -Number(total), currency: account.currency }], { description: "Shopping" });
-          tx.objectStore("shopping_checkouts").add({ id, accountId, currency: account.currency, totalMinor: Number(total), reversed: false, createdAt: now() });
-          for (const line of lines) tx.objectStore("shopping_items").get(line.itemId).onsuccess = (ev) => {
-            const item = ev.target.result;
-            if (!item || item.linkedTransactionId) return fail(new Error("An item was already recorded."));
-            tx.objectStore("shopping_checkout_lines").add({ id: crypto.randomUUID(), checkoutId: id, name: item.name, quantity: item.quantity, totalMinor: line.totalMinor });
-            tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: id });
+          const record = () => {
+            write(tx, id, "expense", [{ accountId, amountMinor: -Number(total), currency: account.currency }], {
+              description: "Shopping",
+              ...(chosen && { categoryId: chosen })
+            });
+            tx.objectStore("shopping_checkouts").add({ id, accountId, currency: account.currency, totalMinor: Number(total), reversed: false, createdAt: now() });
+            for (const line of lines) tx.objectStore("shopping_items").get(line.itemId).onsuccess = (ev) => {
+              const item = ev.target.result;
+              if (!item || item.linkedTransactionId) return fail(new Error("An item was already recorded."));
+              tx.objectStore("shopping_checkout_lines").add({ id: crypto.randomUUID(), checkoutId: id, name: item.name, quantity: item.quantity, totalMinor: line.totalMinor });
+              tx.objectStore("shopping_items").put({ ...item, linkedTransactionId: id });
+            };
+          };
+          if (!chosen) return record();
+          tx.objectStore("categories").get(chosen).onsuccess = (ev) => {
+            if (ev.target.result?.kind !== "expense") return fail(new Error("Choose an expense category, or leave the purchase uncategorized."));
+            record();
           };
         } catch (error) {
           fail(error);

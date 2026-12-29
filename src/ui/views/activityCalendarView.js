@@ -5,7 +5,7 @@ import { bindLive } from "../../core/live.js";
 import { loadingState } from "../components/kit_signature.js";
 import { personalEventsPanel } from "./personalEventsView.js";
 
-const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Reminders", "Planning", "Journal"];
+const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Reminders", "Planning", "Journal", "Events"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -20,9 +20,15 @@ export const activityCalendarView = {
     let domain = "All";
     let selected = todayKey;
     const reload = () => loadJournalData().then((data) => {
-      const all = events(data);
-
-      const filteredEvents = () => domain === "All" ? all : all.filter((e) => e.domain === domain);
+      const viewedEvents = () => {
+        const from = mode === "year" ? `${y}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+        const to = mode === "year" ? `${y}-12-31` : `${y}-${String(m + 1).padStart(2, "0")}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, "0")}`;
+        return events(data, { from, to });
+      };
+      const filteredEvents = () => {
+        const all = viewedEvents();
+        return domain === "All" ? all : all.filter((e) => e.domain === domain);
+      };
       const byDayMap = () => {
         const map = new Map();
         for (const e of filteredEvents()) map.set(e.date, [...(map.get(e.date) || []), e]);

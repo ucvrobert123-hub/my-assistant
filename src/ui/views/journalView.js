@@ -11,8 +11,8 @@ import { foldText, matchesWords } from "../../progress/store.js";
 import { formatDay, formatMonth, weekStart, isValidIso, fromIso } from "../../progress/dates.js";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
-const SPACE = { Finance: "money", Shopping: "money", Food: "health", Health: "health", Workouts: "health", Goals: "progress", Milestones: "progress", Journal: "progress", Reminders: "plan", Planning: "plan" };
-const AREA_LABEL = { Finance: "Money", Planning: "Plan" };
+const SPACE = { Finance: "money", Shopping: "money", Food: "health", Health: "health", Workouts: "health", Goals: "progress", Milestones: "progress", Journal: "progress", Reminders: "plan", Planning: "plan", Events: "plan" };
+const AREA_LABEL = { Finance: "Money", Planning: "Plan", Events: "Events" };
 
 function groupKey(dateStr, mode) {
   if (!isValidIso(dateStr)) return "Undated";
@@ -34,9 +34,8 @@ export const journalView = {
 
     async function refresh() {
       const data = await loadJournalData();
-      const all = events(data).sort((a, b) => b.date.localeCompare(a.date));
       const search = input("search", "Search timeline");
-      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Journal", "Reminders", "Planning"].map((d) => [d, AREA_LABEL[d] || d]));
+      const domain = select("domain", "Area", ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Journal", "Reminders", "Planning", "Events"].map((d) => [d, AREA_LABEL[d] || d]));
       const grouping = select("group", "Group by", [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]]);
       const period = periodPicker(() => draw());
       const list = h("div", { className: "stack" });
@@ -53,6 +52,7 @@ export const journalView = {
 
       function draw() {
         const [from, to] = period.range();
+        const all = events(data, { from, to }).sort((a, b) => b.date.localeCompare(a.date));
         const q = foldText(search.value.trim());
         const found = all.filter((e) => e.date >= from && e.date <= to &&
           (domain.value === "All" || e.domain === domain.value) &&

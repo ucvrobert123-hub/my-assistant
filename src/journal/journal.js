@@ -1,5 +1,6 @@
 import { run } from "../core/db/client.js";
 import { formatAmount } from "../finance/money.js";
+import { occurrences } from "../calendar/events.js";
 
 const NAMES = ["operations", "ledger_transactions", "debt_entries", "savings_allocations", "shopping_checkouts", "savings_goals", "meal_logs", "workout_sessions", "meta", "reminders", "tasks", "shopping_items", "journal_entries", "milestones"];
 const local = (iso) => new Date(iso).toLocaleDateString("en-CA");
@@ -15,7 +16,7 @@ export const loadJournalData = () => run(NAMES, "readonly", (tx, done) => {
   }
 });
 
-export function events(data) {
+export function events(data, range) {
   const shopping = new Set(data.shopping_checkouts.map((c) => c.id));
   const reversed = new Set(data.operations.map((o) => o.reversesOperationId));
   const byOperation = (list) => {
@@ -46,5 +47,21 @@ export function events(data) {
   for (const r of data.reminders || []) out.push({ id: r.id, date: r.date, time: r.time || "", domain: "Reminders", title: r.completed ? `Completed: ${r.title}` : r.title, detail: [r.category, r.recurrence && r.recurrence !== "none" ? `Repeats ${r.recurrence}` : "", r.description].filter(Boolean).join(" · ") });
   for (const t of data.tasks || []) out.push({ id: t.id, date: t.dueDate || t.createdAt.slice(0, 10), time: t.updatedAt || "", domain: "Planning", title: t.completed ? `Done: ${t.title}` : t.title, detail: [t.priority === "high" ? "High priority" : "", t.notes].filter(Boolean).join(" · ") });
   for (const i of (data.shopping_items || []).filter((x) => x.purchased)) out.push({ id: `shop:${i.id}`, date: (i.updatedAt || i.createdAt || "").slice(0, 10) || local(new Date().toISOString()), time: "", domain: "Shopping", title: `Purchased: ${i.name}`, detail: [i.quantity, i.unit, i.category].filter(Boolean).join(" ") });
+  const personal = (data.meta || []).filter((row) => String(row.id).startsWith("event:") && !row.cancelled);
+  const seen = new Set();
+  for (const event of personal) {
+    const dates = range?.from && range?.to
+      ? occurrences(event, range.from, range.to)
+      : (event.date ? [event.date] : []);
+    for (const date of dates) {
+      const id = `${event.id}@${date}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id, date, time: event.start || "", domain: "Events", title: event.title,
+        detail: [event.kind && event.kind !== "personal" ? event.kind : "", event.start, event.notes].filter(Boolean).join(" · ")
+      });
+    }
+  }
   return out.sort((a, b) => b.date.localeCompare(a.date) || String(b.time).localeCompare(String(a.time)));
 }

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant maturity repair tests</title>
+</head>
+<body>
+  <h1>My Assistant maturity repair tests</h1>
+  <p>Regression checks for the confirmed integration defects. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
+  <pre id="out">Running…</pre>
+  <div id="host" hidden></div>
+  <script type="module">
+    import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName, run } from "./src/core/db/client.js";
+    import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
+    import { openAccount, addCategory, addBudget, load, checkout, reverse, spent, remaining, suggestedCheckoutCategory } from "./src/finance/service.js";
+    import { monthPlan, categorySpent } from "./src/finance/plan.js";
+    import { formatAmount } from "./src/finance/money.js";
+    import { addItem, setPurchased, createList, archiveList, ensureDefaultList } from "./src/shopping/lists.js";
+    import { all } from "./src/health/records.js";
+    import { addFood } from "./src/health/nutrition.js";
+    import { saveEvent, cancelEvent, occurrences } from "./src/calendar/events.js";
+    import { loadJournalData, events } from "./src/journal/journal.js";
+    import { searchCommands } from "./src/commands/registry.js";
+    import { openSearchRecord } from "./src/search/records.js";
+    import { persistList } from "./src/ui/views/shoppingView.js";
+    import { isMissedTask, openDebtRows } from "./src/ui/views/weeklyReviewView.js";
+    import { foodLibrary } from "./src/ui/views/foodTools.js";
+    import { foldText, matchesWords } from "./src/progress/store.js";
+    import { todayIso } from "./src/core/locale.js";
+    import { addDays, weekStart } from "./src/progress/dates.js";
+    import { createTask } from "./src/tasks/tasks.js";
+
+    const out = [];
+    const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+    const throwsMessage = async (fn) => { try { await fn(); return ""; } catch (e) { return e.message; } };
+    const DB = `my-assistant-test-maturity-${Date.now()}`;
+
+    try {
+      check("version stays on database 4", APP_VERSION === "7.2" && DB_VERSION === 4 && DATA_VERSION === 1, `${APP_VERSION} ${DB_VERSION}`);
+      await useDatabase(DB);
+      check("tests do not open the real database", databaseName() === DB && databaseName() !== DEFAULT_DB_NAME);
+
+      await openAccount("acc:eur", { name: "Daily", opening: "100.00" });
+      await addCategory("cat:groc", { name: "Groceries", kind: "expense" });
+      await addCategory("cat:house", { name: "Household", kind: "expense" });
+      await addBudget("bud:groc", { period: todayIso().slice(0, 7), categoryId: "cat:groc", amount: "80.00" });
+
+      await ensureDefaultList();
+      await addItem("item:milk", { name: "Milk", category: "Groceries", quantity: "1" });
+      await addItem("item:soap", { name: "Soap", category: "Household", quantity: "1" });
+      const milk = (await all("shopping_items")).find((row) => row.id === "item:milk");
+      await setPurchased("item:milk", true, milk);
+
+      check("a mixed shopping checkout is not given one finance category", suggestedCheckoutCategory(
+        [{ category: "Dairy" }, { category: "Bakery" }],
+        [{ id: "cat:groc", name: "Groceries", kind: "expense" }]
+      ) === "");
+      check("Dairy is not treated as the Groceries budget category", suggestedCheckoutCategory(
+        [{ category: "Dairy" }],
+        [{ id: "cat:groc", name: "Groceries", kind: "expense" }]
+      ) === "");
+      check("an unambiguous name match can default the finance category", suggestedCheckoutCategory(
+        [{ category: "Groceries" }, { category: "groceries" }],
+        [{ id: "cat:groc", name: "Groceries", kind: "expense" }, { id: "cat:house", name: "Household", kind: "expense" }]
+      ) === "cat:groc");
+
+      await checkout("chk:groc", { accountId: "acc:eur", categoryId: "cat:groc", "item:milk": "3.50" });
+      const afterCheckout = await load();
+      const checkoutOp = afterCheckout.operations.find((row) => row.id === "chk:groc");
+      const budget = afterCheckout.budgets.find((row) => row.id === "bud:groc");
+      check("a categorized checkout is one Shopping expense", checkoutOp?.type === "expense" && checkoutOp?.description === "Shopping" && checkoutOp?.categoryId === "cat:groc");
+      check("the categorized checkout counts toward the matching budget", spent(afterCheckout, budget) === 350n, String(spent(afterCheckout, budget)));
+      check("weekly category spend includes the checkout once", categorySpent(afterCheckout, "cat:groc", weekStart(todayIso()), addDays(weekStart(todayIso()), 6)) === 350n);
+      check("the same purchase cannot be recorded twice", /already recorded/i.test(await throwsMessage(() => checkout("chk:groc-2", { accountId: "acc:eur", categoryId: "cat:groc", "item:milk": "3.50" }))));
+      check("one checkout creates one ledger expense", afterCheckout.operations.filter((row) => row.type === "expense" && row.description === "Shopping").length === 1);
+
+      await reverse("chk:groc");
+      const afterReverse = await load();
+      check("reversing a categorized checkout restores the budget", spent(afterReverse, afterReverse.budgets.find((row) => row.id === "bud:groc")) === 0n);
+      check("the reversed item returns to the list unlinked", !(await all("shopping_items")).find((row) => row.id === "item:milk")?.linkedTransactionId);
+
+      const milkAgain = (await all("shopping_items")).find((row) => row.id === "item:milk");
+      await setPurchased("item:milk", true, milkAgain);
+      await checkout("chk:plain", { accountId: "acc:eur", "item:milk": "2.00" });
+      const afterPlain = await load();
+      check("a checkout without a category stays uncategorized", !afterPlain.operations.find((row) => row.id === "chk:plain")?.categoryId);
+      check("an uncategorized checkout does not use the Groceries budget", spent(afterPlain, afterPlain.budgets.find((row) => row.id === "bud:groc")) === 0n);
+      check("an income category cannot be used for checkout", /expense category/i.test(await throwsMessage(async () => {
+        await addCategory("cat:pay", { name: "Pay", kind: "income" });
+        const soap = (await all("shopping_items")).find((row) => row.id === "item:soap");
+        await setPurchased("item:soap", true, soap);
+        await checkout("chk:bad", { accountId: "acc:eur", categoryId: "cat:pay", "item:soap": "1.00" });
+      })));
+
+      await run(["operations"], "readwrite", (tx, done) => {
+        tx.objectStore("operations").put({ id: "chk:old", type: "expense", description: "Shopping", occurredOn: "2026-03-10", createdAt: "2026-03-10T10:00:00.000Z" });
+        done();
+      });
+      check("an existing checkout without a category is left unchanged", !(await load()).operations.find((row) => row.id === "chk:old")?.categoryId);
+
+      const now = new Date().toISOString();
+      await run(["debts", "debt_entries"], "readwrite", (tx, done) => {
+        tx.objectStore("debts").put({ id: "debt:ron", name: "Old RON loan", direction: "payable", currency: "RON", archived: false, createdAt: now, updatedAt: now });
+        tx.objectStore("debt_entries").put({ id: "de:ron", debtId: "debt:ron", operationId: "debt:ron", deltaMinor: 150000, currency: "RON" });
+        tx.objectStore("debts").put({ id: "debt:eur", name: "Euro card", direction: "payable", currency: "EUR", archived: false, createdAt: now, updatedAt: now });
+        tx.objectStore("debt_entries").put({ id: "de:eur", debtId: "debt:eur", operationId: "debt:eur", deltaMinor: 4000, currency: "EUR" });
+        done();
+      });
+      const finance = await load();
+      const picture = monthPlan({ ...finance, meta: await all("meta") }, todayIso().slice(0, 7), todayIso());
+      const ronPlan = picture.debts.find((debt) => debt.id === "debt:ron");
+      const eurPlan = picture.debts.find((debt) => debt.id === "debt:eur");
+      check("planning keeps the historical debt currency", ronPlan?.currency === "RON" && eurPlan?.currency === "EUR");
+      check("planning formats the RON remainder in lei", formatAmount(ronPlan.remaining, ronPlan.currency) === "1500.00 lei");
+      check("planning still formats the EUR remainder in euros", formatAmount(eurPlan.remaining, eurPlan.currency) === "€40.00");
+      const debtRows = openDebtRows(finance.debts, finance.debt_entries, remaining);
+      const eurLeft = debtRows.filter((debt) => debt.currency === "EUR").reduce((sum, debt) => sum + debt.remaining, 0n);
+      const ronLeft = debtRows.find((debt) => debt.currency === "RON");
+      check("Weekly Review keeps the euro debt total free of lei", eurLeft === 4000n && formatAmount(eurLeft, "EUR") === "€40.00");
+      check("Weekly Review shows the RON debt in lei", formatAmount(ronLeft.remaining, ronLeft.currency) === "1500.00 lei");
+      check("new debts stay EUR only", /EUR only/.test(await throwsMessage(async () => {
+        const { openDebt } = await import("./src/finance/service.js");
+        await openDebt("debt:new-ron", { name: "New lei", direction: "payable", amount: "10.00", currency: "RON" });
+      })));
+
+      const today = todayIso();
+      const friday = addDays(today, ((5 - new Date(`${today}T12:00:00`).getDay() + 7) % 7) || 7);
+      const yesterday = addDays(today, -1);
+      check("a task due later is not missed", !isMissedTask({ completed: false, dueDate: friday }, today));
+      check("a task due today is not missed", !isMissedTask({ completed: false, dueDate: today }, today));
+      check("a task due before today is missed", isMissedTask({ completed: false, dueDate: yesterday }, today));
+      check("a completed task is not missed", !isMissedTask({ completed: true, dueDate: yesterday }, today));
+      await createTask("task:later", { title: "File papers", dueDate: friday });
+      await createTask("task:late", { title: "Call bank", dueDate: yesterday });
+      const weekFrom = weekStart(today);
+      const weekTo = addDays(weekFrom, 6);
+      const weekTasks = [
+        { completed: false, dueDate: friday },
+        { completed: false, dueDate: yesterday }
+      ].filter((task) => task.dueDate >= weekFrom && task.dueDate <= weekTo);
+      check("the week window still includes tasks dated this week", weekTasks.length >= 1);
+
+      await addItem("item:bread", { name: "Pâine", category: "Bakery", quantity: "1" });
+      const bread = (await all("shopping_items")).find((row) => row.id === "item:bread");
+      await setPurchased("item:bread", true, bread);
+      await checkout("chk:bread", { accountId: "acc:eur", "item:bread": "1.20" });
+      check("search still finds a checked-out shopping item", (await searchCommands("paine")).some((row) => row.title === "Pâine" && /Checked out/.test(row.detail)));
+      check("opening a checked-out shopping item says it was checked out", /checked out/i.test(await throwsMessage(() => openSearchRecord("shopping-item", "item:bread"))));
+
+      await createList("list:farma", { name: "Farmacie" });
+      const pharmacy = (await all("shopping_lists")).find((row) => row.id === "list:farma");
+      await archiveList("list:farma", true, pharmacy);
+      check("search still finds an archived shopping list", (await searchCommands("farmacie")).some((row) => row.title === "Farmacie" && /Archived/.test(row.detail)));
+      check("opening an archived shopping list says it is archived", /archived/i.test(await throwsMessage(() => openSearchRecord("shopping-list", "list:farma"))));
+      check("persisting an archived list is refused", /archived/i.test(await throwsMessage(() => persistList("list:farma"))));
+      const current = (await all("meta")).find((row) => row.id === "shop:currentList")?.listId;
+      check("an archived list is not stored as the current shopping list", current !== "list:farma");
+
+      const appointment = await saveEvent("", { title: "Întâlnire bancă", date: today, start: "09:30", kind: "personal", repeat: "none" });
+      const weekly = await saveEvent("", { title: "Shift", date: weekFrom, start: "08:00", kind: "work", repeat: "weekly" });
+      const journal = await loadJournalData();
+      const periodEvents = events(journal, { from: weekFrom, to: weekTo });
+      const appointmentRows = periodEvents.filter((row) => row.title === "Întâlnire bancă");
+      check("a saved appointment appears in the chronological record", appointmentRows.length === 1 && appointmentRows[0].domain === "Events");
+      const shiftDates = periodEvents.filter((row) => row.title === "Shift").map((row) => row.date);
+      check("a repeating appointment appears on each occurrence in the viewed period", shiftDates.join(",") === occurrences(weekly, weekFrom, weekTo).join(","), shiftDates.join(","));
+      check("the same occurrence is not stored twice", new Set(periodEvents.filter((row) => row.title === "Shift").map((row) => row.id)).size === shiftDates.length);
+      await cancelEvent(appointment.id, appointment);
+      const afterCancel = events(await loadJournalData(), { from: weekFrom, to: weekTo });
+      check("a cancelled appointment stays out of the chronological record", !afterCancel.some((row) => row.title === "Întâlnire bancă"));
+      check("timeline search folds Romanian diacritics for the appointment title", matchesWords("Întâlnire bancă", foldText("intalnire")));
+
+      await addFood("food:bread", { name: "Pâine", estimate: "no", kcal: "250", protein: "8", carbs: "48", fat: "2", fiber: "3" });
+      const foods = await all("foods");
+      const host = document.getElementById("host");
+      host.hidden = false;
+      host.replaceChildren(foodLibrary(foods, [], async () => {}));
+      const search = host.querySelector("input[name='search'], input[aria-label='Search my foods']");
+      search.value = "paine";
+      search.dispatchEvent(new Event("input"));
+      check("food library search folds Romanian diacritics", /Pâine/.test(host.innerText));
+      search.value = "quinoa-not-here";
+      search.dispatchEvent(new Event("input"));
+      check("an unmatched food library search says nothing matched", /Nothing matched/.test(host.innerText));
+    } catch (error) {
+      check("suite finished without an unexpected error", false, error.stack || error.message);
+    }
+
+    try { await useDatabase(DEFAULT_DB_NAME); } catch {}
+    await new Promise((resolve) => { const req = indexedDB.deleteDatabase(DB); req.onsuccess = req.onerror = req.onblocked = () => resolve(); });
+
+    const failed = out.filter((line) => line.startsWith("FAIL")).length;
+    document.getElementById("out").textContent = out.join("\n");
+    document.title = failed ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

@@ -192,7 +192,7 @@ export async function searchCommands(query, session = null) {
     ...take(lists.filter((list) => hit(q, list.name)).map((list) =>
       record("shopping-list", list.id, "Shopping list", list.name, list.archived ? "Archived" : "Active"))),
     ...take(items.filter((item) => hit(q, item.name, item.category, item.notes, item.quantity)).map((item) =>
-      record("shopping-item", item.id, "Shopping item", item.name, [item.quantity, item.unit, item.category].filter(Boolean).join(" · ")))),
+      record("shopping-item", item.id, "Shopping item", item.name, [item.quantity, item.unit, item.category, item.linkedTransactionId ? "Checked out" : ""].filter(Boolean).join(" · ")))),
     ...take(meta.filter((row) => row.id.startsWith("weight:") && hit(q, row.kg, row.date, "weight")).map((row) =>
       record("weight", row.id, "Weight", `${row.kg} kg`, row.date))),
     ...take((measures || []).filter((row) => hit(q, row.name, row.value, row.unit, row.date, row.note, "measurement")).map((row) =>
