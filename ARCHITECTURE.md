@@ -5,8 +5,8 @@
 - Vanilla HTML, CSS, and ES modules
 - Hash router in `src/core/router.js`
 - IndexedDB client in `src/core/db/client.js`
-- Service worker `sw.js`, cache `my-assistant-v7.0`, network-first with cache fallback; the install list holds every module, stylesheet and icon, so the app opens offline after one visit
-- App and data-format versions in `src/core/version.js` (`APP_VERSION = "7.0"`, `DATA_VERSION = 1`)
+- Service worker `sw.js`, cache `my-assistant-v7.1`, network-first with cache fallback; the install list holds every module, stylesheet and icon, so the app opens offline after one visit
+- App and data-format versions in `src/core/version.js` (`APP_VERSION = "7.1"`, `DATA_VERSION = 1`). IndexedDB stays at version 4
 - Local static server used for development: `http://127.0.0.1:8765/`
 
 ## Shell

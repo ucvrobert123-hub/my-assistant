@@ -44,10 +44,18 @@ export async function requestBrowserPermission() {
   return result;
 }
 
-export function showBrowserNotification(title, body) {
+export async function showBrowserNotification(title, body, href = "#/dashboard") {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
+  const options = { body, icon: "./icon-192.png", data: { href }, tag: title };
   try {
-    new Notification(title, { body, icon: "./icon-192.png" });
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration?.showNotification) {
+      await registration.showNotification(title, options);
+      return true;
+    }
+  } catch { /* Fall through to the page notification, which some browsers still allow. */ }
+  try {
+    new Notification(title, options);
     return true;
   } catch {
     return false;

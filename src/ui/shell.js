@@ -245,7 +245,8 @@ export async function openQuickAdd() {
         h("input", { type: "date", name: "deadline", className: "field", ariaLabel: "Deadline, optional" })
       ], savePersonalGoal, () => { location.hash = "#/goals"; });
     }],
-    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; })]
+    ["Shopping list", () => formSheet("New shopping list", [input("name", "List name")], async (id, data) => { await createList(id, data); await persistList(id); }, () => { location.hash = "#/shopping"; })],
+    ["Event", async () => { const { openEventForm } = await import("./views/personalEventsView.js"); openEventForm(null, () => { location.hash = "#/calendar"; }); }]
   ]);
 }
 

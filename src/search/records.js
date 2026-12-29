@@ -147,6 +147,18 @@ export async function openSearchRecord(kind, id) {
     return;
   }
 
+  if (kind === "event") {
+    if (!(await all("meta")).find((row) => row.id === id && !row.cancelled)) throw new Error("Event not found.");
+    await land("#/calendar", kind, id);
+    return;
+  }
+
+  if (kind === "plan") {
+    if (!(await all("meta")).find((row) => row.id === id)) throw new Error("Plan item not found.");
+    await land("#/finance", kind, id);
+    return;
+  }
+
   if (kind === "workout") {
     if (!(await all("workout_sessions")).find((row) => row.id === id)) throw new Error("Workout not found.");
     await land("#/health", kind, id);

@@ -62,7 +62,8 @@ export const COMMANDS = [
   { id: "nav.reminders", label: "Open Reminders", keywords: "reminders", run: () => { location.hash = "#/reminders"; } },
   { id: "nav.planning", label: "Open Plan", keywords: "plan tasks planning today upcoming", run: () => { location.hash = "#/planning"; } },
   { id: "nav.review", label: "Open Weekly Review", keywords: "weekly review", run: () => { location.hash = "#/review"; } },
-  { id: "nav.calendar", label: "Open Calendar", keywords: "calendar activity", run: () => { location.hash = "#/calendar"; } },
+  { id: "nav.calendar", label: "Open Calendar", keywords: "calendar activity events appointments", run: () => { location.hash = "#/calendar"; } },
+  { id: "nav.analytics", label: "Open Life Analytics", keywords: "analytics report progress month", run: () => { location.hash = "#/analytics"; } },
   { id: "nav.journal", label: "Open Life Timeline", keywords: "timeline history activity", run: () => { location.hash = "#/journal"; } },
   { id: "nav.progress", label: "Open Journal", keywords: "journal progress achievements reflections notes", run: () => { location.hash = "#/progress"; } },
   { id: "nav.habits", label: "Open Habits", keywords: "habits consistency streak routine tracker", run: () => { location.hash = "#/habits"; } },
@@ -192,7 +193,11 @@ export async function searchCommands(query, session = null) {
     ...take(workouts.filter((session) => hit(q, session.name, session.date, session.status)).map((session) =>
       record("workout", session.id, "Workout", session.name || "Workout", [session.date, session.status].filter(Boolean).join(" · ")))),
     ...take(events(journal).filter((event) => event.domain === "Finance" && hit(q, event.title, event.detail)).map((event) =>
-      record("transaction", event.id, "Transaction", event.title, event.detail)), 4)
+      record("transaction", event.id, "Transaction", event.title, event.detail)), 4),
+    ...take(meta.filter((row) => row.id.startsWith("event:") && !row.cancelled && hit(q, row.title, row.notes, row.date, row.kind)).map((row) =>
+      record("event", row.id, "Event", row.title, [row.date, row.start].filter(Boolean).join(" · ")))),
+    ...take(meta.filter((row) => row.id.startsWith("plan:") && row.title && hit(q, row.title, row.kind)).map((row) =>
+      record("plan", row.id, "Plan", row.title, row.cadence || "")))
   ];
 
   const seen = new Set();

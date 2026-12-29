@@ -19,7 +19,8 @@ const SECTIONS = [
     ["review", "Weekly Review", "review", "progress"],
     ["reality", "Reality Check", "reality", "progress"],
     ["journal", "Life Timeline", "timeline", "progress"],
-    ["calendar", "Calendar", "calendar", "progress"]
+    ["calendar", "Calendar", "calendar", "progress"],
+    ["analytics", "Life Analytics", "review", "progress"]
   ]],
   ["Lists", [
     ["reminders", "Reminders", "reminders", "plan"],
@@ -59,7 +60,8 @@ function statusLines(data, today) {
     review: "This week in slides",
     reality: "What your records show",
     journal: "Everything, by date",
-    calendar: "Days with records",
+    calendar: "Events and days with records",
+    analytics: "Counts from stored records",
     reminders: dueReminders ? `${dueReminders} due or overdue` : "Nothing due",
     shopping: shopping ? `${shopping} item${shopping === 1 ? "" : "s"} to buy` : "Lists are clear",
     settings: backup?.exportedAt ? `Last backup ${formatDay(backup.exportedAt.slice(0, 10))}` : "No backup yet"

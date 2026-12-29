@@ -70,7 +70,7 @@ async function evaluateOnce() {
     known.add(spec.id);
     const note = await pushNotification(spec);
     created.push(note);
-    showBrowserNotification(note.title, note.body);
+    showBrowserNotification(note.title, note.body, note.href);
   };
 
   if (rules.reminderDue !== false) {

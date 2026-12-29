@@ -32,6 +32,7 @@ async function runPage(browser, file, timezoneId) {
   for (const zone of ZONES) runs.push(await runPage(browser, "tests-personal-os.html", zone));
   for (const zone of ZONES) runs.push(await runPage(browser, "tests-v61.html", zone));
   for (const zone of ZONES) runs.push(await runPage(browser, "tests-v7.html", zone));
+  for (const zone of ZONES) runs.push(await runPage(browser, "tests-v71.html", zone));
   await browser.close();
   let bad = 0;
   for (const r of runs) {

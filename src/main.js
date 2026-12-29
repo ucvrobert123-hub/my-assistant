@@ -16,6 +16,8 @@ import { habitsView } from "./ui/views/habitsView.js";
 import { milestonesView } from "./ui/views/milestonesView.js";
 import { realityView } from "./ui/views/realityView.js";
 import { moreView } from "./ui/views/moreView.js";
+import { analyticsView } from "./ui/views/analyticsView.js";
+import { maybeAutoLocalBackup } from "./core/backup/localPolicy.js";
 import { hydrateIcons } from "./ui/components/kit_signature.js";
 import { mountShell, openCommandCenter, openQuickAdd } from "./ui/shell.js";
 import { installShortcuts } from "./ui/shortcuts.js";
@@ -42,7 +44,8 @@ const routes = Object.freeze({
   [habitsView.id]: habitsView,
   [milestonesView.id]: milestonesView,
   [realityView.id]: realityView,
-  [moreView.id]: moreView
+  [moreView.id]: moreView,
+  [analyticsView.id]: analyticsView
 });
 
 const DEFAULT_ROUTE = dashboardView.id;
@@ -50,7 +53,7 @@ const PRIMARY = new Set(["dashboard", "finance", "planning", "health"]);
 const ROUTE_SPACE = Object.freeze({
   dashboard: "today", finance: "money", planning: "plan", reminders: "plan", shopping: "plan", health: "health",
   progress: "progress", habits: "progress", milestones: "progress", goals: "progress", review: "progress",
-  reality: "progress", journal: "progress", calendar: "progress", settings: "system", more: "system"
+  reality: "progress", journal: "progress", calendar: "progress", analytics: "progress", settings: "system", more: "system"
 });
 
 function updateNavigation(route, navLinks, shell) {
@@ -135,6 +138,10 @@ async function initApp() {
   ensureOwner().then((owner) => paintOwner(owner.name)).catch(() => paintOwner());
   retireObsoleteAiData().catch(() => {});
   registerServiceWorker();
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (event.data?.type === "open-route" && typeof event.data.href === "string") location.hash = event.data.href.startsWith("#") ? event.data.href : "#/dashboard";
+  });
+  maybeAutoLocalBackup().catch(() => {});
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initApp, { once: true });

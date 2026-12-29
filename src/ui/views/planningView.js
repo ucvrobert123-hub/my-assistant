@@ -12,6 +12,7 @@ import { taskItem, reminderItem } from "../../today/agenda.js";
 import { agendaRow } from "../components/agendaRow.js";
 import { captureBox } from "../components/capture.js";
 import { addDays, formatDay, weekday } from "../../progress/dates.js";
+import { listEvents, eventsOn } from "../../calendar/events.js";
 
 const TABS = [["today", "Today"], ["upcoming", "Upcoming"], ["anytime", "Anytime"], ["done", "Done"]];
 const PRIORITY_OPTIONS = [["normal", "Normal"], ["high", "High"], ["low", "Low"]];
@@ -51,7 +52,8 @@ export const planningView = {
     const refresh = async () => {
       const today = todayIso();
       const time = new Date().toTimeString().slice(0, 5);
-      const [tasks, reminders, routines, goals] = await Promise.all([listTasks(), listReminders(), listRoutines(), listPersonalGoals()]);
+      const [tasks, reminders, routines, goals, events] = await Promise.all([listTasks(), listReminders(), listRoutines(), listPersonalGoals(), listEvents()]);
+      const todayEvents = eventsOn(events, today);
       const goalName = new Map(goals.map((g) => [g.id, g.name]));
       const items = [
         ...tasks.filter((t) => !t.completed).map((t) => taskItem(t, today)),
@@ -141,6 +143,9 @@ export const planningView = {
 
       const deadlines = goals.filter((g) => g.status !== "completed" && g.deadline && g.deadline <= addDays(today, 14)).sort((a, b) => a.deadline.localeCompare(b.deadline));
       side.replaceChildren(...[
+        todayEvents.length ? h("section", { className: "panel", "aria-label": "Events today" },
+          h("div", { className: "panel__head" }, h("h2", { className: "panel__title", textContent: "Events today" }), h("a", { className: "panel__link", href: "#/calendar", textContent: "Calendar" })),
+          ...todayEvents.map((event) => h("p", { className: "kpi-sub", textContent: `${event.start || "Any time"} · ${event.title}` }))) : null,
         deadlines.length ? h("section", { className: "panel", "aria-label": "Goal deadlines", "data-space": "progress" },
           h("div", { className: "panel__head" }, h("h2", { className: "panel__title", textContent: "Goal deadlines" }), h("a", { className: "panel__link", href: "#/goals", textContent: "Goals" })),
           ...deadlines.map((g) => h("div", { className: "row" }, h("span", { textContent: g.name }), h("span", { className: `chip${g.deadline < today ? " chip--danger" : " chip--warn"}`, textContent: formatDay(g.deadline) })))) : null,

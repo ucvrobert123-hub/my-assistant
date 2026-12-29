@@ -16,6 +16,7 @@ import { foldText, matchesWords } from "../../progress/store.js";
 import { formatMonth } from "../../progress/dates.js";
 import { insightsPanel } from "./moneyInsights.js";
 import { openMoneyForm } from "../shell.js";
+import { financePlanSection } from "./financePlanSection.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
@@ -233,6 +234,7 @@ export const financeView = {
       const sections = [
         ["Accounts & Balances", accountCards, true],
         ["Goals & Budgets", planSection(data, refresh), true],
+        ["Financial planning", financePlanSection(data, refresh), true],
         ["Activity Log", h("div", { className: "panel" }, h("div", { className: "row" }, labeled(search, "Search"), labeled(kind, "Type")), list), true],
         ["Debts", debtSection(data, refresh), hasDebts],
         ["Reports", reportSection(data), false]

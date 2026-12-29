@@ -3,6 +3,7 @@ import { button } from "./kit.js";
 import { foodView } from "./foodView.js";
 import { workoutView } from "./workoutView.js";
 import { profileView } from "./profileView.js";
+import { fitnessProgressView } from "./fitnessProgressView.js";
 import { all } from "../../health/records.js";
 import { loadFood, totals } from "../../health/nutrition.js";
 import { openMenu } from "../components/overlay.js";
@@ -10,7 +11,7 @@ import { bindSearchOpen, peekSearchOpen } from "../../search/pending.js";
 import { loadingState, svgSparkline } from "../components/kit_signature.js";
 import { todayIso } from "../../core/locale.js";
 
-const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView]];
+const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView], ["Progress", fitnessProgressView]];
 let current = 0;
 
 export const healthView = {

@@ -28,7 +28,7 @@ try { AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"); } c
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 const VIEWPORTS = [["phone-portrait", PHONE], ["phone-landscape", { width: 844, height: 390 }], ["tablet-portrait", { width: 820, height: 1180 }], ["desktop", DESKTOP]];
-const ROUTES = ["dashboard", "finance", "planning", "health", "more", "progress", "habits", "milestones", "goals", "review", "reality", "journal", "calendar", "reminders", "shopping", "settings"];
+const ROUTES = ["dashboard", "finance", "planning", "health", "more", "progress", "habits", "milestones", "goals", "review", "reality", "journal", "calendar", "analytics", "reminders", "shopping", "settings"];
 
 const results = [];
 const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), detail: ok ? "" : String(detail) });

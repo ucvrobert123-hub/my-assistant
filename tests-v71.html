@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <title>My Assistant v7.1 tests</title>
+</head>
+<body>
+  <h1>My Assistant v7.1 tests</h1>
+  <p>Financial planning, calendar events, measurements, life analytics and local backups. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
+  <pre id="out">Running…</pre>
+  <script type="module">
+    import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName } from "./src/core/db/client.js";
+    import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
+    import { openAccount, post, addCategory, load } from "./src/finance/service.js";
+    import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget } from "./src/finance/plan.js";
+    import { saveEvent, cancelEvent, listEvents, eventsOn, occurrences } from "./src/calendar/events.js";
+    import { saveMeasure, listMeasures, deleteMeasure } from "./src/health/measures.js";
+    import { lifeReport } from "./src/analytics/life.js";
+    import { saveLocalBackup, listLocalBackups, readLocalBackup, deleteLocalBackup } from "./src/core/backup/localArchive.js";
+    import { all } from "./src/health/records.js";
+    import { createTask, completeTask } from "./src/tasks/tasks.js";
+
+    const out = [];
+    const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+    const throwsAsync = async (fn) => { try { await fn(); return false; } catch { return true; } };
+    const DB = `my-assistant-test-v71-${Date.now()}`;
+
+    try {
+      check("version stays on database 4", APP_VERSION === "7.1" && DB_VERSION === 4 && DATA_VERSION === 1, `${APP_VERSION} ${DB_VERSION}`);
+      await useDatabase(DB);
+      check("tests do not open the real database", databaseName() === DB && databaseName() !== DEFAULT_DB_NAME);
+
+      check("a monthly plan counts once", occurrencesInMonth("monthly", "2026-02") === 1);
+      check("February 2026 has four Mondays", occurrencesInMonth("weekly", "2026-02") === 4, String(occurrencesInMonth("weekly", "2026-02")));
+
+      await openAccount("acc:eur", { name: "Daily", type: "checking", currency: "EUR", opening: "100.00" });
+      await addCategory("cat:food", { name: "Food", kind: "expense" });
+      await post("op:food", { type: "expense", amount: "12.50", accountId: "acc:eur", categoryId: "cat:food", occurredOn: "2026-03-10", description: "Lunch" });
+      await post("op:pay", { type: "income", amount: "40.00", accountId: "acc:eur", occurredOn: "2026-03-02", description: "Pay" });
+
+      const income = await savePlanItem("income", "", { title: "Expected pay", amount: "200", cadence: "monthly" });
+      const bill = await savePlanItem("bill", "", { title: "Rent estimate", amount: "50", cadence: "monthly", categoryId: "cat:food" });
+      check("planned income is not a ledger income", income.id.startsWith("plan:income:") && !(await load()).operations.some((op) => op.description === "Expected pay"));
+      check("an empty plan name is refused", await throwsAsync(() => savePlanItem("income", "", { title: " ", amount: "10", cadence: "monthly" })));
+      check("a zero plan amount is refused", await throwsAsync(() => savePlanItem("bill", "", { title: "Zero", amount: "0", cadence: "monthly" })));
+
+      const finance = await load();
+      const meta = await all("meta");
+      const picture = monthPlan({ ...finance, meta }, "2026-03", "2026-03-15");
+      check("recorded income stays separate from planned income", picture.actual.income === 4000n && picture.plannedIncome === 20000n, `${picture.actual.income} ${picture.plannedIncome}`);
+      check("recorded spending stays separate from planned bills", picture.actual.expense === 1250n && picture.plannedBills === 5000n, `${picture.actual.expense} ${picture.plannedBills}`);
+      check("month-end estimate uses recorded net plus open plans", picture.estimateEnd === 4000n - 1250n + 20000n - 5000n, String(picture.estimateEnd));
+
+      await saveWeekBudget("", { weekStart: "2026-03-09", categoryId: "cat:food", amount: "10" });
+      check("weekly category spend counts only that week", categorySpent(finance, "cat:food", "2026-03-09", "2026-03-15") === 1250n);
+
+      await archivePlanItem(bill.id);
+      const after = monthPlan({ ...finance, meta: await all("meta") }, "2026-03", "2026-03-15");
+      check("archiving a plan item removes it from the estimate and leaves Money unchanged", after.plannedBills === 0n && after.actual.expense === 1250n);
+
+      const event = await saveEvent("", { title: "Doctor", date: "2026-03-12", start: "10:00", end: "10:30", kind: "medical", repeat: "none" });
+      check("a medical event is stored once", (await listEvents()).some((row) => row.id === event.id));
+      check("the event appears on its day", eventsOn(await listEvents(), "2026-03-12").some((row) => row.title === "Doctor" && row.start === "10:00"));
+      check("an end before the start is refused", await throwsAsync(() => saveEvent("", { title: "Bad", date: "2026-03-12", start: "11:00", end: "10:00" })));
+      const weekly = await saveEvent("", { title: "Shift", date: "2026-03-02", start: "08:00", kind: "work", repeat: "weekly" });
+      check("a weekly event repeats on the same weekday", occurrences(weekly, "2026-03-01", "2026-03-31").join(",") === "2026-03-02,2026-03-09,2026-03-16,2026-03-23,2026-03-30");
+      await cancelEvent(event.id);
+      check("a cancelled event leaves the calendar", !(await listEvents()).some((row) => row.id === event.id));
+
+      const measure = await saveMeasure("", { name: "Waist", value: "84,5", unit: "cm", date: "2026-03-12" });
+      check("a measurement is stored beside weight records", (await listMeasures()).some((row) => row.id === measure.id && row.value === 84.5));
+      check("a zero measurement is refused", await throwsAsync(() => saveMeasure("", { name: "Waist", value: "0", date: "2026-03-12" })));
+      await deleteMeasure(measure.id);
+      check("deleting a measurement leaves weight records alone", (await listMeasures()).length === 0);
+
+      await createTask("task:report", { title: "File papers", dueDate: "2026-03-12" });
+      await completeTask("task:report");
+      const report = lifeReport({
+        tasks: [{ completed: true, completedAt: "2026-03-12T10:00:00" }],
+        workout_sessions: [{ status: "completed", date: "2026-03-11" }],
+        habit_completions: [],
+        journal_entries: [],
+        milestones: [],
+        operations: finance.operations,
+        ledger_transactions: finance.ledger_transactions,
+        savings_allocations: [],
+        meta: await all("meta")
+      }, "2026-03-15", 30);
+      check("the report counts only stored records", report.counts.tasksDone === 1 && report.counts.workouts === 1 && report.sentences[0].includes("finished 1 task") && report.sentences[0].includes("recorded 1 workout"), report.sentences[0]);
+      check("the report does not invent a personal score", !report.sentences.join(" ").toLowerCase().includes("score"));
+
+      const backup = await saveLocalBackup("local-backup-pass");
+      check("a local backup is stored encrypted", backup.payload.format === 2 && backup.payload.encrypted === true && !JSON.stringify(backup.payload).includes("Expected pay"));
+      const opened = await readLocalBackup(backup.id, "local-backup-pass");
+      check("the local backup restores the plan record", opened.data.meta.some((row) => row.id === income.id));
+      check("a wrong local password changes nothing", await throwsAsync(() => readLocalBackup(backup.id, "wrong-password")));
+      check("the plan record is still present after a failed open", (await all("meta")).some((row) => row.id === income.id));
+      await deleteLocalBackup(backup.id);
+      check("deleting a local backup leaves records", (await listLocalBackups()).every((row) => row.id !== backup.id) && (await all("meta")).some((row) => row.id === income.id));
+    } catch (error) {
+      check("suite finished without an unexpected error", false, error.message);
+    }
+
+    try { await useDatabase(DEFAULT_DB_NAME); } catch {}
+    await new Promise((resolve) => { const req = indexedDB.deleteDatabase(DB); req.onsuccess = req.onerror = req.onblocked = () => resolve(); });
+    await new Promise((resolve) => { const req = indexedDB.deleteDatabase("my-assistant-local-backups"); req.onsuccess = req.onerror = req.onblocked = () => resolve(); });
+
+    const failed = out.filter((line) => line.startsWith("FAIL")).length;
+    document.getElementById("out").textContent = out.join("\n");
+    document.title = failed ? "Tests failed" : "Tests passed";
+  </script>
+</body>
+</html>

@@ -13,6 +13,17 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## v7.1
+
+- Database version stays 4. v7.0 can still open a database that already holds v7.1 plan, event, and measurement rows. Those rows are ignored by v7.0 screens.
+- A weekly planned amount counts once for each Monday in the month. A monthly amount counts once.
+- Local backups are kept only in this browser. If the browser clears site data, the local copies disappear with the records. A downloaded password-protected file is still required.
+- Automatic local backup runs only while the app is open, and only after the password was entered in this session. The password is not saved.
+- Older local copies are removed only when you confirm "Keep only the newest 10".
+- Browser notifications can be shown through the service worker while the app or worker is alive. A closed phone app is not woken. There is no push server and no home-screen widget.
+- Progress photos stay in the Journal. A separate photo store was not added.
+- Version literals in `tests-v61.html` and `tests/e2e/v61-browser.cjs` were updated from 7.0 to 7.1. No check was removed or relaxed.
+
 ## v7.0
 
 - A monthly repeating task due on the 29th, 30th or 31st moves to the last day of a shorter month and then keeps that day: 31 January, 28 February, 28 March. Edit the date to put it back.

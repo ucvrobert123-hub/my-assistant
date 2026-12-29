@@ -1,0 +1,72 @@
+import { h } from "./shared.js";
+import { button, line } from "./kit.js";
+import { input, formSheet } from "../components/forms.js";
+import { confirmAction } from "../components/overlay.js";
+import { all } from "../../health/records.js";
+import { listMeasures, saveMeasure, deleteMeasure } from "../../health/measures.js";
+import { todayIso } from "../../core/locale.js";
+import { addDays } from "../../progress/dates.js";
+import { svgSparkline } from "../components/kit_signature.js";
+
+function windowCount(sessions, from, to) {
+  return sessions.filter((s) => s.status === "completed" && s.date >= from && s.date <= to).length;
+}
+
+export function fitnessProgressView() {
+  const body = h("div", { className: "stack" });
+  const draw = async () => {
+    const today = todayIso();
+    const [meta, sessions] = await Promise.all([all("meta"), all("workout_sessions")]);
+    const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
+    const profile = meta.find((m) => m.id === "profile");
+    const measures = await listMeasures();
+    const recentFrom = addDays(today, -29);
+    const prevFrom = addDays(today, -59);
+    const prevTo = addDays(today, -30);
+    const parts = [
+      h("p", { className: "kpi-sub", textContent: "This view reads weight, workouts and habits already stored. A quiet week is only a quiet week. Nothing here judges a missed day." }),
+      h("div", { className: "stat-grid" },
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts, last 30 days" }), h("strong", { className: "kpi-value", textContent: String(windowCount(sessions, recentFrom, today)) })),
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts, previous 30 days" }), h("strong", { className: "kpi-value", textContent: String(windowCount(sessions, prevFrom, prevTo)) }))
+      )
+    ];
+    if (weights.length > 1) parts.push(svgSparkline(weights.map((w) => w.kg)));
+    if (weights.length) {
+      const latest = weights.at(-1);
+      const first = weights[0];
+      parts.push(line(`Weight from ${first.date}: ${first.kg} kg to ${latest.date}: ${latest.kg} kg`));
+      if (profile?.desired) parts.push(line(`Desired weight on the profile: ${profile.desired} kg`));
+    } else parts.push(h("p", { className: "kpi-sub", textContent: "No weight recorded yet. Record weight on the Profile tab." }));
+
+    const done = sessions.filter((s) => s.status === "completed").sort((a, b) => b.date.localeCompare(a.date));
+    parts.push(h("h2", { className: "section-heading", textContent: "Training history" }));
+    if (!done.length) parts.push(h("p", { className: "kpi-sub", textContent: "No completed workouts yet. Start one on the Workouts tab." }));
+    for (const session of done.slice(0, 12)) {
+      const sets = (session.sets || []).map((set) => `${set.exercise || "Exercise"} ${set.reps || 0}×${set.weight || 0} kg`).join(", ");
+      parts.push(line(`${session.date}: ${session.name || "Workout"}${session.durationMin ? `, ${session.durationMin} min` : ""}${sets ? ` — ${sets}` : ""}`));
+    }
+
+    parts.push(h("h2", { className: "section-heading", textContent: "Body measurements" }));
+    parts.push(button("Add measurement", () => formSheet("Add measurement", [
+      input("name", "Name, such as Waist"),
+      input("value", "Value", "decimal"),
+      input("unit", "Unit", "text"),
+      Object.assign(h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date" }), { value: today }),
+      input("note", "Note, optional")
+    ], async (_, values) => saveMeasure("", { ...values, unit: values.unit || "cm" }), draw)));
+    if (!measures.length) parts.push(h("p", { className: "kpi-sub", textContent: "No measurements yet." }));
+    for (const row of measures.slice(0, 20)) {
+      parts.push(h("div", { className: "row" },
+        h("span", { textContent: `${row.date}: ${row.name} ${row.value} ${row.unit}` }),
+        button("Delete", async () => {
+          if (!(await confirmAction("Delete measurement", "This removes only this measurement.", "Delete"))) return;
+          await deleteMeasure(row.id);
+          await draw();
+        })));
+    }
+    parts.push(h("p", { className: "kpi-sub", textContent: "Progress photos stay in the Journal, which already keeps images on this device. Habits stay on the Habits screen." }));
+    body.replaceChildren(...parts);
+  };
+  draw().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+  return body;
+}

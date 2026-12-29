@@ -20,6 +20,7 @@ import { buildAgenda, briefLine } from "../../today/agenda.js";
 import { agendaRow, signalRow } from "../components/agendaRow.js";
 import { captureBox } from "../components/capture.js";
 import { readPrefs, visibleSections, PREFS_EVENT } from "../../core/prefs.js";
+import { eventsOn } from "../../calendar/events.js";
 
 const STORES = [
   "accounts", "operations", "ledger_transactions", "categories", "budgets", "savings_goals", "savings_allocations",
@@ -171,6 +172,8 @@ function backupPanel(lastBackup, backupAge, reload) {
         const password = await askBackupPassword({ title: "Protect this backup" });
         if (!password) return;
         await exportBackup(password);
+        const { rememberBackupPassword } = await import("../../core/backup/session.js");
+        rememberBackupPassword(password);
         toast("Backup download started.");
         await reload();
       } catch (e) { toast(e.message, "error"); }
@@ -202,7 +205,9 @@ export const dashboardView = {
           tasks: data.tasks, reminders: data.reminders, habits: data.habits, completions: data.habit_completions,
           goals: data.meta.filter((m) => m.id.startsWith("goal:")), budgets: insights.budgets, backupAgeDays: backupAge
         });
-        brief.replaceChildren(h("strong", { textContent: `${greetingForHour(now.getHours())}, Robert. ` }), briefLine(agenda));
+        const todayEvents = eventsOn(data.meta.filter((row) => row.id.startsWith("event:") && !row.cancelled), today);
+        brief.replaceChildren(h("strong", { textContent: `${greetingForHour(now.getHours())}, Robert. ` }), briefLine(agenda),
+          todayEvents.length ? ` ${todayEvents.length} event${todayEvents.length === 1 ? "" : "s"} today.` : "");
 
         const sections = {
           agenda: () => agendaPanel(agenda, today),
@@ -220,6 +225,9 @@ export const dashboardView = {
           if (!sections[id]) continue;
           (MAIN.has(id) ? main : side).append(sections[id]());
         }
+        const eventsPanel = todayEvents.length ? panel("Events today", ["Calendar", "#/calendar"],
+          ...todayEvents.map((event) => h("p", { className: "kpi-sub", textContent: `${event.start || "Any time"} · ${event.title}` }))) : null;
+        if (eventsPanel) main.append(eventsPanel);
         const grid = h("div", { className: "today-grid" }, main.childElementCount ? main : null, side.childElementCount ? side : null);
         // Redraws leave the capture box in place, so typing there keeps focus and text when data changes.
         if (order.includes("capture") && body.firstElementChild === capture) {

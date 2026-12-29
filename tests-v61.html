@@ -72,7 +72,7 @@
     try {
       // ------------------------------------------------- downgrade protection
       section = "Downgrade protection";
-      check("app and data versions", APP_VERSION === "7.0" && DB_VERSION === 4 && DATA_VERSION === 1);
+      check("app and data versions", APP_VERSION === "7.1" && DB_VERSION === 4 && DATA_VERSION === 1);
 
       // A database written by a future version: IndexedDB version 5 with records in it.
       const newerName = await freshDb("newer-db");

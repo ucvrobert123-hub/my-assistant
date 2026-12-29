@@ -12,6 +12,7 @@ import { askBackupPassword } from "../backupPrompt.js";
 import { readPrefs, writePrefs, moveSection, START_ROUTES, TODAY_SECTIONS } from "../../core/prefs.js";
 import { openShortcutHelp } from "../shortcuts.js";
 import { clearRecentSearches } from "../shell.js";
+import { localBackupPanel } from "./localBackupPanel.js";
 
 function personalizePanel() {
   const body = h("div", { className: "stack" });
@@ -78,6 +79,8 @@ export const settingsView = {
       const password = await askBackupPassword({ title: "Protect this backup" });
       if (!password) return;
       await exportBackup(password);
+      const { rememberBackupPassword } = await import("../../core/backup/session.js");
+      rememberBackupPassword(password);
       toast("Backup download started.");
       backupNote.textContent = `Last export ${new Date().toLocaleDateString("en-CA")} · password protected.`;
     }) });
@@ -171,9 +174,10 @@ export const settingsView = {
         h("div", { className: "inline" }, saveBackup),
         h("div", { className: "stack-xs" }, file, h("div", { className: "inline" }, load)),
         status),
+      h("div", { className: "panel stack" }, localBackupPanel(status)),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
-        h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. In-app notices work without permission. Browser notifications need permission and are not guaranteed while the app is closed." }),
+        h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. In-app notices work without permission. Browser notifications need permission. They can appear while the app or its service worker is running. A closed app cannot be relied on to wake the phone. There is no push server." }),
         h("button", { type: "button", className: "btn", textContent: "Enable browser notifications", onclick: guard(async () => {
           const result = await requestBrowserPermission();
           toast(result === "granted" ? "Browser notifications enabled." : `Permission: ${result}`);

@@ -53,3 +53,9 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Personalize (v7.0) | TESTED | Start screen, Today sections shown and their order, recent searches; stored on this device only |
 | Life Timeline grouping (v7.0) | TESTED | Grouped by day, week, or month with counts; area names match the navigation |
 | V6.0 and V6.1 backup restore (v7.0) | TESTED | Real encrypted V6.0 and V6.1 fixtures restore every record; wrong password changes nothing |
+| Financial planning (v7.1) | TESTED | Plans sit on Money. Recorded income and spending stay separate from estimates. Weekly budgets, emergency fund link, debts, over-budget months |
+| Fitness progress (v7.1) | TESTED | Health Progress reads existing weight and workouts, compares 30-day windows, and stores extra measurements |
+| Personal calendar (v7.1) | TESTED | Events are stored once and shown on Calendar, Today, and Plan. Activity history stays |
+| Life Analytics (v7.1) | TESTED | 7-day, 30-day, and 6-month counts from stored records. No personal score |
+| Local backup history (v7.1) | TESTED | Separate encrypted store, history, download, restore with the existing review and safety copy. Automatic copies only while the app is open and this session knows the password |
+| Phone reminders (v7.1) | IMPLEMENTED | Service worker notification while the app can run, click opens the screen, manifest shortcuts, Today lists today's events. No push server and no Android widget |

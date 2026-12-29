@@ -3,6 +3,7 @@ import { loadJournalData, events } from "../../journal/journal.js";
 import { openOverlay } from "../components/overlay.js";
 import { bindLive } from "../../core/live.js";
 import { loadingState } from "../components/kit_signature.js";
+import { personalEventsPanel } from "./personalEventsView.js";
 
 const DOMAINS = ["All", "Finance", "Shopping", "Food", "Health", "Workouts", "Goals", "Milestones", "Reminders", "Planning", "Journal"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -102,6 +103,6 @@ export const activityCalendarView = {
     }).catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: `Storage error: ${e.message}` })));
     reload();
     bindLive(body, reload);
-    return view("Calendar", body);
+    return view("Calendar", personalEventsPanel(), body);
   }
 };

@@ -64,6 +64,22 @@ These are kept in the browser's `localStorage`, not in IndexedDB, and are not pa
 - `my-assistant-recent-searches`: the last five searches, shown when Search opens empty and cleared from Settings.
 - `my-assistant-theme`: Light, Dark, or System.
 
+## Records added in v7.1
+
+The database stays at version 4 and `DATA_VERSION` stays 1. New records are extra `meta` rows, so v7.0 can still open the database. Older backups restore, and the new records start empty. New backups include these rows because `meta` is already exported.
+
+| Id prefix | Purpose |
+| --- | --- |
+| `plan:income:` | Estimated income. Cadence `weekly` or `monthly`. Never posted as a ledger transaction. |
+| `plan:bill:` | Estimated bill. Optional category. Never posted as spending. |
+| `plan:week:` | Weekly category budget for one week start. Separate from the monthly budget. |
+| `plan:emergency` | Points at an existing savings goal. Does not copy the money. |
+| `event:` | Personal calendar event. Optional links to a task, goal, and reminder. `cancelled` hides it. |
+| `measure:` | Body measurement: name, value, unit, date. Weight stays in `weight:` records. |
+| `backup:local` | Local backup settings: enabled, frequency, stale warning. The password is not stored. |
+
+Local backup copies live in a separate database, `my-assistant-local-backups`, store `snapshots`. They are encrypted with the same password format as a downloaded backup. Clearing site data removes them together with the main records.
+
 ## Backup file
 
 Format 1 (`{ app: "my-assistant", format: 1, dbVersion, appVersion, exportedAt, data, checksum }`) is wrapped by format 2 (PBKDF2-SHA-256 with 210,000 iterations and AES-GCM). Since v6.1, format 1 includes `appVersion`, and the format 2 wrapper repeats `dbVersion` and `appVersion` in clear text, so a newer backup is refused before the password is asked for. Older backups without `appVersion` are still accepted. Checksums are calculated for each `dbVersion`.

@@ -1,5 +1,32 @@
 # Test Results
 
+## v7.1 Personal OS
+
+Date: 2026-12-29  
+Build: v7.1 on `main`, cache `my-assistant-v7.1`, database version 4, data version 1.  
+Environment: headless Chrome, Playwright 1.49.1, fresh temporary profiles, `my-assistant-test-…` databases. The owner's `my-assistant-db` was not opened.
+
+| Command | Result |
+| --- | --- |
+| `node tests/e2e/run-suites.cjs`: `tests.html` | 60 passed, 0 failed |
+| the same run: `tests-personal-os.html` in four zones | 161 passed, 0 failed in each zone |
+| the same run: `tests-v61.html` in four zones | 84 passed, 0 failed in each zone |
+| the same run: `tests-v7.html` in four zones | 61 passed, 0 failed in each zone |
+| the same run: `tests-v71.html` in four zones | 27 passed, 0 failed in each zone |
+| `node tests/e2e/personal-os-ui.cjs` | 112 passed, 0 failed |
+| `node tests/e2e/v61-browser.cjs` | 98 passed, 0 failed |
+| `node tests/e2e/v510-upgrade.cjs` | 14 passed, 0 failed |
+| `node tests/e2e/v7-browser.cjs` | 125 passed, 0 failed |
+| `node tests/e2e/v71-browser.cjs` | 13 passed, 0 failed |
+| `node tests/e2e/sw-update.cjs` | 10 passed, 0 failed; installed V6.1 updated in place to v7.1 |
+| `node tests/e2e/perf.cjs` | all screens under 2 s (156–731 ms) |
+| `node tests/e2e/perf-v61.cjs` | all screens and searches under 2 s; cold start 1,100 ms |
+| `THROTTLE=4 node tests/e2e/perf-stress.cjs` | see the stress note below |
+
+Version literals in `tests-v61.html` and `tests/e2e/v61-browser.cjs` were changed from 7.0 to 7.1. No check was removed or relaxed. `v7-browser.cjs` also opens Life Analytics in the layout pass.
+
+Stress note: on this shared VM, `perf-stress.cjs` exceeded the 2 s limit on both the protected v7.0 backup and the v7.1 build. A v7.0 run failed with Progress 2,862 ms and Habits 2,278 ms. The last v7.1 run failed with Habits 2,099 ms and Milestones 2,156 ms. Earlier v7.1 runs on the same VM also exceeded 2 s. The unthrottled load checks stayed under 2 s. The 2 s limit was not changed. Because this relevant check did not pass, the build was not published to `main`.
+
 ## v7.0 Total Revolution
 
 Date: 2026-12-28  
