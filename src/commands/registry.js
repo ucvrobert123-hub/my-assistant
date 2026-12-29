@@ -1,4 +1,4 @@
-import { loadJournalData, events } from "../journal/journal.js";
+import { loadJournalData } from "../journal/journal.js";
 import { listReminders, createReminder } from "../reminders/reminders.js";
 import { listTasks, listRoutines, createTask, TASK_RECURRENCE } from "../tasks/tasks.js";
 import { all } from "../health/records.js";
@@ -111,8 +111,23 @@ const record = (kind, id, type, title, detail) => ({
   run: () => openSearchRecord(kind, id)
 });
 
-function transactionRecord(finance, op) {
-  const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
+function rowsByOperation(list) {
+  const map = new Map();
+  for (const row of list || []) {
+    const rows = map.get(row.operationId);
+    if (rows) rows.push(row);
+    else map.set(row.operationId, [row]);
+  }
+  return map;
+}
+
+/** Same amount text Life Timeline puts on a money event, so an amount query still finds the stored transaction. */
+function timelineAmount(op, ledger, allocations, debts) {
+  const rows = [ledger.get(op.id), allocations.get(op.id), debts.get(op.id)].find((group) => group && group.length) || [];
+  return rows.map((row) => formatAmount(row.amountMinor ?? row.deltaMinor, row.currency)).join(" → ");
+}
+
+function transactionRecord(op, rows) {
   const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
   return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
 }
@@ -146,13 +161,25 @@ export async function searchCommands(query, session = null) {
   const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress, measures] = await (session?.sources || loadSources());
   const habitsById = new Map(progress.habits.map((habit) => [habit.id, habit]));
   const entries = [...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)];
+  const ledgerByOp = rowsByOperation(finance.ledger_transactions);
+  const allocationsByOp = rowsByOperation(finance.savings_allocations);
+  const debtsByOp = rowsByOperation(finance.debt_entries);
+  const reversedOps = new Set(finance.operations.map((op) => op.reversesOperationId).filter(Boolean));
 
   const records = [
-    ...[...finance.operations]
-      .filter((op) => hit(q, op.description, op.type, op.occurredOn))
+    ...finance.operations
+      .filter((op) => hit(
+        q,
+        op.description,
+        op.type,
+        op.type.replaceAll("_", " "),
+        op.occurredOn,
+        timelineAmount(op, ledgerByOp, allocationsByOp, debtsByOp),
+        reversedOps.has(op.id) ? "reversed" : ""
+      ))
       .sort((a, b) => String(b.occurredOn || "").localeCompare(String(a.occurredOn || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
       .slice(0, 20)
-      .map((op) => transactionRecord(finance, op)),
+      .map((op) => transactionRecord(op, ledgerByOp.get(op.id) || [])),
     ...take(finance.accounts.filter((account) => hit(q, account.name, account.currency, account.type)).map((account) =>
       record("account", account.id, "Account", account.name, `${account.currency}${account.archived ? " · archived" : ""}`))),
     ...take(finance.savings_goals.filter((goal) => hit(q, goal.name, goal.kind)).map((goal) =>
@@ -206,10 +233,6 @@ export async function searchCommands(query, session = null) {
       record("meal", meal.id, "Meal", meal.name, `${meal.meal} · ${meal.date}`))),
     ...take(workouts.filter((session) => hit(q, session.name, session.date, session.status)).map((session) =>
       record("workout", session.id, "Workout", session.name || "Workout", [session.date, session.status].filter(Boolean).join(" · ")))),
-    ...events(journal).filter((event) => event.domain === "Finance" && hit(q, event.title, event.detail)).flatMap((event) => {
-      const op = finance.operations.find((row) => row.id === event.id);
-      return op ? [transactionRecord(finance, op)] : [];
-    }),
     ...take(meta.filter((row) => row.id.startsWith("event:") && !row.cancelled && hit(q, row.title, row.notes, row.date, row.kind)).map((row) =>
       record("event", row.id, "Event", row.title, [row.date, row.start].filter(Boolean).join(" · ")))),
     ...take(meta.filter((row) => row.id.startsWith("plan:") && row.title && hit(q, row.title, row.kind)).map((row) =>
