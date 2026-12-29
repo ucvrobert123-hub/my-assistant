@@ -13,10 +13,11 @@ import { heroCard, loadingState } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, peekSearchOpen, takeSearchOpen } from "../../search/pending.js";
 import { foldText, matchesWords } from "../../progress/store.js";
-import { formatMonth } from "../../progress/dates.js";
 import { insightsPanel } from "./moneyInsights.js";
 import { openMoneyForm } from "../shell.js";
 import { financePlanSection } from "./financePlanSection.js";
+import { all } from "../../health/records.js";
+import { monthEnd, formatDay } from "../../progress/dates.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const TYPES = [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["card", "Card"]];
@@ -51,6 +52,7 @@ export const financeView = {
     const body = h("div", { className: "stack" }, loadingState("Loading money…"));
     async function refresh() {
       const data = await load();
+      data.meta = await all("meta");
       const index = activityIndex(data);
       const today = new Date().toLocaleDateString("en-CA");
       const month = today.slice(0, 7);
@@ -79,16 +81,18 @@ export const financeView = {
         ["Savings slides", () => present("Savings Presentation", savingsSlides(data))],
         ["Budgets slides", () => present(`Budgets Presentation (${month})`, budgetSlides(data, month))]
       ];
+      const monthFrom = `${month}-01`;
+      const monthTo = monthEnd(monthFrom);
       const hero = heroCard({
-        eyebrow: `This month · ${formatMonth(today)}`,
+        eyebrow: `Full month · ${formatDay(monthFrom)} – ${formatDay(monthTo)}`,
         title: "Available to spend",
         value: eurAccounts.length ? formatAmount(free, BASE_CURRENCY) : "No balance yet",
         subtitle: eurAccounts.length
           ? `EUR available ${formatAmount(free, BASE_CURRENCY)} · balance ${formatAmount(total, BASE_CURRENCY)} · ${formatAmount(allocated, BASE_CURRENCY)} set aside for savings · ${eurAccounts.length} active account${eurAccounts.length === 1 ? "" : "s"}`
           : "Add a EUR account to begin.",
         meta: [
-          ["Income", formatAmount(flow.income, BASE_CURRENCY)],
-          ["Expenses", formatAmount(flow.expense, BASE_CURRENCY)],
+          ["Income, full month", formatAmount(flow.income, BASE_CURRENCY)],
+          ["Expenses, full month", formatAmount(flow.expense, BASE_CURRENCY)],
           ["Debt repayments", formatAmount(flow.debtPaid, BASE_CURRENCY)],
           ["Net cash flow", formatAmount(flow.flow, BASE_CURRENCY)]
         ],
@@ -245,11 +249,12 @@ export const financeView = {
         ? [h("p", { className: "warning", textContent: `${historical.length} historical non-EUR account${historical.length === 1 ? "" : "s"} preserved. New activity uses EUR only.` })]
         : [];
       body.replaceChildren(...[hero, eurAccounts.length ? insightsPanel(data, today) : null, ...notes, ...sections].filter(Boolean));
-      const pending = takeSearchOpen(["account", "transaction", "savings", "budget", "debt", "repayment"]);
+      const pending = takeSearchOpen(["account", "transaction", "savings", "budget", "debt", "repayment", "plan"]);
       if (pending) {
         const sectionTitle = pending.kind === "account" ? "Accounts & Balances"
           : pending.kind === "transaction" ? "Activity Log"
           : pending.kind === "debt" || pending.kind === "repayment" ? "Debts"
+          : pending.kind === "plan" ? "Financial planning"
           : "Goals & Budgets";
         const section = body.querySelector(`[data-finance-section="${sectionTitle}"]`);
         if (section) section.open = true;
@@ -258,10 +263,14 @@ export const financeView = {
         if (["account", "savings", "budget", "debt"].includes(pending.kind)) {
           body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
         } else {
-          const target = record
-            || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${pending.id}"]`) : null);
-          target?.scrollIntoView({ block: "center" });
-          target?.classList.add("is-search-hit");
+          const highlight = () => {
+            const target = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`)
+              || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${pending.id}"]`) : null);
+            target?.scrollIntoView({ block: "center" });
+            target?.classList.add("is-search-hit");
+            return Boolean(target);
+          };
+          if (!highlight() && pending.kind === "plan") setTimeout(highlight, 80);
         }
       }
     }

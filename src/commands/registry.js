@@ -13,6 +13,7 @@ import { h } from "../ui/views/shared.js";
 import { openSearchRecord } from "../search/records.js";
 import { setThemePreference } from "../core/theme.js";
 import { readStores, foldText, matchesWords } from "../progress/store.js";
+import { listMeasures } from "../health/measures.js";
 import { fromLegacy, isLegacyJournal, typeLabel } from "../progress/journal.js";
 import { frequencyLabel } from "../progress/habits.js";
 import { categoryLabel, statusLabel } from "../progress/milestones.js";
@@ -112,13 +113,17 @@ const record = (kind, id, type, title, detail) => ({
 const loadSources = () => Promise.all([
   loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
   all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions"),
-  readStores(["journal_entries", "habits", "habit_completions", "milestones"])
+  readStores(["journal_entries", "habits", "habit_completions", "milestones"]), listMeasures()
 ]);
+
+export function clearSearchSession(session) {
+  if (session) session.sources = null;
+}
 
 /**
  * Searches commands and records. Pass the same `session` object for every query typed into one
- * open search panel: records are read once per panel instead of on every keystroke. Nothing can
- * write while the panel is open, so the copy stays current.
+ * open search panel: records are read once per panel instead of on every keystroke. A write in
+ * this tab or another tab clears that copy so the next query sees the new records.
  */
 export async function searchCommands(query, session = null) {
   const q = foldText(String(query || "").trim());
@@ -131,12 +136,16 @@ export async function searchCommands(query, session = null) {
     session.sources = loading;
     loading.catch(() => { if (session.sources === loading) session.sources = null; });
   }
-  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress] = await (session?.sources || loadSources());
+  const [journal, reminders, tasks, routines, meta, finance, lists, items, foods, meals, workouts, progress, measures] = await (session?.sources || loadSources());
   const habitsById = new Map(progress.habits.map((habit) => [habit.id, habit]));
   const entries = [...progress.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)];
 
   const records = [
-    ...firstMatches(finance.operations, (op) => hit(q, op.description, op.type, op.occurredOn)).map((op) => {
+    ...[...finance.operations]
+      .filter((op) => hit(q, op.description, op.type, op.occurredOn))
+      .sort((a, b) => String(b.occurredOn || "").localeCompare(String(a.occurredOn || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 20)
+      .map((op) => {
       const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
       const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
       return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
@@ -186,6 +195,8 @@ export async function searchCommands(query, session = null) {
       record("shopping-item", item.id, "Shopping item", item.name, [item.quantity, item.unit, item.category].filter(Boolean).join(" · ")))),
     ...take(meta.filter((row) => row.id.startsWith("weight:") && hit(q, row.kg, row.date, "weight")).map((row) =>
       record("weight", row.id, "Weight", `${row.kg} kg`, row.date))),
+    ...take((measures || []).filter((row) => hit(q, row.name, row.value, row.unit, row.date, row.note, "measurement")).map((row) =>
+      record("measure", row.id, "Measurement", `${row.name} ${row.value} ${row.unit}`, row.date))),
     ...take(foods.filter((food) => hit(q, food.name)).map((food) =>
       record("food", food.id, "Food", food.name, food.estimate ? "Estimate" : "Food"))),
     ...take(meals.filter((meal) => hit(q, meal.name, meal.meal, meal.date)).map((meal) =>

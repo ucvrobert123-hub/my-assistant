@@ -11,14 +11,18 @@
   <script type="module">
     import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName } from "./src/core/db/client.js";
     import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
-    import { openAccount, post, addCategory, load } from "./src/finance/service.js";
-    import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget } from "./src/finance/plan.js";
+    import { openAccount, post, addCategory, load, allocate, addGoal, reverse, archiveAccount, archiveDebt, openDebt } from "./src/finance/service.js";
+    import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget, saveEmergencyFund, resolveEmergencyFund } from "./src/finance/plan.js";
     import { saveEvent, cancelEvent, listEvents, eventsOn, occurrences } from "./src/calendar/events.js";
     import { saveMeasure, listMeasures, deleteMeasure } from "./src/health/measures.js";
     import { lifeReport } from "./src/analytics/life.js";
     import { saveLocalBackup, listLocalBackups, readLocalBackup, deleteLocalBackup } from "./src/core/backup/localArchive.js";
     import { all } from "./src/health/records.js";
-    import { createTask, completeTask } from "./src/tasks/tasks.js";
+    import { createTask, completeTask, updateTask, deleteTask, listTasks } from "./src/tasks/tasks.js";
+    import { createReminder, completeReminder, nextReminderDate, listReminders, updateReminder, deleteReminder } from "./src/reminders/reminders.js";
+    import { savePersonalGoal, deletePersonalGoal } from "./src/goals/personal.js";
+    import { searchCommands } from "./src/commands/registry.js";
+    import { debtSlides, emergencyFundSlides } from "./src/ui/views/financeSlides.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -102,6 +106,105 @@
       check("the plan record is still present after a failed open", (await all("meta")).some((row) => row.id === income.id));
       await deleteLocalBackup(backup.id);
       check("deleting a local backup leaves records", (await listLocalBackups()).every((row) => row.id !== backup.id) && (await all("meta")).some((row) => row.id === income.id));
+
+      await addGoal("sg:save", { name: "Holiday", amount: "200.00" });
+      await allocate("op:save", { goalId: "sg:save", direction: "add", amount: "25.00" });
+      const afterSave = await load();
+      const savedReport = lifeReport({
+        tasks: [], workout_sessions: [], habit_completions: [], journal_entries: [], milestones: [],
+        operations: afterSave.operations, ledger_transactions: afterSave.ledger_transactions,
+        savings_allocations: afterSave.savings_allocations, meta: []
+      }, new Date().toLocaleDateString("en-CA"), 7);
+      check("life analytics counts a savings movement from the operation date", savedReport.saved === 2500n && savedReport.sentences.join(" ").includes("savings"), `${savedReport.saved} ${savedReport.sentences[0]}`);
+      const undated = lifeReport({
+        tasks: [], workout_sessions: [], habit_completions: [], journal_entries: [], milestones: [],
+        operations: [{ id: "op:old", type: "savings_earmark", occurredOn: "2026-03-12" }],
+        ledger_transactions: [],
+        savings_allocations: [{ id: "al:old", operationId: "op:old", goalId: "sg:save", amountMinor: 1800, currency: "EUR" }],
+        meta: []
+      }, "2026-03-15", 30);
+      check("an older allocation without createdAt still counts", undated.saved === 1800n, String(undated.saved));
+
+      await post("op:food2", { type: "expense", amount: "8.00", accountId: "acc:eur", categoryId: "cat:food", occurredOn: "2026-03-10", description: "Snack" });
+      await reverse("op:food2");
+      const reversedFinance = await load();
+      check("a reversed categorized expense leaves the weekly budget", categorySpent(reversedFinance, "cat:food", "2026-03-09", "2026-03-15") === 1250n, String(categorySpent(reversedFinance, "cat:food", "2026-03-09", "2026-03-15")));
+
+      await addGoal("sg:rain", { name: "Rainy day", amount: "300.00", kind: "goal" });
+      await saveEmergencyFund("sg:rain");
+      const linked = resolveEmergencyFund({ savings_goals: (await load()).savings_goals, meta: await all("meta") });
+      check("planning link is the emergency fund even when the goal kind is not emergency", linked?.id === "sg:rain");
+      const slides = emergencyFundSlides({ savings_goals: (await load()).savings_goals, savings_allocations: [], meta: await all("meta") });
+      check("emergency slides follow the planning link", slides[0].title.includes("Rainy day"));
+      const fallback = resolveEmergencyFund({ savings_goals: [{ id: "sg:old", name: "Buffer", kind: "emergency", archived: false }], meta: [] });
+      check("an older emergency goal still appears when no planning link is set", fallback?.id === "sg:old");
+
+      check("a monthly reminder on 31 January clamps to 28 February", nextReminderDate("2026-01-31", "monthly") === "2026-02-28");
+      await createReminder("rem:bill", { title: "Rent bill", date: "2026-01-31", recurrence: "monthly" });
+      await completeReminder("rem:bill", "2026-01-31");
+      const reminders = await listReminders();
+      check("completing a repeating reminder keeps the original day", reminders.some((row) => row.id === "rem:bill@2026-01-31" && row.completed && row.date === "2026-01-31"));
+      check("the open reminder moves to the clamped next month", reminders.find((row) => row.id === "rem:bill")?.date === "2026-02-28");
+      check("a second complete of the old date is refused", await throwsAsync(() => completeReminder("rem:bill", "2026-01-31")));
+
+      const task = await createTask("task:edit", { title: "Original", dueDate: "2026-03-12" });
+      await updateTask("task:edit", { title: "From tab A", updatedAt: task.updatedAt });
+      check("a stale task save is refused", await throwsAsync(() => updateTask("task:edit", { title: "From tab B", updatedAt: task.updatedAt })));
+      check("the newer task title stays", (await listTasks()).find((row) => row.id === "task:edit")?.title === "From tab A");
+      const reminder = (await listReminders()).find((row) => row.id === "rem:bill");
+      await updateReminder("rem:bill", { title: "Rent bill A", updatedAt: reminder.updatedAt });
+      check("a stale reminder save is refused", await throwsAsync(() => updateReminder("rem:bill", { title: "Rent bill B", updatedAt: reminder.updatedAt })));
+
+      const goal = await savePersonalGoal("goal:link", { name: "Linked goal" });
+      await createTask("task:linked", { title: "Linked task", goalId: goal.id, reminderId: "rem:bill" });
+      await saveEvent("", { title: "Linked event", date: "2026-03-12", kind: "personal", repeat: "none", taskId: "task:linked", goalId: goal.id, reminderId: "rem:bill" });
+      await deletePersonalGoal(goal.id);
+      check("deleting a goal clears the task link and keeps the task", (await listTasks()).find((row) => row.id === "task:linked")?.goalId === "");
+      await deleteTask("task:linked");
+      check("deleting a task clears the event task link", (await listEvents()).every((row) => row.taskId !== "task:linked"));
+      await deleteReminder("rem:bill");
+      check("deleting a reminder clears the event reminder link", (await all("meta")).filter((row) => String(row.id).startsWith("event:")).every((row) => row.reminderId !== "rem:bill"));
+
+      await openDebt("debt:keep", { name: "Keep", direction: "payable", amount: "40.00" });
+      check("archiving a debt with a remaining balance is refused", await throwsAsync(() => archiveDebt("debt:keep", true)));
+      await archiveAccount("acc:eur", true).then(() => {}, () => {});
+      check("an account with a balance cannot be archived", !(await load()).accounts.find((row) => row.id === "acc:eur")?.archived);
+
+      const debtView = debtSlides({
+        debts: [
+          { id: "d1", name: "Open euro", direction: "payable", currency: "EUR", archived: false },
+          { id: "d2", name: "Old lei", direction: "payable", currency: "RON", archived: false },
+          { id: "d3", name: "Archived", direction: "payable", currency: "EUR", archived: true }
+        ],
+        debt_entries: [
+          { id: "e1", debtId: "d1", deltaMinor: 1000, currency: "EUR" },
+          { id: "e2", debtId: "d2", deltaMinor: 2000, currency: "RON" },
+          { id: "e3", debtId: "d3", deltaMinor: 9000, currency: "EUR" }
+        ],
+        operations: []
+      });
+      const debtText = debtView.map((slide) => slide.title).join(" ");
+      const remainingSlide = debtView.find((slide) => slide.title.includes("Remaining"));
+      const remainingBits = remainingSlide.render().map((node) => node.textContent || node.innerText || "").join(" ");
+      check("debt slides leave archived debts out", !debtText.includes("Archived") && debtView[0].render()[0].textContent === "2");
+      check("debt slides keep EUR and RON apart", remainingBits.includes("EUR") && remainingBits.includes("RON") && remainingBits.includes("€10.00") && remainingBits.includes("20.00 lei") && !remainingBits.includes("€30.00"), remainingBits);
+
+      await saveMeasure("measure:waist", { name: "Waist", value: "81", unit: "cm", date: "2026-03-12" });
+      const found = await searchCommands("Waist");
+      check("measurements are searchable", found.some((row) => row.type === "Measurement" && row.title.includes("Waist")));
+      for (let i = 0; i < 8; i++) {
+        await post(`op:common-${i}`, { type: "expense", amount: "1.00", accountId: "acc:eur", occurredOn: `2026-03-${String(10 + i).padStart(2, "0")}`, description: "Common shop" });
+      }
+      const common = await searchCommands("Common shop");
+      const newest = common.find((row) => row.type === "Transaction");
+      check("transaction search prefers the newest match", newest?.detail?.startsWith("2026-03-17"), newest?.detail);
+
+      const legacyReport = lifeReport({
+        tasks: [], workout_sessions: [], habit_completions: [], journal_entries: [], milestones: [],
+        operations: [], ledger_transactions: [], savings_allocations: [],
+        meta: [{ id: "journal:old", title: "Old note", body: "Kept", date: "2026-03-12" }]
+      }, "2026-03-15", 30);
+      check("life analytics counts a legacy journal note", legacyReport.counts.journal === 1, String(legacyReport.counts.journal));
     } catch (error) {
       check("suite finished without an unexpected error", false, error.message);
     }

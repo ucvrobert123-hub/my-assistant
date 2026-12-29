@@ -13,6 +13,7 @@ import { bindLive } from "../../core/live.js";
 import { loadingState } from "../components/kit_signature.js";
 import { readStores } from "../../progress/store.js";
 import { goalTaskProgress } from "../../goals/personal.js";
+import { fromLegacy, isLegacyJournal } from "../../progress/journal.js";
 
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 function deltaPct(curr, prev) {
@@ -62,7 +63,7 @@ export const weeklyReviewView = {
       const inWeek = (d) => d >= from && d <= to;
       const habitDone = mine.habit_completions.filter((c) => inWeek(c.date)).length;
       const habitNames = new Set(mine.habit_completions.filter((c) => inWeek(c.date)).map((c) => c.habitId));
-      const journalWeek = mine.journal_entries.filter((e) => inWeek(String(e.eventDate)));
+      const journalWeek = [...mine.journal_entries, ...meta.filter(isLegacyJournal).map(fromLegacy)].filter((e) => inWeek(String(e.eventDate)));
       const milestonesDone = mine.milestones.filter((m) => m.status === "completed" && inWeek(String(m.completedDate)));
       const personalGoals = meta.filter((m) => m.id.startsWith("goal:") && m.status !== "completed");
       const tasksDoneWeek = tasks.filter((t) => t.completed && t.completedAt && inWeek(new Date(t.completedAt).toLocaleDateString("en-CA"))).length;

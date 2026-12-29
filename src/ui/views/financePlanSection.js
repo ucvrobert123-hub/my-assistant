@@ -3,7 +3,7 @@ import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { all } from "../../health/records.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
-import { monthPlan, historyMonths, savePlanItem, archivePlanItem, saveEmergencyFund, saveWeekBudget, deleteWeekBudget, categorySpent } from "../../finance/plan.js";
+import { monthPlan, historyMonths, savePlanItem, archivePlanItem, saveEmergencyFund, saveWeekBudget, deleteWeekBudget, categorySpent, resolveEmergencyFund } from "../../finance/plan.js";
 import { todayIso } from "../../core/locale.js";
 import { weekStart, addDays, formatDay, formatMonth } from "../../progress/dates.js";
 
@@ -42,8 +42,8 @@ export function financePlanSection(data, refresh) {
       ),
       h("p", { className: "kpi-sub", textContent: "This estimate adds the plans to what Money already recorded. If a planned amount is already recorded as real income or spending, the estimate counts it twice. Plans are never posted as transactions." }),
       h("div", { className: "inline" }, button("Add planned income", () => addItem("income")), button("Add planned bill", () => addItem("bill"))),
-      ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh))),
-      ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh))),
+      ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh), item.id)),
+      ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh), item.id)),
       h("h3", { className: "section-heading", textContent: "Weekly budgets" }),
       h("p", { className: "kpi-sub", textContent: `Week of ${formatDay(week)}. A weekly budget does not replace the monthly category budget.` }),
       button("Add weekly budget", () => formSheet("Weekly budget", [
@@ -62,7 +62,8 @@ export function financePlanSection(data, refresh) {
       goals.length
         ? (() => {
             const pick = select("goalId", "Savings goal", goals.map((g) => [g.id, g.name]));
-            if (picture.emergency) pick.value = picture.emergency.goal.id;
+            const linked = resolveEmergencyFund({ ...data, meta });
+            if (linked) pick.value = linked.id;
             return h("div", { className: "stack-xs" },
               pick,
               button("Use as emergency fund", () => saveEmergencyFund(pick.value).then(() => { toast("Emergency fund linked."); return refresh(); })),
@@ -75,9 +76,10 @@ export function financePlanSection(data, refresh) {
       h("h3", { className: "section-heading", textContent: "Budgets over the limit" }),
       ...(picture.overspent.length ? picture.overspent.map((item) => h("p", { className: "warning", textContent: `${cats.find((c) => c.id === item.budget.categoryId)?.name || "Category"}: ${money(item.used)} spent of ${money(item.budget.amountMinor)}` })) : [h("p", { className: "kpi-sub", textContent: "No monthly budget is over its limit." })]),
       h("h3", { className: "section-heading", textContent: "Recent months" }),
+      h("p", { className: "kpi-sub", textContent: "Recorded income and spending are from Money for each month. Planned figures are today's current plan, not a saved plan from that earlier month." }),
       ...historyMonths(today, 6).map((key) => {
         const past = monthPlan({ ...data, meta }, key, today);
-        return h("p", { className: "kpi-sub", textContent: `${formatMonth(`${key}-01`)}: recorded in ${money(past.actual.income)}, out ${money(past.actual.expense)}; planned in ${money(past.plannedIncome)}, bills ${money(past.plannedBills)}` });
+        return h("p", { className: "kpi-sub", textContent: `${formatMonth(`${key}-01`)}: recorded in ${money(past.actual.income)}, out ${money(past.actual.expense)}; current plan in ${money(past.plannedIncome)}, bills ${money(past.plannedBills)}` });
       })
     );
   };
@@ -87,7 +89,7 @@ export function financePlanSection(data, refresh) {
     h("strong", { className: "kpi-value", textContent: value }),
     h("span", { className: "kpi-sub", textContent: note }));
 
-  const row = (text, onArchive) => h("div", { className: "row" },
+  const row = (text, onArchive, id) => h("div", { className: "row", "data-search-record": id ? `plan:${id}` : null },
     h("span", { textContent: text }),
     button("Archive", async () => {
       if (!(await confirmAction("Archive plan item", "The estimate leaves the plan. Money records are not changed.", "Archive"))) return;

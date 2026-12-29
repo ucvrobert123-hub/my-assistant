@@ -46,4 +46,9 @@ export function startTheme() {
   window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
     if (readThemePreference() === "system") applyTheme("system");
   });
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY) return;
+    applyTheme();
+    dispatchEvent(new Event("my-assistant:theme"));
+  });
 }

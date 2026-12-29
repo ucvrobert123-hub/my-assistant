@@ -135,6 +135,12 @@ export async function openSearchRecord(kind, id) {
     return;
   }
 
+  if (kind === "measure") {
+    if (!(await all("meta")).find((row) => row.id === id)) throw new Error("Measurement not found.");
+    await land("#/health", kind, id);
+    return;
+  }
+
   if (kind === "food") {
     if (!(await all("foods")).find((row) => row.id === id)) throw new Error("Food not found.");
     await land("#/health", kind, id);

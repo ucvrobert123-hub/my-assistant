@@ -2,11 +2,11 @@ import { h } from "./views/shared.js";
 import { openOverlay, openMenu, toast, confirmAction } from "./components/overlay.js";
 import { formSheet, input, select } from "./components/forms.js";
 import { svgIcon } from "./components/kit_signature.js";
-import { searchCommands, openProgressForm } from "../commands/registry.js";
+import { searchCommands, openProgressForm, clearSearchSession } from "../commands/registry.js";
 import { load, post, writableAccounts } from "../finance/service.js";
 import { unreadCount, listNotifications, markRead, markAllRead, recoverBrowserNotifications } from "../notifications/center.js";
 import { evaluateRules } from "../rules/engine.js";
-import { on } from "../core/events.js";
+import { on, onRemoteChange } from "../core/events.js";
 import { saveWeightRecord } from "./views/profileView.js";
 import { loadFood, logMeal } from "../health/nutrition.js";
 import { rank } from "./views/foodTools.js";
@@ -188,9 +188,20 @@ export async function openCommandCenter() {
       Promise.resolve(typing ? flush() : latest).then(() => choose(hits[active])).catch((err) => toast(err.message, "error"));
     }
   };
+  const refreshSearch = () => {
+    clearSearchSession(session);
+    draw().catch((e) => toast(e.message, "error"));
+  };
+  const stopLocal = on("*", (payload) => {
+    if (String(payload.type || "").startsWith("notification.")) return;
+    refreshSearch();
+  });
+  const stopRemote = onRemoteChange(refreshSearch);
   const overlayClose = openOverlay("Search", h("div", { className: "stack search-panel" }, field, list), () => {
     commandOpen = false;
     resetFab();
+    stopLocal();
+    stopRemote();
   }, { kind: "command" });
   await draw();
   field.focus();

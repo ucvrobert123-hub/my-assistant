@@ -13,6 +13,8 @@ import { readPrefs, writePrefs, moveSection, START_ROUTES, TODAY_SECTIONS } from
 import { openShortcutHelp } from "../shortcuts.js";
 import { clearRecentSearches } from "../shell.js";
 import { localBackupPanel } from "./localBackupPanel.js";
+import { bindLive } from "../../core/live.js";
+import { PREFS_EVENT } from "../../core/prefs.js";
 
 function personalizePanel() {
   const body = h("div", { className: "stack" });
@@ -50,10 +52,14 @@ function personalizePanel() {
         h("button", { type: "button", className: "btn btn--quiet", textContent: "Reset layout", onclick: () => { writePrefs({ hiddenSections: [], sectionOrder: TODAY_SECTIONS.map(([id]) => id) }); paint(); toast("Today layout reset."); } })));
   };
   paint();
-  return h("div", { className: "panel stack" },
+  const panel = h("div", { className: "panel stack" },
     h("h2", { className: "section-heading", textContent: "Personalize" }),
     h("p", { className: "kpi-sub", textContent: "These choices stay in this browser and are not part of backups. Records are never changed by them." }),
     body);
+  const onPrefs = () => paint();
+  addEventListener(PREFS_EVENT, onPrefs);
+  panel.addEventListener("view-stop", () => removeEventListener(PREFS_EVENT, onPrefs));
+  return panel;
 }
 
 export const settingsView = {
@@ -162,8 +168,9 @@ export const settingsView = {
       }));
     };
     paintAppearance();
+    addEventListener("my-assistant:theme", paintAppearance);
 
-    return view("Settings & Backup",
+    const root = view("Settings & Backup",
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Appearance" }),
         h("p", { className: "kpi-sub", textContent: "Light, dark, or follow this device." }),
@@ -217,6 +224,8 @@ export const settingsView = {
         h("label", { className: "row" }, ruleEvent, h("span", { textContent: "Calendar events on the day" })),
         h("button", { type: "button", className: "btn", textContent: "Save rules", onclick: guard(async () => {
           await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked, eventDue: ruleEvent.checked });
+          const { emit } = await import("../../core/events.js");
+          emit("rules.updated", { id: "rules:config" });
           toast("Rules saved.");
         }) })),
       h("div", { className: "panel stack" },
@@ -224,5 +233,24 @@ export const settingsView = {
         h("p", { textContent: `My Assistant v${APP_VERSION} Personal OS. Personal edition for Robert. New financial activity uses EUR only. Historical non-EUR records, if present, stay preserved.` }),
         h("p", { className: "kpi-sub", textContent: `Interface language: ${LANGUAGE} (${LOCALE}). No account, no cloud sync, no tracking: everything runs and stays on this device.` }))
     );
+    const refreshLive = () => {
+      all("meta").then((meta) => {
+        const last = meta.find((m) => m.id === "backup:last");
+        backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}${last.encrypted ? " · password protected" : ""}.` : "No backup recorded on this device yet.";
+      }).catch((e) => { backupNote.textContent = e.message; });
+      loadRules().then((rules) => {
+        ruleReminder.checked = rules.reminderDue !== false;
+        ruleBudget.checked = rules.budgetWarning !== false;
+        ruleGoal.checked = rules.goalDeadline !== false;
+        ruleTask.checked = rules.taskDue !== false;
+        ruleReview.checked = rules.weeklyReview !== false;
+        ruleHabit.checked = rules.habitReminder !== false;
+        ruleEvent.checked = rules.eventDue !== false;
+      }).catch((e) => { status.textContent = e.message; });
+      paintAppearance();
+    };
+    bindLive(root, refreshLive);
+    root.addEventListener("view-stop", () => removeEventListener("my-assistant:theme", paintAppearance));
+    return root;
   }
 };

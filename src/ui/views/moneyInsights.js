@@ -16,7 +16,7 @@ export function insightsPanel(data, today) {
   return h("section", { className: "panel money-insights", "aria-label": "Spending insights", "data-space": "money" },
     h("div", { className: "panel__head" },
       h("h2", { className: "panel__title", textContent: `Spending in ${label}` }),
-      h("span", { className: "kpi-sub", textContent: `Day ${insight.day} of ${insight.length}` })),
+      h("span", { className: "kpi-sub", textContent: `Day ${insight.day} of ${insight.length}, through today` })),
     h("div", { className: "insight-top" },
       h("div", { className: "stack-xs" },
         h("strong", { className: "kpi-value", textContent: formatAmount(insight.spent, BASE_CURRENCY) }),

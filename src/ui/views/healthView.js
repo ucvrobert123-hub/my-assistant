@@ -10,6 +10,7 @@ import { openMenu } from "../components/overlay.js";
 import { bindSearchOpen, peekSearchOpen } from "../../search/pending.js";
 import { loadingState, svgSparkline } from "../components/kit_signature.js";
 import { todayIso } from "../../core/locale.js";
+import { bindLive } from "../../core/live.js";
 
 const tabs = [["Food", () => foodView.render()], ["Workouts", workoutView], ["Profile", profileView], ["Progress", fitnessProgressView]];
 let current = 0;
@@ -67,7 +68,7 @@ export const healthView = {
       );
     };
 
-    const tabFor = (kind) => kind === "workout" ? 1 : kind === "weight" ? 2 : 0;
+    const tabFor = (kind) => kind === "workout" ? 1 : kind === "weight" ? 2 : kind === "measure" ? 3 : 0;
     const show = (i) => {
       current = i;
       bar.replaceChildren(...tabs.map(([label], idx) => {
@@ -79,16 +80,21 @@ export const healthView = {
       host.replaceChildren(tabs[i][1]());
     };
     const pending = peekSearchOpen();
-    if (pending && ["food", "meal", "workout", "weight"].includes(pending.kind)) current = tabFor(pending.kind);
+    if (pending && ["food", "meal", "workout", "weight", "measure"].includes(pending.kind)) current = tabFor(pending.kind);
     if (current >= tabs.length) current = 0;
     show(current);
     paintSummary().catch((e) => summary.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     const root = view("Health", summary, bar, host);
+    const refreshLive = () => {
+      paintSummary().catch(() => {});
+      show(current);
+    };
     bindSearchOpen(root, () => {
       const next = peekSearchOpen();
-      if (next && ["food", "meal", "workout", "weight"].includes(next.kind)) show(tabFor(next.kind));
+      if (next && ["food", "meal", "workout", "weight", "measure"].includes(next.kind)) show(tabFor(next.kind));
       paintSummary().catch(() => {});
     });
+    bindLive(root, refreshLive);
     return root;
   }
 };

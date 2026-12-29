@@ -103,16 +103,22 @@ export async function updateAccount(id, { name, type }) {
 }
 
 export async function archiveAccount(id, archived = true) {
-  const data = await load();
-  const account = data.accounts.find((a) => a.id === id);
-  if (!account) throw new Error("Account not found.");
-  if (archived) {
-    const open = activeAccounts(data.accounts).filter((a) => a.id !== id);
-    if (!open.length && account.currency === BASE_CURRENCY) throw new Error("Keep at least one active EUR account.");
-    if (balance(data.ledger_transactions, id) !== 0n) throw new Error("Move or adjust the remaining balance to zero before archiving this account.");
-  }
-  await run(["accounts"], "readwrite", (tx) => {
-    tx.objectStore("accounts").put({ ...account, archived });
+  await run(["accounts", "ledger_transactions"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("accounts").getAll().onsuccess = (e) => {
+      const accounts = e.target.result || [];
+      const account = accounts.find((a) => a.id === id);
+      if (!account) return fail(new Error("Account not found."));
+      if (!archived) {
+        tx.objectStore("accounts").put({ ...account, archived });
+        return;
+      }
+      tx.objectStore("ledger_transactions").getAll().onsuccess = (led) => {
+        const open = accounts.filter((a) => !a.archived && a.id !== id);
+        if (!open.length && account.currency === BASE_CURRENCY) return fail(new Error("Keep at least one active EUR account."));
+        if (balance(led.target.result || [], id) !== 0n) return fail(new Error("Move or adjust the remaining balance to zero before archiving this account."));
+        tx.objectStore("accounts").put({ ...account, archived });
+      };
+    };
   });
   emit("finance.account.updated", { id });
 }
@@ -270,11 +276,20 @@ export async function updateDebt(id, { name }) {
 }
 
 export async function archiveDebt(id, archived = true) {
-  const data = await load();
-  const debt = data.debts.find((d) => d.id === id);
-  if (!debt) throw new Error("Debt not found.");
-  if (archived && remaining(data.debt_entries, id) > 0n) throw new Error("Settle the remaining balance before archiving this debt.");
-  await run(["debts"], "readwrite", (tx) => tx.objectStore("debts").put({ ...debt, archived }));
+  await run(["debts", "debt_entries"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("debts").get(id).onsuccess = (e) => {
+      const debt = e.target.result;
+      if (!debt) return fail(new Error("Debt not found."));
+      if (!archived) {
+        tx.objectStore("debts").put({ ...debt, archived });
+        return;
+      }
+      tx.objectStore("debt_entries").getAll().onsuccess = (rows) => {
+        if (remaining(rows.target.result || [], id) > 0n) return fail(new Error("Settle the remaining balance before archiving this debt."));
+        tx.objectStore("debts").put({ ...debt, archived });
+      };
+    };
+  });
   emit("finance.debt.updated", { id });
 }
 

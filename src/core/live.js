@@ -4,7 +4,8 @@ const localDay = () => new Date().toLocaleDateString("en-CA");
 
 /**
  * Redraws `node` after any data change in this tab or another tab, and when the app
- * comes back into view on a new calendar day, so figures for "today" never go stale.
+ * comes back into view, so a missed cross-tab message cannot leave the screen stale.
+ * Refresh stays debounced. It does not keep polling while the tab is hidden.
  */
 export function bindLive(node, refresh, { ignoreNotifications = true } = {}) {
   let timer = 0;
@@ -22,7 +23,7 @@ export function bindLive(node, refresh, { ignoreNotifications = true } = {}) {
     schedule();
   });
   const stopRemote = onRemoteChange(schedule);
-  const onVisible = () => { if (document.visibilityState === "visible" && localDay() !== day) schedule(); };
+  const onVisible = () => { if (document.visibilityState === "visible") schedule(); };
   document.addEventListener("visibilitychange", onVisible);
   function halt() {
     clearTimeout(timer);

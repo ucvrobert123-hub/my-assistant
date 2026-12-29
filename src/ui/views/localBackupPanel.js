@@ -6,6 +6,7 @@ import { readLocalPolicy, writeLocalPolicy, backupAgeDays } from "../../core/bac
 import { rememberBackupPassword } from "../../core/backup/session.js";
 import { exportBackup, restore, currentSummary, hasUserRecords, summarizeData } from "../../core/backup/backup.js";
 import { reviewRestore } from "../restoreReview.js";
+import { bindLive } from "../../core/live.js";
 
 export function localBackupPanel(status) {
   const host = h("div", { className: "stack", "data-settings-section": "local-backup" });
@@ -87,5 +88,6 @@ export function localBackupPanel(status) {
     );
   };
   draw().catch((e) => { host.replaceChildren(h("p", { className: "warning", textContent: e.message })); });
+  bindLive(host, draw);
   return host;
 }

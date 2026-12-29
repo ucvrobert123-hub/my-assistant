@@ -7,6 +7,8 @@ import { listMeasures, saveMeasure, deleteMeasure } from "../../health/measures.
 import { todayIso } from "../../core/locale.js";
 import { addDays } from "../../progress/dates.js";
 import { svgSparkline } from "../components/kit_signature.js";
+import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 function windowCount(sessions, from, to) {
   return sessions.filter((s) => s.status === "completed" && s.date >= from && s.date <= to).length;
@@ -56,7 +58,7 @@ export function fitnessProgressView() {
     ], async (_, values) => saveMeasure("", { ...values, unit: values.unit || "cm" }), draw)));
     if (!measures.length) parts.push(h("p", { className: "kpi-sub", textContent: "No measurements yet." }));
     for (const row of measures.slice(0, 20)) {
-      parts.push(h("div", { className: "row" },
+      parts.push(h("div", { className: "row", "data-search-record": `measure:${row.id}` },
         h("span", { textContent: `${row.date}: ${row.name} ${row.value} ${row.unit}` }),
         button("Delete", async () => {
           if (!(await confirmAction("Delete measurement", "This removes only this measurement.", "Delete"))) return;
@@ -66,7 +68,16 @@ export function fitnessProgressView() {
     }
     parts.push(h("p", { className: "kpi-sub", textContent: "Progress photos stay in the Journal, which already keeps images on this device. Habits stay on the Habits screen." }));
     body.replaceChildren(...parts);
+    const pending = takeSearchOpen(["measure"]);
+    if (pending) {
+      const hit = body.querySelector(`[data-search-record="measure:${pending.id}"]`);
+      hit?.scrollIntoView({ block: "center" });
+      hit?.classList.add("is-search-hit");
+    }
   };
-  draw().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+  const reload = () => draw().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+  reload();
+  bindLive(body, draw);
+  bindSearchOpen(body, reload);
   return body;
 }

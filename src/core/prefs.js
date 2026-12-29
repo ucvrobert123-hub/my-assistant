@@ -42,6 +42,13 @@ export function writePrefs(patch) {
   return next;
 }
 
+if (typeof addEventListener === "function") {
+  addEventListener("storage", (event) => {
+    if (event.key !== KEY) return;
+    dispatchEvent(new CustomEvent(PREFS_EVENT, { detail: readPrefs() }));
+  });
+}
+
 /** Sections in the chosen order, without hidden ones. */
 export function visibleSections(prefs = readPrefs()) {
   const hidden = new Set(prefs.hiddenSections);

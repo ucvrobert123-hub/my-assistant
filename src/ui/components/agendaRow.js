@@ -27,7 +27,7 @@ async function toggle(item, today) {
     return toast(`Done: ${item.title}.`, "ok", { run: () => completeTask(item.id, false) });
   }
   if (item.kind === "reminder") {
-    const next = await completeReminder(item.id);
+    const next = await completeReminder(item.id, item.date);
     return toast(next.completed ? `Done: ${item.title}.` : `Done. Next: ${formatDay(next.date)}.`);
   }
   if (item.kind === "habit") {

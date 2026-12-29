@@ -1,43 +1,49 @@
 import { h } from "./shared.js";
 import { formatAmount, BASE_CURRENCY } from "../../finance/money.js";
 import { remaining, goalTotal, spent, balance, monthly, between, debtPrincipal, debtPaid } from "../../finance/service.js";
+import { resolveEmergencyFund } from "../../finance/plan.js";
 
 const money = (v, c = BASE_CURRENCY) => formatAmount(v, c);
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 const empty = (msg) => h("div", { className: "empty-state", textContent: msg });
 
 export function debtSlides(data) {
-  const debts = data.debts || [];
+  const debts = (data.debts || []).filter((d) => !d.archived);
   if (!debts.length) {
     return [{ title: "Debts", render: () => [empty("No debts recorded yet.")] }];
   }
   const entries = data.debt_entries || [];
-  let totalInitial = 0n, totalRemaining = 0n, totalPaid = 0n;
+  const byCurrency = new Map();
   const rows = debts.map((d) => {
     const rem = remaining(entries, d.id);
     const init = debtPrincipal(entries, data.operations || [], d.id);
     const paid = debtPaid(entries, data.operations || [], d.id);
-    totalInitial += init;
-    totalRemaining += rem;
-    totalPaid += paid;
+    const bucket = byCurrency.get(d.currency) || { initial: 0n, remaining: 0n, paid: 0n };
+    bucket.initial += init;
+    bucket.remaining += rem;
+    bucket.paid += paid;
+    byCurrency.set(d.currency, bucket);
     return row(`${d.name} (${d.direction}, ${d.currency})`, `${money(rem, d.currency)} left`);
   });
+  const currencyRows = (pick) => [...byCurrency.entries()].map(([currency, bucket]) => row(currency, money(pick(bucket), currency)));
 
   const history = [...entries]
+    .filter((e) => debts.some((d) => d.id === e.debtId))
     .sort((a, b) => String(b.occurredOn || b.date || "").localeCompare(String(a.occurredOn || a.date || "")))
     .slice(0, 8);
 
   return [
     { title: "1. Total Debts", render: () => [h("p", { className: "figure", textContent: String(debts.length) }), row("Open balances", debts.map((d) => money(remaining(entries, d.id), d.currency)).join(" · "))] },
     { title: "2. Individual Debts", render: () => rows },
-    { title: "3. Paid to Date", render: () => [h("p", { className: "figure", textContent: money(totalPaid) }), row("Recorded principal", money(totalInitial))] },
-    { title: "4. Remaining Balance", render: () => [h("p", { className: "figure", textContent: money(totalRemaining) }), row("Share left", totalInitial ? `${Math.round((Number(totalRemaining) / Number(totalInitial)) * 100)}%` : "—")] },
+    { title: "3. Paid to Date", render: () => currencyRows((bucket) => bucket.paid) },
+    { title: "4. Remaining Balance", render: () => currencyRows((bucket) => bucket.remaining) },
     { title: "5. Repayment History", render: () => history.length ? history.map((e) => row(e.occurredOn || e.date || "Entry", money(BigInt(e.deltaMinor ?? e.amountMinor ?? 0), e.currency || BASE_CURRENCY))) : [empty("No repayment entries recorded yet.")] }
   ];
 }
 
 export function emergencyFundSlides(data) {
-  const goals = (data.savings_goals || []).filter((g) => g.kind === "emergency" || /emergency|urgenta|urgență/i.test(g.name));
+  const linked = resolveEmergencyFund(data);
+  const goals = linked ? [linked] : [];
   if (!goals.length) {
     return [{ title: "Emergency Fund", render: () => [empty("No emergency fund goal configured yet.")] }];
   }
@@ -112,7 +118,7 @@ export function financeOverviewSlides(data) {
   const next = [];
   if (!(data.accounts || []).length) next.push("Add a EUR account.");
   if ((data.debts || []).some((d) => remaining(data.debt_entries, d.id) > 0n)) next.push("Review open debts and record a repayment.");
-  if (!(data.savings_goals || []).some((g) => g.kind === "emergency" || /emergency|urgenta/i.test(g.name))) next.push("Create an emergency fund goal.");
+  if (!resolveEmergencyFund(data)) next.push("Create an emergency fund goal.");
   if (!(data.budgets || []).some((b) => b.period === month)) next.push("Set a budget for this month.");
   if (!next.length) next.push("Keep recording income, expenses, and allocations as they happen.");
 

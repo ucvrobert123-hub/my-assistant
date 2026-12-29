@@ -4,6 +4,7 @@ import { run } from "../../core/db/client.js";
 import { bindLive } from "../../core/live.js";
 import { todayIso } from "../../core/locale.js";
 import { todayOverview } from "../../progress/consistency.js";
+import { fromLegacy, isLegacyJournal } from "../../progress/journal.js";
 import { weekStart, formatDay } from "../../progress/dates.js";
 import { resolvedTheme, setThemePreference } from "../../core/theme.js";
 import { openShortcutHelp } from "../shortcuts.js";
@@ -50,7 +51,8 @@ function statusLines(data, today) {
   const backup = data.meta.find((m) => m.id === "backup:last");
   const dueReminders = data.reminders.filter((r) => !r.completed && r.date <= today).length;
   const shopping = data.shopping_items.filter((i) => !i.purchased && !i.linkedTransactionId).length;
-  const journalMonth = data.journal_entries.filter((e) => String(e.eventDate).startsWith(month)).length;
+  const journalMonth = [...data.journal_entries, ...data.meta.filter(isLegacyJournal).map(fromLegacy)]
+    .filter((e) => String(e.eventDate).startsWith(month)).length;
   const activeMilestones = data.milestones.filter((m) => m.status === "in_progress" || m.status === "planned").length;
   return {
     progress: `${journalMonth} entr${journalMonth === 1 ? "y" : "ies"} this month`,

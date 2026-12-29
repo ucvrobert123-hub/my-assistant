@@ -5,6 +5,7 @@ import { foodLibrary, scanButton, foodForm, rank } from "./foodTools.js";
 import { copyMeal, editMeal, NUTRIENTS, loadFood, logMeal, removeMeal, setTargets, totals } from "../../health/nutrition.js";
 import { save } from "../../health/records.js";
 import { bindSearchOpen, peekSearchOpen, takeSearchOpen } from "../../search/pending.js";
+import { bindLive } from "../../core/live.js";
 
 const button = (text, onclick) => h("button", { type: "button", className: "btn", textContent: text, onclick });
 const heading = (text) => h("h2", { className: "section-heading", textContent: text });
@@ -107,6 +108,7 @@ export const foodView = {
     reload();
     const root = h("div", { className: "stack" }, heading("Food & Nutrition"), picker, body);
     bindSearchOpen(root, reload);
+    bindLive(root, reload);
     return root;
   }
 };

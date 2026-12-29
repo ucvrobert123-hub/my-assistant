@@ -3,11 +3,18 @@ import { button, line, section, act } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction } from "../components/overlay.js";
 import { all, save } from "../../health/records.js";
+import { emit } from "../../core/events.js";
 
 async function addProgram(id, { name, exercises }) {
   const list = exercises.split(",").map((x) => x.trim()).filter(Boolean);
   if (!name.trim() || !list.length) throw new Error("Enter a name and at least one exercise.");
   await save("workout_programs", { id, name: name.trim(), exercises: list });
+  emit("health.workout.updated", { id });
+}
+
+async function saveSession(record) {
+  await save("workout_sessions", record);
+  emit("health.workout.updated", { id: record.id });
 }
 
 export const workoutView = () => section(async (refresh) => {
@@ -28,7 +35,7 @@ export const workoutView = () => section(async (refresh) => {
 
   if (active) {
     const elapsedMin = Math.max(1, Math.round((Date.now() - Date.parse(active.startedAt || active.date)) / 60000));
-    const finish = (status) => act(refresh, () => save("workout_sessions", { ...active, status, finishedAt: new Date().toISOString(), durationMin: elapsedMin }));
+    const finish = (status) => act(refresh, () => saveSession({ ...active, status, finishedAt: new Date().toISOString(), durationMin: elapsedMin }));
     parts.push(h("h2", { className: "section-heading", textContent: `In progress: ${active.name} (~${elapsedMin} min)` }),
       ...active.sets.map((s) => line(`${s.exercise}: ${s.reps} reps${s.weight ? `, ${s.weight} kg` : ""}`)),
       button("Record set", () => formSheet("Record set",
@@ -36,13 +43,13 @@ export const workoutView = () => section(async (refresh) => {
         async (_, d) => {
           if (!/^[1-9]\d*$/.test(d.reps) || !/^(\d+([.,]\d+)?)?$/.test(d.weight)) throw new Error("Enter whole reps and a valid weight.");
           const fresh = (await all("workout_sessions")).find((s) => s.id === active.id);
-          await save("workout_sessions", { ...fresh, sets: [...fresh.sets, d] });
+          await saveSession({ ...fresh, sets: [...fresh.sets, d] });
         }, refresh)),
       button("Finish workout", finish("completed")),
       button("Cancel workout", async () => { if (await confirmAction("Cancel workout", "This session will be marked cancelled.", "Cancel workout")) await finish("cancelled")(); }));
   } else {
     parts.push(...programs.map((p) => line(`${p.name}: ${p.exercises.join(", ")}`, button("Start", act(refresh, () =>
-      save("workout_sessions", { id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") }))))));
+      saveSession({ id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") }))))));
   }
 
   if (prMap.size) {

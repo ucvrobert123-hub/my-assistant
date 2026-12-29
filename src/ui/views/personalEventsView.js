@@ -7,6 +7,8 @@ import { listPersonalGoals } from "../../goals/personal.js";
 import { listReminders } from "../../reminders/reminders.js";
 import { todayIso } from "../../core/locale.js";
 import { addDays, formatDay, monthStart, monthEnd, weekStart } from "../../progress/dates.js";
+import { bindLive } from "../../core/live.js";
+import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 
@@ -43,6 +45,14 @@ export function personalEventsPanel() {
 
   const draw = async () => {
     const events = await listEvents();
+    const pending = takeSearchOpen(["event"]);
+    if (pending) {
+      const found = events.find((event) => event.id === pending.id);
+      if (found) {
+        anchor = found.date;
+        mode = "week";
+      }
+    }
     const today = todayIso();
     const from = mode === "day" ? anchor : mode === "week" ? weekStart(anchor) : monthStart(anchor);
     const to = mode === "day" ? anchor : mode === "week" ? addDays(from, 6) : monthEnd(anchor);
@@ -64,7 +74,7 @@ export function personalEventsPanel() {
         if (!list.length && mode === "month") return [];
         return [
           h("h3", { className: "section-heading", textContent: day === today ? `Today, ${formatDay(day)}` : formatDay(day) }),
-          ...(list.length ? list.map((event) => h("div", { className: "row", "data-search-record": `event:${event.id}` },
+          ...(list.length ? list.map((event) => h("div", { className: `row${pending?.id === event.id ? " is-search-hit" : ""}`, "data-search-record": `event:${event.id}` },
             h("span", { textContent: `${event.start || "Any time"} ${event.title}${event.kind !== "personal" ? ` · ${event.kind}` : ""}` }),
             button("Edit", () => openEventForm(event, draw)),
             button("Cancel", async () => {
@@ -78,7 +88,10 @@ export function personalEventsPanel() {
       })
     );
   };
-  draw().catch((e) => host.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+  const reload = () => draw().catch((e) => host.replaceChildren(h("p", { className: "warning", textContent: e.message })));
+  reload();
+  bindLive(host, reload);
+  bindSearchOpen(host, reload);
   return host;
 }
 

@@ -37,7 +37,7 @@ export const remindersView = {
       const open = reminders.filter((r) => !r.completed).map((r) => reminderItem(r, today, time));
       const done = reminders.filter((r) => r.completed).reverse();
       const add = () => formSheet("Add reminder", fields(), createReminder, refresh);
-      const edit = (item) => formSheet("Edit reminder", fields(item.record), (id, d) => updateReminder(item.id, d), refresh);
+      const edit = (item) => formSheet("Edit reminder", fields(item.record), (id, d) => updateReminder(item.id, { ...d, updatedAt: item.record.updatedAt }), refresh);
       const menu = (item) => openMenu(item.title, [
         ["Edit", () => edit(item)],
         ["Reschedule to tomorrow", async () => {
@@ -74,7 +74,7 @@ export const remindersView = {
       );
       const pending = takeSearchOpen(["reminder"]);
       const reminder = pending && reminders.find((r) => r.id === pending.id);
-      if (reminder) formSheet("Edit reminder", fields(reminder), (id, d) => updateReminder(reminder.id, d), refresh);
+      if (reminder) formSheet("Edit reminder", fields(reminder), (id, d) => updateReminder(reminder.id, { ...d, updatedAt: reminder.updatedAt }), refresh);
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     bindLive(body, refresh);

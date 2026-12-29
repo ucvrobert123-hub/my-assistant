@@ -1,6 +1,7 @@
 import { run } from "../core/db/client.js";
 import { putRecord } from "../core/db/record.js";
 import { parseAmount } from "../finance/money.js";
+import { emit } from "../core/events.js";
 
 export const NUTRIENTS = [["kcal", "Calories", "kcal"], ["protein", "Protein", "g"], ["carbs", "Carbohydrates", "g"], ["fat", "Fat", "g"], ["fiber", "Fiber", "g"]];
 const optional = (text) => (String(text ?? "").trim() ? parseAmount(text) : null);
@@ -22,6 +23,7 @@ const values = (input) => Object.fromEntries(NUTRIENTS.map(([k]) => [k, optional
 export async function addFood(id, input) {
   if (!input.name.trim()) throw new Error("Enter a food name.");
   await put("foods", { id, name: input.name.trim(), estimate: input.estimate === "yes", per100: values(input), createdAt: new Date().toISOString() });
+  emit("health.food.updated", { id });
 }
 
 export async function logMeal(id, { foodId, meal, grams, date }) {
@@ -31,10 +33,17 @@ export async function logMeal(id, { foodId, meal, grams, date }) {
   const food = foods.find((f) => f.id === foodId);
   if (!food) throw new Error("Food not found.");
   await put("meal_logs", { id, date, meal, quantity, name: food.name, estimate: food.estimate, per100: food.per100 });
+  emit("health.meal.updated", { id });
 }
 
-export const removeMeal = (id) => run(["meal_logs"], "readwrite", (tx) => { tx.objectStore("meal_logs").delete(id); });
-export const setTargets = async (_, input) => put("meta", { id: "nutrition_targets", ...values(input) });
+export const removeMeal = async (id) => {
+  await run(["meal_logs"], "readwrite", (tx) => { tx.objectStore("meal_logs").delete(id); });
+  emit("health.meal.updated", { id });
+};
+export const setTargets = async (_, input) => {
+  await put("meta", { id: "nutrition_targets", ...values(input) });
+  emit("health.profile.updated", { id: "nutrition_targets" });
+};
 
 export function totals(logs) {
   return Object.fromEntries(NUTRIENTS.map(([key]) => {
@@ -47,15 +56,20 @@ export function totals(logs) {
   }));
 }
 
-export const saveFood = (food) => put("foods", food);
+export async function saveFood(food) {
+  await put("foods", food);
+  emit("health.food.updated", { id: food.id });
+}
 export async function editFood(food, input) {
   if (!input.name.trim()) throw new Error("Enter a food name.");
   await put("foods", { ...food, name: input.name.trim(), estimate: input.estimate === "yes", per100: values(input) });
+  emit("health.food.updated", { id: food.id });
 }
 export async function editMeal(log, { grams, meal }) {
   const quantity = parseAmount(grams);
   if (!quantity) throw new Error("Enter a quantity above zero.");
   await put("meal_logs", { ...log, quantity, meal });
+  emit("health.meal.updated", { id: log.id });
 }
 
 export async function copyMeal(log, targetDate, targetMeal = log.meal) {
@@ -70,4 +84,5 @@ export async function copyMeal(log, targetDate, targetMeal = log.meal) {
     per100: { ...log.per100 }
   };
   await put("meal_logs", record);
+  emit("health.meal.updated", { id: record.id });
 }

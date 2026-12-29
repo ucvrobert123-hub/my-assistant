@@ -6,6 +6,7 @@
 // - Wording stays neutral: "more", "fewer", "the same". No judgement, no motivational text.
 
 import { between } from "../finance/service.js";
+import { resolveEmergencyFund } from "../finance/plan.js";
 import { formatAmount } from "../finance/money.js";
 import { addDays, addMonths, daysBetween, daysInMonth, formatDay, formatMonth, formatRange, maxIso, minIso, monthEnd, monthStart, weekStart } from "./dates.js";
 import { summarize, isQuota, quotaPerWeek, indexCompletions } from "./consistency.js";
@@ -121,7 +122,8 @@ function financeArea(snapshot, today, w) {
     const total = own.reduce((s, r) => s + BigInt(r.amountMinor), 0n);
     const month = own.filter((r) => { const d = ops.get(r.operationId).occurredOn; return d >= w.mtd[0] && d <= today; })
       .reduce((s, r) => s + BigInt(r.amountMinor), 0n);
-    const name = goal.kind === "emergency" ? "Your emergency fund" : `Savings goal ${goal.name}`;
+    const emergency = resolveEmergencyFund(snapshot);
+    const name = emergency && emergency.id === goal.id ? "Your emergency fund" : `Savings goal ${goal.name}`;
     const change = month === 0n ? "had no allocations this month" : month > 0n ? `increased by ${eur(month)} this month` : `went down by ${eur(-month)} this month`;
     observations.push({ id: `finance-goal-${goal.id}`, text: `${name} ${change}. It now holds ${eur(total)}.`, period: period(...w.mtd, "month to date"), source: `Savings allocations for ${goal.name}`, records: own.length });
   }

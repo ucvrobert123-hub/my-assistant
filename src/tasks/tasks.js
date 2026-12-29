@@ -50,18 +50,27 @@ export async function createTask(id, input) {
 }
 
 export async function updateTask(id, input) {
-  const current = (await listTasks()).find((t) => t.id === id);
-  if (!current) throw new Error("Task not found.");
-  const next = { ...current, ...input, id, title: String(input.title ?? current.title).trim(), updatedAt: now() };
-  if (!next.title) throw new Error("Enter a task title.");
-  if (next.dueDate && !isValidIso(next.dueDate)) throw new Error("Choose a valid due date.");
-  if ("recurrence" in input) {
-    const recurrence = cleanRecurrence(input.recurrence, current.recurrence || "none");
-    if (recurrence === "none") delete next.recurrence;
-    else { next.recurrence = recurrence; if (!next.dueDate) next.dueDate = todayIso(); }
-  }
-  if ("priority" in input && !PRIORITY.has(next.priority)) next.priority = current.priority || "normal";
-  await save("tasks", next);
+  let next;
+  await run(["tasks"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("tasks").get(id).onsuccess = (e) => {
+      const current = e.target.result;
+      if (!current) return fail(new Error("Task not found."));
+      if (input.updatedAt && current.updatedAt && input.updatedAt !== current.updatedAt) {
+        return fail(new Error("This task was changed in another tab. Reload it and save again."));
+      }
+      const { updatedAt: _stamp, ...fields } = input;
+      next = { ...current, ...fields, id, title: String(input.title ?? current.title).trim(), updatedAt: now() };
+      if (!next.title) return fail(new Error("Enter a task title."));
+      if (next.dueDate && !isValidIso(next.dueDate)) return fail(new Error("Choose a valid due date."));
+      if ("recurrence" in input) {
+        const recurrence = cleanRecurrence(input.recurrence, current.recurrence || "none");
+        if (recurrence === "none") delete next.recurrence;
+        else { next.recurrence = recurrence; if (!next.dueDate) next.dueDate = todayIso(); }
+      }
+      if ("priority" in input && !PRIORITY.has(next.priority)) next.priority = current.priority || "normal";
+      tx.objectStore("tasks").put(next);
+    };
+  });
   emit("task.updated", { id });
   return next;
 }
@@ -103,7 +112,16 @@ export async function moveTask(id, dueDate) {
 }
 
 export async function deleteTask(id) {
-  await remove("tasks", id);
+  await run(["tasks", "meta"], "readwrite", (tx) => {
+    tx.objectStore("tasks").delete(id);
+    tx.objectStore("meta").getAll().onsuccess = (e) => {
+      for (const row of e.target.result || []) {
+        if (typeof row.id === "string" && row.id.startsWith("event:") && row.taskId === id) {
+          tx.objectStore("meta").put({ ...row, taskId: "" });
+        }
+      }
+    };
+  });
   emit("task.deleted", { id });
 }
 

@@ -104,11 +104,24 @@ export function categorySpent(data, categoryId, from, to) {
   let total = 0n;
   for (const row of data.ledger_transactions || []) {
     const op = ops.get(row.operationId);
-    if (!op || op.type !== "expense" || op.categoryId !== categoryId || row.currency !== BASE_CURRENCY) continue;
+    if (!op || row.currency !== BASE_CURRENCY) continue;
+    const source = op.type === "reversal" ? ops.get(op.reversesOperationId) : op;
+    if (!source || source.type !== "expense" || source.categoryId !== categoryId) continue;
     if (op.occurredOn < from || op.occurredOn > to) continue;
     total -= BigInt(row.amountMinor);
   }
   return total;
+}
+
+/** The emergency fund is the planning link when it is set, otherwise a savings goal marked as emergency. */
+export function resolveEmergencyFund(data) {
+  const goals = data.savings_goals || [];
+  const link = (data.meta || []).find((row) => row.id === "plan:emergency");
+  if (link?.goalId) {
+    const linked = goals.find((goal) => goal.id === link.goalId && !goal.archived);
+    if (linked) return linked;
+  }
+  return goals.find((goal) => !goal.archived && goal.kind === "emergency") || null;
 }
 
 export function monthPlan(data, month, today = todayIso()) {
@@ -124,8 +137,7 @@ export function monthPlan(data, month, today = todayIso()) {
     const used = spent(data, budget);
     return { budget, used, over: used > BigInt(budget.amountMinor) };
   }).filter((row) => row.over);
-  const emergency = (data.meta || []).find((row) => row.id === "plan:emergency");
-  const goal = emergency?.goalId ? (data.savings_goals || []).find((g) => g.id === emergency.goalId && !g.archived) : null;
+  const goal = resolveEmergencyFund(data);
   const saved = goal ? goalTotal(data.savings_allocations || [], goal.id) : 0n;
   const debts = (data.debts || []).filter((d) => !d.archived).map((debt) => ({
     id: debt.id,

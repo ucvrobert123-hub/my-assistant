@@ -5,6 +5,7 @@ import { confirmAction, toast } from "../components/overlay.js";
 import { all, save, remove } from "../../health/records.js";
 import { setTargets } from "../../health/nutrition.js";
 import { ACTIVITY, calculate } from "../../health/metabolism.js";
+import { emit } from "../../core/events.js";
 
 export function localTodayIso(date = new Date()) {
   const y = date.getFullYear();
@@ -78,6 +79,7 @@ async function saveProfile(_, d) {
     pace: d.goal === "maintain" ? 0 : parseDecimal(d.pace, 0.1, 2, "Weekly pace in kg"),
     desired: String(d.desired ?? "").trim() ? parseDecimal(d.desired, 30, 300, "Desired weight") : null
   });
+  emit("health.profile.updated", { id: "profile" });
 }
 
 export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save, confirmOverwrite = confirmAction, todayIso } = {}) {
@@ -102,6 +104,7 @@ export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save
 
   const record = { id, date, kg, waist };
   await writeRecord("meta", record);
+  emit("health.weight.updated", { id });
   return record;
 }
 
@@ -180,7 +183,7 @@ export const profileView = () => section(async (refresh) => {
   parts.push(h("h2", { className: "section-heading", textContent: "Weight history" }), ...[...weights].reverse().map((w) =>
     line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `weight:${w.id}`, onclick: () => addWeight(w) }), button("Delete", async () => {
       if (!(await confirmAction("Delete measurement", `Delete the entry from ${w.date}?`, "Delete"))) return;
-      try { await remove("meta", w.id); await refresh(); } catch (e) { toast(e.message, "error"); }
+      try { await remove("meta", w.id); emit("health.weight.updated", { id: w.id }); await refresh(); } catch (e) { toast(e.message, "error"); }
     }))));
   return parts;
 });

@@ -9,7 +9,7 @@ export function section(draw) {
   const refresh = async () => {
     try {
       body.replaceChildren(...await draw(refresh));
-      const pending = takeSearchOpen(["shopping-item", "shopping-list", "weight", "workout"]);
+      const pending = takeSearchOpen(["shopping-item", "shopping-list", "weight", "workout", "measure"]);
       if (!pending) return;
       body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
       const hit = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`);

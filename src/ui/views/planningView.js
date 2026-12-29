@@ -67,7 +67,7 @@ export const planningView = {
       };
 
       const addTask = (preset = {}) => formSheet("Add task", taskFields(goals, { dueDate: today, ...preset }), createTask, refresh);
-      const editTask = (task) => formSheet("Edit task", taskFields(goals, task), (_, d) => updateTask(task.id, d), refresh);
+      const editTask = (task) => formSheet("Edit task", taskFields(goals, task), (_, d) => updateTask(task.id, { ...d, updatedAt: task.updatedAt }), refresh);
       const editReminder = (r) => { queueSearchOpen("reminder", r.id); location.hash = "#/reminders"; };
       const open = (item) => (item.kind === "task" ? editTask(item.record) : editReminder(item.record));
       const menu = (item) => {

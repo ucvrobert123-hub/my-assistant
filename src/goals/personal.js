@@ -1,4 +1,5 @@
-import { all, save, remove } from "../health/records.js";
+import { all, save } from "../health/records.js";
+import { run } from "../core/db/client.js";
 import { emit } from "../core/events.js";
 
 const now = () => new Date().toISOString();
@@ -47,7 +48,31 @@ export async function setPersonalGoalStatus(id, status) {
 }
 
 export async function deletePersonalGoal(id) {
-  await remove("meta", id);
+  await run(["meta", "tasks", "journal_entries"], "readwrite", (tx) => {
+    tx.objectStore("meta").delete(id);
+    tx.objectStore("tasks").getAll().onsuccess = (e) => {
+      for (const task of e.target.result || []) {
+        if (task.goalId === id) tx.objectStore("tasks").put({ ...task, goalId: "" });
+      }
+    };
+    tx.objectStore("meta").getAll().onsuccess = (e) => {
+      for (const row of e.target.result || []) {
+        if (typeof row.id === "string" && row.id.startsWith("event:") && row.goalId === id) {
+          tx.objectStore("meta").put({ ...row, goalId: "" });
+        }
+      }
+    };
+    tx.objectStore("journal_entries").getAll().onsuccess = (e) => {
+      for (const entry of e.target.result || []) {
+        if (!(entry.links || []).some((link) => link.kind === "goal" && link.id === id)) continue;
+        tx.objectStore("journal_entries").put({
+          ...entry,
+          links: entry.links.filter((link) => !(link.kind === "goal" && link.id === id)),
+          updatedAt: now()
+        });
+      }
+    };
+  });
   emit("goal.updated", { id });
 }
 
