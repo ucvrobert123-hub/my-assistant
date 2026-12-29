@@ -1,5 +1,6 @@
-import { all, save } from "../health/records.js";
+import { all } from "../health/records.js";
 import { run } from "../core/db/client.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 
 const now = () => new Date().toISOString();
@@ -20,36 +21,61 @@ export async function savePersonalGoal(id, input, existing = null) {
   if (!name) throw new Error("Enter a goal title.");
   const deadline = validDate(String(input.deadline || "").trim());
   const category = CATEGORIES.has(input.category) ? input.category : "personal";
-  const record = {
-    ...(existing || {}),
-    id: existing?.id || (String(id).startsWith("goal:") ? id : `goal:${id}`),
-    name,
-    description: String(input.description || "").trim(),
-    category,
-    target: String(input.target || "").trim(),
-    unit: String(input.unit || "").trim(),
-    deadline,
-    status: existing?.status || "active",
-    createdAt: existing?.createdAt || now(),
-    updatedAt: now()
-  };
-  await save("meta", record);
+  const recordId = existing?.id || (String(id).startsWith("goal:") ? id : `goal:${id}`);
+  let record;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(recordId).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (existing) assertCurrent(current, existing, "goal");
+        else if (current) return fail(new Error("This goal already exists."));
+        record = stamp({
+          ...(current || existing || {}),
+          id: recordId,
+          name,
+          description: String(input.description || "").trim(),
+          category,
+          target: String(input.target || "").trim(),
+          unit: String(input.unit || "").trim(),
+          deadline,
+          status: current?.status || existing?.status || "active",
+          createdAt: current?.createdAt || existing?.createdAt || now()
+        });
+        tx.objectStore("meta").put(record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("goal.updated", { id: record.id });
   return record;
 }
 
-export async function setPersonalGoalStatus(id, status) {
-  const current = (await listPersonalGoals()).find((g) => g.id === id);
-  if (!current) throw new Error("Goal not found.");
-  const next = { ...current, status: status === "completed" ? "completed" : "active", updatedAt: now() };
-  await save("meta", next);
+export async function setPersonalGoalStatus(id, status, loaded) {
+  let next;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, loaded, "goal");
+        next = stamp({ ...current, status: status === "completed" ? "completed" : "active" });
+        tx.objectStore("meta").put(next);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("goal.updated", { id });
   return next;
 }
 
-export async function deletePersonalGoal(id) {
-  await run(["meta", "tasks", "journal_entries"], "readwrite", (tx) => {
-    tx.objectStore("meta").delete(id);
+export async function deletePersonalGoal(id, loaded) {
+  await run(["meta", "tasks", "journal_entries"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(id).onsuccess = (e) => {
+      try { if (loaded !== undefined) assertCurrent(e.target.result, loaded, "goal"); }
+      catch (error) { fail(error); return; }
+      tx.objectStore("meta").delete(id);
+    };
     tx.objectStore("tasks").getAll().onsuccess = (e) => {
       for (const task of e.target.result || []) {
         if (task.goalId === id) tx.objectStore("tasks").put({ ...task, goalId: "" });

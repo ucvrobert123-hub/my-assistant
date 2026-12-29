@@ -40,7 +40,13 @@ export function friendly(error, duplicateMessage) {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-export const nowStamp = () => new Date().toISOString();
+let lastStamp = "";
+export function nowStamp() {
+  let next = new Date().toISOString();
+  if (next <= lastStamp) next = new Date(Date.parse(lastStamp) + 1).toISOString();
+  lastStamp = next;
+  return next;
+}
 
 export const newId = (prefix) => `${prefix}:${crypto.randomUUID()}`;
 

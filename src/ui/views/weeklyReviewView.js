@@ -14,6 +14,7 @@ import { loadingState } from "../components/kit_signature.js";
 import { readStores } from "../../progress/store.js";
 import { goalTaskProgress } from "../../goals/personal.js";
 import { fromLegacy, isLegacyJournal } from "../../progress/journal.js";
+import { readRestoreId, withFormGuard } from "../../core/db/revision.js";
 
 const row = (a, b) => h("div", { className: "row" }, h("span", { textContent: a }), h("strong", { textContent: b }));
 function deltaPct(curr, prev) {
@@ -27,8 +28,8 @@ export const weeklyReviewView = {
   render() {
     const body = h("div", { className: "stack" }, loadingState("Preparing your weekly review…"));
     const draw = async () => {
-      const [fin, jData, meta, reminders, tasks, food, mine] = await Promise.all([load(), loadJournalData(), all("meta"), listReminders(), listTasks(), loadFood(),
-        readStores(["habits", "habit_completions", "journal_entries", "milestones"])]);
+      const [fin, jData, meta, reminders, tasks, food, mine, restoreId] = await Promise.all([load(), loadJournalData(), all("meta"), listReminders(), listTasks(), loadFood(),
+        readStores(["habits", "habit_completions", "journal_entries", "milestones"]), readRestoreId()]);
       const now = new Date();
       const prevDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7, 12);
       const [from, to] = periodRange("week", now);
@@ -122,7 +123,7 @@ export const weeklyReviewView = {
           h("div", { className: "row" },
             h("button", { type: "button", className: "btn btn--primary", textContent: `Open ${slides.length}-slide review`, onclick: () => present(`Weekly Review (${from} to ${to})`, slides) }),
             h("button", { type: "button", className: "btn", textContent: "Save snapshot", onclick: async () => {
-              try { await save("meta", snapshot); toast("Snapshot saved."); await draw(); }
+              try { await withFormGuard(restoreId, () => save("meta", snapshot, archive.find((row) => row.id === snapshot.id))); toast("Snapshot saved."); await draw(); }
               catch (e) { toast(e.message, "error"); }
             } })
           )

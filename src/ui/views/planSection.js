@@ -53,7 +53,7 @@ export function planSection(data, refresh) {
         name.value = g.name;
         kind.value = g.kind || "goal";
         if (g.targetMinor) amount.value = (Number(g.targetMinor) / 100).toFixed(2);
-        formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, d), refresh);
+        formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, { ...d, updatedAt: g.updatedAt || "" }), refresh);
       } }) : null,
       h("div", { className: "stack" },
         h("p", { textContent: `${money(total)}${g.targetMinor ? ` of ${money(g.targetMinor)}` : " saved"}. ${g.targetMinor ? `${money(remaining > 0n ? remaining : 0n)} remaining. ` : ""}Unallocated: ${money(available(data, g.currency))}` }),
@@ -66,11 +66,11 @@ export function planSection(data, refresh) {
           name.value = g.name;
           kind.value = g.kind || "goal";
           if (g.targetMinor) amount.value = (Number(g.targetMinor) / 100).toFixed(2);
-          formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, d), refresh);
+          formSheet("Edit goal", [name, kind, amount], (_, d) => updateGoal(g.id, { ...d, updatedAt: g.updatedAt || "" }), refresh);
         }) : null,
         button("Archive", async () => {
           if (!(await confirmAction("Archive goal", "The goal leaves the active list. Allocations stay in history.", "Archive"))) return;
-          try { await archiveGoal(g.id, true); toast("Goal archived."); await refresh(); }
+          try { await archiveGoal(g.id, true, g); toast("Goal archived."); await refresh(); }
           catch (e) { toast(e.message, "error"); }
         }),
         ...history));
@@ -86,7 +86,7 @@ export function planSection(data, refresh) {
       h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `budget:${b.id}`, onclick: () => {
         const amount = input("amount", "Monthly amount in EUR", "decimal");
         amount.value = (Number(b.amountMinor) / 100).toFixed(2);
-        formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, d), refresh);
+        formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, { ...d, updatedAt: b.updatedAt || "" }), refresh);
       } }),
       h("div", { className: "row" }, h("span", { textContent: `${data.categories.find((c) => c.id === b.categoryId)?.name}, ${b.period}: ${formatAmount(used, b.currency)} of ${formatAmount(b.amountMinor, b.currency)} (${label})` }), el),
       h("p", { className: "kpi-sub", textContent: left >= 0n ? `${formatAmount(left, b.currency)} remaining` : `${formatAmount(-left, b.currency)} over budget` }),
@@ -94,11 +94,11 @@ export function planSection(data, refresh) {
         button("Edit", () => {
           const amount = input("amount", "Monthly amount in EUR", "decimal");
           amount.value = (Number(b.amountMinor) / 100).toFixed(2);
-          formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, d), refresh);
+          formSheet("Edit budget", [amount], (_, d) => updateBudget(b.id, { ...d, updatedAt: b.updatedAt || "" }), refresh);
         }),
         button("Archive", async () => {
           if (!(await confirmAction("Archive budget", "The budget leaves the active list. Spending history stays intact.", "Archive"))) return;
-          try { await archiveBudget(b.id, true); toast("Budget archived."); await refresh(); }
+          try { await archiveBudget(b.id, true, b); toast("Budget archived."); await refresh(); }
           catch (e) { toast(e.message, "error"); }
         })
       )

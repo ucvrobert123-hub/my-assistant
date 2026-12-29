@@ -60,7 +60,7 @@ export const foodView = {
           } }),
           button("Remove", async () => {
             if (!(await confirmAction("Remove entry", `Remove ${l.name} from this day?`, "Remove"))) return;
-            try { await removeMeal(l.id); toast("Entry removed."); await refresh(); }
+            try { await removeMeal(l.id, l); toast("Entry removed."); await refresh(); }
             catch (e) { toast(e.message, "error"); }
           })))] : [];
       });
@@ -93,7 +93,7 @@ export const foodView = {
         .map(([d, l]) => { const k = totals(l).kcal; return h("div", { className: "row" }, h("span", { textContent: d }), h("strong", { textContent: `${k.unknown ? "at least " : ""}${show(k.value)} kcal` })); });
 
       const actions = [button("Add food", () => foodForm(refresh)), scanButton(refresh),
-        button("Daily targets", () => formSheet("Daily targets", fields(), setTargets, refresh))];
+        button("Daily targets", () => formSheet("Daily targets", fields(), (_, d) => setTargets(_, d, meta.find((m) => m.id === "nutrition_targets")), refresh))];
       if (foods.length) actions.unshift(button("Log meal", () => formSheet("Log meal",
         [select("foodId", "Food", rank(foods, logs).map((f) => [f.id, f.name])),
           select("meal", "Meal", ["Breakfast", "Lunch", "Dinner", "Snacks", "Other"].map((m) => [m, m])), input("grams", "Quantity (g)", "decimal")],

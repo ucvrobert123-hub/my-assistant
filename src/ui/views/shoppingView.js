@@ -50,11 +50,11 @@ export const shoppingView = () => section(async (refresh) => {
       h("div", { className: "row" },
         button("Add item", () => formSheet("Add item", [input("name", "Item name"), input("quantity", "Quantity"), input("unit", "Unit, optional"), input("category", "Category"), input("notes", "Notes, optional")], addShoppingItem, refresh)),
         button("List actions", () => openMenu(current?.name || "List", [
-          ["Rename", () => formSheet("Rename list", [input("name", "List name")], (_, d) => renameList(currentListId, d.name), refresh)],
+          ["Rename", () => formSheet("Rename list", [input("name", "List name")], (_, d) => renameList(currentListId, d.name, current), refresh)],
           ["Duplicate", async () => { await persistList(await duplicateList(currentListId)); toast("List duplicated."); await refresh(); }],
           ["Archive", async () => {
             if (!(await confirmAction("Archive list", "The list leaves the active selector. Items stay stored.", "Archive"))) return;
-            await archiveList(currentListId, true); toast("List archived."); await refresh();
+            await archiveList(currentListId, true, current); toast("List archived."); await refresh();
           }]
         ]))
       )
@@ -80,17 +80,17 @@ export const shoppingView = () => section(async (refresh) => {
   for (const [category, rows] of groups) {
     parts.push(h("h2", { className: "section-heading", textContent: category }));
     for (const item of rows) {
-      const box = h("input", { type: "checkbox", checked: item.purchased, ariaLabel: `Bought ${item.name}`, onchange: act(refresh, () => setPurchased(item.id, box.checked)) });
+      const box = h("input", { type: "checkbox", checked: item.purchased, ariaLabel: `Bought ${item.name}`, onchange: act(refresh, () => setPurchased(item.id, box.checked, item)) });
       parts.push(line(`${item.name} ${[item.quantity, item.unit].filter(Boolean).join(" ")}`.trim(),
         h("label", { className: "btn" }, box),
         h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `shopping-item:${item.id}`, onclick: () => {
           const fields = [input("name", "Item name"), input("quantity", "Quantity"), input("unit", "Unit, optional"), input("category", "Category"), input("notes", "Notes, optional")];
           fields.forEach((f) => { if (item[f.name] != null) f.value = item[f.name]; });
-          formSheet("Edit item", fields, (_, d) => updateItem(item.id, d), refresh);
+          formSheet("Edit item", fields, (_, d) => updateItem(item.id, d, item), refresh);
         } }),
         button("Delete", async () => {
           if (!(await confirmAction("Delete item", `Delete ${item.name} from this list?`, "Delete"))) return;
-          await removeItem(item.id);
+          await removeItem(item.id, item);
           toast("Item deleted.");
           await refresh();
         })));

@@ -473,7 +473,7 @@
       await J.saveEntry({ title: "Will be replaced" });
       await restore(validated);
       const restored = await readStores([...STORES]);
-      check("restore brings back every store exactly", STORES.every((n) => same([...restored[n]].sort((a, b) => a.id.localeCompare(b.id)), [...backup.data[n]].sort((a, b) => a.id.localeCompare(b.id)))));
+      check("restore brings back every store exactly", STORES.every((n) => same([...(n === "meta" ? restored[n].filter((row) => row.id !== "app:restore") : restored[n])].sort((a, b) => a.id.localeCompare(b.id)), [...backup.data[n]].sort((a, b) => a.id.localeCompare(b.id)))));
       const rEntry = restored.journal_entries[0];
       check("relationships survive: completions → habit", restored.habit_completions.every((c) => restored.habits.some((h) => h.id === c.habitId)));
       check("relationships survive: entry links and milestone sources", rEntry.id === be.id && rEntry.links.length === 3 && restored.milestones.find((m) => m.id === bm2.id).source.id === bh.id);

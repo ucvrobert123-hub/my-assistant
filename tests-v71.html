@@ -11,12 +11,20 @@
   <script type="module">
     import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName, run } from "./src/core/db/client.js";
     import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
-    import { openAccount, post, addCategory, load, allocate, addGoal, reverse, archiveAccount, archiveDebt, openDebt, changeDebt } from "./src/finance/service.js";
+    import { openAccount, post, addCategory, load, allocate, addGoal, reverse, archiveAccount, archiveDebt, openDebt, changeDebt, updateAccount, updateDebt, updateGoal, updateBudget, addBudget } from "./src/finance/service.js";
     import { exportBackup } from "./src/core/backup/backup.js";
     import { on } from "./src/core/events.js";
-    import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget, saveEmergencyFund, resolveEmergencyFund } from "./src/finance/plan.js";
-    import { saveEvent, cancelEvent, listEvents, eventsOn, occurrences } from "./src/calendar/events.js";
+    import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget, saveEmergencyFund, resolveEmergencyFund, deleteWeekBudget } from "./src/finance/plan.js";
+    import { saveEvent, cancelEvent, listEvents, eventsOn, occurrences, deleteEvent } from "./src/calendar/events.js";
     import { saveMeasure, listMeasures, deleteMeasure } from "./src/health/measures.js";
+    import { createList, renameList, addItem, updateItem, setPurchased, removeItem } from "./src/shopping/lists.js";
+    import { saveMilestone, setMilestoneStatus, updateMilestoneValue, deleteMilestone, loadMilestones } from "./src/progress/milestones.js";
+    import { addFood, editFood, logMeal, editMeal, removeMeal, setTargets } from "./src/health/nutrition.js";
+    import { saveRoutine, deleteRoutine, listRoutines } from "./src/tasks/tasks.js";
+    import { save as saveRecord, remove as removeRecord } from "./src/health/records.js";
+    import { restore, buildBackup } from "./src/core/backup/backup.js";
+    import { beginFormGuard, endFormGuard } from "./src/core/db/revision.js";
+    import { setPersonalGoalStatus } from "./src/goals/personal.js";
     import { lifeReport } from "./src/analytics/life.js";
     import { saveLocalBackup, listLocalBackups, readLocalBackup, deleteLocalBackup } from "./src/core/backup/localArchive.js";
     import { all } from "./src/health/records.js";
@@ -300,6 +308,201 @@
       stopExport();
       check("export announces the new backup stamp", Boolean(exported), exported);
       check("export stores the backup stamp", (await all("meta")).some((row) => row.id === "backup:last" && row.exportedAt));
+
+    {
+      const throwsMessage = async (fn) => { try { await fn(); return ""; } catch (error) { return error.message; } };
+      const todayStamp = localToday();
+
+      const listA = await createList("list:a", { name: "Market" });
+      const listB = await createList("list:b", { name: "Pharmacy" });
+      await renameList(listA.id, "Market A", listA);
+      check("a stale shopping list rename is refused", /another tab/i.test(await throwsMessage(() => renameList(listA.id, "Market B", listA))));
+      check("the newer shopping list name stays", (await all("shopping_lists")).find((row) => row.id === listA.id)?.name === "Market A");
+      await renameList(listB.id, "Pharmacy B", listB);
+      check("a different shopping list can be renamed at the same time", (await all("shopping_lists")).find((row) => row.id === listB.id)?.name === "Pharmacy B");
+      const latestList = (await all("shopping_lists")).find((row) => row.id === listA.id);
+      await renameList(listA.id, "Market A2", latestList);
+      check("the same tab can save a shopping list twice after reload", (await all("shopping_lists")).find((row) => row.id === listA.id)?.name === "Market A2");
+
+      await addItem("item:milk", { listId: listA.id, name: "Milk", quantity: "1" });
+      const itemLoaded = (await all("shopping_items")).find((row) => row.id === "item:milk");
+      await updateItem("item:milk", { name: "Milk A", quantity: "2" }, itemLoaded);
+      check("a stale shopping item save is refused", /another tab/i.test(await throwsMessage(() => updateItem("item:milk", { name: "Milk B", quantity: "1" }, itemLoaded))));
+      check("the newer shopping item stays", (await all("shopping_items")).find((row) => row.id === "item:milk")?.name === "Milk A");
+      const itemAfterEdit = (await all("shopping_items")).find((row) => row.id === "item:milk");
+      await setPurchased("item:milk", true, itemAfterEdit);
+      check("a stale shopping purchase toggle is refused", /another tab/i.test(await throwsMessage(() => setPurchased("item:milk", false, itemAfterEdit))));
+      check("the purchased shopping item stays purchased", (await all("shopping_items")).find((row) => row.id === "item:milk")?.purchased === true);
+      const itemBought = (await all("shopping_items")).find((row) => row.id === "item:milk");
+      await removeItem("item:milk", itemBought);
+      check("a stale shopping item save cannot restore a deleted item", /no longer stored/i.test(await throwsMessage(() => updateItem("item:milk", { name: "Milk again" }, itemBought))));
+      check("the deleted shopping item stays gone", !(await all("shopping_items")).some((row) => row.id === "item:milk"));
+
+      await addItem("item:eggs", { listId: listA.id, name: "Eggs", quantity: "10" });
+      await addItem("item:bread", { listId: listA.id, name: "Bread", quantity: "1" });
+      const eggs = (await all("shopping_items")).find((row) => row.id === "item:eggs");
+      const bread = (await all("shopping_items")).find((row) => row.id === "item:bread");
+      await updateItem("item:eggs", { name: "Eggs A" }, eggs);
+      await updateItem("item:bread", { name: "Bread B" }, bread);
+      check("two shopping items edited together both keep their new names", (await all("shopping_items")).find((row) => row.id === "item:eggs")?.name === "Eggs A" && (await all("shopping_items")).find((row) => row.id === "item:bread")?.name === "Bread B");
+
+      const event = await saveEvent("", { title: "Dentist", date: todayStamp, kind: "medical", repeat: "none" });
+      await saveEvent(event.id, { title: "Dentist A", date: todayStamp, kind: "medical", repeat: "none", createdAt: event.createdAt, updatedAt: event.updatedAt }, event);
+      check("a stale event save is refused", /another tab/i.test(await throwsMessage(() => saveEvent(event.id, { title: "Dentist B", date: todayStamp, kind: "medical", repeat: "none", createdAt: event.createdAt, updatedAt: event.updatedAt }, event))));
+      check("the newer event title stays", (await listEvents()).find((row) => row.id === event.id)?.title === "Dentist A");
+      const eventLatest = (await all("meta")).find((row) => row.id === event.id);
+      await cancelEvent(event.id, eventLatest);
+      check("a stale event save cannot revive a cancelled event as an open edit of the old copy", /another tab|no longer stored/i.test(await throwsMessage(() => saveEvent(event.id, { title: "Dentist stale", date: todayStamp, kind: "medical", repeat: "none", updatedAt: event.updatedAt }, event))));
+      const otherEvent = await saveEvent("", { title: "Standup", date: todayStamp, kind: "work", repeat: "none" });
+      await saveEvent(otherEvent.id, { title: "Standup 2", date: todayStamp, kind: "work", repeat: "none", updatedAt: otherEvent.updatedAt }, otherEvent);
+      check("a different event can be saved while another event changed", (await listEvents()).find((row) => row.id === otherEvent.id)?.title === "Standup 2");
+      const doomed = await saveEvent("", { title: "Temporary", date: todayStamp, kind: "personal", repeat: "none" });
+      await deleteEvent(doomed.id, doomed);
+      check("a stale event save of a deleted event is refused", /no longer stored/i.test(await throwsMessage(() => saveEvent(doomed.id, { title: "Temporary again", date: todayStamp, kind: "personal", repeat: "none", updatedAt: doomed.updatedAt }, doomed))));
+
+      const goal = await savePersonalGoal("goal:conc", { name: "Read more" });
+      await savePersonalGoal(goal.id, { name: "Read more A" }, goal);
+      check("a stale personal goal save is refused", /another tab/i.test(await throwsMessage(() => savePersonalGoal(goal.id, { name: "Read more B" }, goal))));
+      check("the newer personal goal name stays", (await all("meta")).find((row) => row.id === goal.id)?.name === "Read more A");
+      const goalLatest = (await all("meta")).find((row) => row.id === goal.id);
+      await setPersonalGoalStatus(goal.id, "completed", goalLatest);
+      check("a stale personal goal edit after completion is refused", /another tab/i.test(await throwsMessage(() => savePersonalGoal(goal.id, { name: "Read more stale" }, goalLatest))));
+      const goalDone = (await all("meta")).find((row) => row.id === goal.id);
+      await savePersonalGoal(goalDone.id, { name: "Read more done" }, goalDone);
+      check("the same tab can save a personal goal again after reload", (await all("meta")).find((row) => row.id === goal.id)?.name === "Read more done");
+
+      const milestone = await saveMilestone({ title: "Walk 10 km", kind: "numeric", targetValue: "10", currentValue: "1", unit: "km" });
+      await saveMilestone({ title: "Walk 10 km A", kind: "numeric", targetValue: "10", currentValue: "1", unit: "km" }, milestone);
+      check("a stale milestone save is refused", /another tab/i.test(await throwsMessage(() => saveMilestone({ title: "Walk 10 km B", kind: "numeric", targetValue: "10", currentValue: "1", unit: "km" }, milestone))));
+      check("the newer milestone title stays", (await loadMilestones()).find((row) => row.id === milestone.id)?.title === "Walk 10 km A");
+      const milestoneLatest = (await loadMilestones()).find((row) => row.id === milestone.id);
+      await updateMilestoneValue(milestoneLatest, "4");
+      check("a stale milestone value update is refused", /another tab/i.test(await throwsMessage(() => updateMilestoneValue(milestoneLatest, "5"))));
+      const milestoneValued = (await loadMilestones()).find((row) => row.id === milestone.id);
+      await setMilestoneStatus(milestoneValued, "completed");
+      check("a stale milestone edit after completion is refused", /another tab/i.test(await throwsMessage(() => saveMilestone({ title: "Walk stale", kind: "numeric", targetValue: "10" }, milestoneValued))));
+      const otherMs = await saveMilestone({ title: "Other milestone" });
+      await saveMilestone({ title: "Other milestone 2" }, otherMs);
+      check("a different milestone can be saved at the same time", (await loadMilestones()).find((row) => row.id === otherMs.id)?.title === "Other milestone 2");
+      const doomedMs = await saveMilestone({ title: "Delete me" });
+      await deleteMilestone(doomedMs);
+      check("a stale milestone save of a deleted milestone is refused", /no longer stored/i.test(await throwsMessage(() => saveMilestone({ title: "Delete me again" }, doomedMs))));
+      check("a stale milestone delete of a newer milestone is refused", /another tab/i.test(await throwsMessage(async () => {
+        const live = await saveMilestone({ title: "Keep me" });
+        await saveMilestone({ title: "Keep me edited" }, live);
+        await deleteMilestone(live);
+      })));
+
+      await updateAccount("acc:eur", { name: "Daily A", type: "checking", updatedAt: (await load()).accounts.find((row) => row.id === "acc:eur")?.updatedAt || "" });
+      const accountNow = (await load()).accounts.find((row) => row.id === "acc:eur");
+      check("an account rename stores a revision", Boolean(accountNow.updatedAt) && accountNow.name === "Daily A");
+      await updateAccount("acc:eur", { name: "Daily B", type: "checking", updatedAt: accountNow.updatedAt });
+      check("a stale account save is refused", /another tab/i.test(await throwsMessage(() => updateAccount("acc:eur", { name: "Daily C", type: "savings", updatedAt: accountNow.updatedAt }))));
+      check("the newer account name stays", (await load()).accounts.find((row) => row.id === "acc:eur")?.name === "Daily B");
+      await updateDebt("debt:search", { name: "Searchable debt A", updatedAt: (await load()).debts.find((row) => row.id === "debt:search")?.updatedAt || "" });
+      const debtNow = (await load()).debts.find((row) => row.id === "debt:search");
+      await updateDebt("debt:search", { name: "Searchable debt B", updatedAt: debtNow.updatedAt });
+      check("a stale debt save is refused", /another tab/i.test(await throwsMessage(() => updateDebt("debt:search", { name: "Searchable debt C", updatedAt: debtNow.updatedAt }))));
+      await updateGoal("sg:rain", { name: "Rainy day A", amount: "300.00", kind: "goal", updatedAt: (await load()).savings_goals.find((row) => row.id === "sg:rain")?.updatedAt || "" });
+      const sgNow = (await load()).savings_goals.find((row) => row.id === "sg:rain");
+      await updateGoal("sg:rain", { name: "Rainy day B", amount: "300.00", kind: "goal", updatedAt: sgNow.updatedAt });
+      check("a stale savings goal save is refused", /another tab/i.test(await throwsMessage(() => updateGoal("sg:rain", { name: "Rainy day C", amount: "300.00", kind: "goal", updatedAt: sgNow.updatedAt }))));
+      check("the newer savings goal name stays", (await load()).savings_goals.find((row) => row.id === "sg:rain")?.name === "Rainy day B");
+      await addBudget("bud:food", { period: "2026-03", categoryId: "cat:food", amount: "80.00" });
+      const budgetNow = (await load()).budgets.find((row) => row.id === "bud:food");
+      await updateBudget("bud:food", { amount: "90.00", updatedAt: budgetNow.updatedAt });
+      check("a stale budget save is refused", /another tab/i.test(await throwsMessage(() => updateBudget("bud:food", { amount: "70.00", updatedAt: budgetNow.updatedAt }))));
+      check("the newer budget amount stays", (await load()).budgets.find((row) => row.id === "bud:food")?.amountMinor === 9000);
+
+      const plan = await savePlanItem("income", "", { title: "Side work", amount: "20", cadence: "monthly" });
+      await savePlanItem("income", plan.id, { title: "Side work A", amount: "25", cadence: "monthly", createdAt: plan.createdAt, updatedAt: plan.updatedAt }, plan);
+      check("a stale plan item save is refused", /another tab/i.test(await throwsMessage(() => savePlanItem("income", plan.id, { title: "Side work B", amount: "30", cadence: "monthly", updatedAt: plan.updatedAt }, plan))));
+      const week = await saveWeekBudget("", { weekStart: "2026-03-16", categoryId: "cat:food", amount: "40" });
+      await saveWeekBudget(week.id, { weekStart: "2026-03-16", categoryId: "cat:food", amount: "45", updatedAt: week.updatedAt }, week);
+      check("a stale weekly budget save is refused", /another tab/i.test(await throwsMessage(() => saveWeekBudget(week.id, { weekStart: "2026-03-16", categoryId: "cat:food", amount: "50", updatedAt: week.updatedAt }, week))));
+      const weekLatest = (await all("meta")).find((row) => row.id === week.id);
+      await deleteWeekBudget(week.id, weekLatest);
+      check("a stale weekly budget delete of a newer row is refused", /no longer stored|another tab/i.test(await throwsMessage(() => deleteWeekBudget(week.id, week))));
+      check("a stale weekly budget save cannot restore a deleted row", /no longer stored/i.test(await throwsMessage(() => saveWeekBudget(week.id, { weekStart: "2026-03-16", categoryId: "cat:food", amount: "55", updatedAt: week.updatedAt }, week))));
+
+      const measure = await saveMeasure("", { name: "Hips", value: "90", unit: "cm", date: todayStamp });
+      await saveMeasure(measure.id, { name: "Hips", value: "91", unit: "cm", date: todayStamp, updatedAt: measure.updatedAt }, measure);
+      check("a stale measurement save is refused", /another tab/i.test(await throwsMessage(() => saveMeasure(measure.id, { name: "Hips", value: "92", unit: "cm", date: todayStamp, updatedAt: measure.updatedAt }, measure))));
+      const measureLatest = (await listMeasures()).find((row) => row.id === measure.id);
+      await deleteMeasure(measure.id, measureLatest);
+      check("a stale measurement save of a deleted row is refused", /no longer stored/i.test(await throwsMessage(() => saveMeasure(measure.id, { name: "Hips", value: "93", unit: "cm", date: todayStamp, updatedAt: measure.updatedAt }, measure))));
+
+      await addFood("food:oats", { name: "Oats", estimate: "no", kcal: "370", protein: "13", carbs: "60", fat: "7", fiber: "10" });
+      const food = (await all("foods")).find((row) => row.id === "food:oats");
+      await editFood(food, { name: "Oats A", estimate: "no", kcal: "370", protein: "13", carbs: "60", fat: "7", fiber: "10" });
+      check("a stale food save is refused", /another tab/i.test(await throwsMessage(() => editFood(food, { name: "Oats B", estimate: "no", kcal: "370", protein: "13", carbs: "60", fat: "7", fiber: "10" }))));
+      await logMeal("meal:oats", { foodId: "food:oats", meal: "Breakfast", grams: "40", date: todayStamp });
+      const meal = (await all("meal_logs")).find((row) => row.id === "meal:oats");
+      await editMeal(meal, { grams: "50", meal: "Breakfast" });
+      check("a stale meal save is refused", /another tab/i.test(await throwsMessage(() => editMeal(meal, { grams: "60", meal: "Lunch" }))));
+      const mealLatest = (await all("meal_logs")).find((row) => row.id === "meal:oats");
+      await removeMeal("meal:oats", mealLatest);
+      check("a stale meal save of a deleted meal is refused", /no longer stored/i.test(await throwsMessage(() => editMeal(mealLatest, { grams: "70", meal: "Lunch" }))));
+      await setTargets(null, { kcal: "2000", protein: "120", carbs: "200", fat: "60", fiber: "30" });
+      const targets = (await all("meta")).find((row) => row.id === "nutrition_targets");
+      await setTargets(null, { kcal: "2100", protein: "120", carbs: "200", fat: "60", fiber: "30" }, targets);
+      check("a stale nutrition target save is refused", /another tab/i.test(await throwsMessage(() => setTargets(null, { kcal: "1800", protein: "100", carbs: "180", fat: "50", fiber: "20" }, targets))));
+
+      await saveRecord("meta", { id: "weight:2026-03-12", date: "2026-03-12", kg: 80, waist: null });
+      const weight = (await all("meta")).find((row) => row.id === "weight:2026-03-12");
+      await saveRecord("meta", { id: "weight:2026-03-12", date: "2026-03-12", kg: 79.5, waist: null }, weight);
+      check("a stale weight save is refused", /another tab/i.test(await throwsMessage(() => saveRecord("meta", { id: "weight:2026-03-12", date: "2026-03-12", kg: 81, waist: null }, weight))));
+      check("the newer weight stays", (await all("meta")).find((row) => row.id === "weight:2026-03-12")?.kg === 79.5);
+      await saveRecord("meta", { id: "profile", age: 30, height: 180 });
+      const profile = (await all("meta")).find((row) => row.id === "profile");
+      await saveRecord("meta", { ...profile, age: 31 }, profile);
+      check("a stale profile save is refused", /another tab/i.test(await throwsMessage(() => saveRecord("meta", { ...profile, age: 32 }, profile))));
+
+      const routine = await saveRoutine("stretch", { name: "Stretch", items: "Neck" });
+      await saveRoutine(routine.id, { name: "Stretch A", items: "Neck", updatedAt: routine.updatedAt });
+      check("a stale routine save is refused", /another tab/i.test(await throwsMessage(() => saveRoutine(routine.id, { name: "Stretch B", items: "Back", updatedAt: routine.updatedAt }))));
+      const routineLatest = (await listRoutines()).find((row) => row.id === routine.id);
+      await deleteRoutine(routine.id, routineLatest);
+      check("a stale routine save of a deleted routine is refused", /no longer stored/i.test(await throwsMessage(() => saveRoutine(routine.id, { name: "Stretch again", items: "Neck", updatedAt: routine.updatedAt }))));
+
+      await saveRecord("meta", { id: "rules:config", reminderDue: true, budgetWarning: true });
+      const rules = (await all("meta")).find((row) => row.id === "rules:config");
+      await saveRecord("meta", { ...rules, reminderDue: false }, rules);
+      check("a stale rules save is refused", /another tab/i.test(await throwsMessage(() => saveRecord("meta", { ...rules, budgetWarning: false }, rules))));
+
+      const session = { id: "ws:conc", name: "Lift", exercises: ["Squat"], sets: [], status: "active", startedAt: new Date().toISOString(), date: todayStamp };
+      const { startActiveSession, updateActiveSession } = await import("./src/ui/views/workoutView.js");
+      await startActiveSession(session);
+      await updateActiveSession("ws:conc", (fresh) => ({ ...fresh, sets: [{ exercise: "Squat", reps: "5", weight: "40" }] }));
+      const finished = await updateActiveSession("ws:conc", (fresh) => ({ ...fresh, status: "completed", finishedAt: new Date().toISOString() }));
+      check("a finished workout keeps the set recorded from the latest session", finished.sets.length === 1 && finished.status === "completed");
+      check("a later workout update of a finished session is refused", /no longer in progress/i.test(await throwsMessage(() => updateActiveSession("ws:conc", (fresh) => ({ ...fresh, sets: [] })))));
+
+      const taskLoaded = await createTask("task:conc", { title: "Call bank", dueDate: todayStamp });
+      await updateTask("task:conc", { title: "Call bank A", updatedAt: taskLoaded.updatedAt });
+      await completeTask("task:conc", true);
+      check("a stale task save after completion is refused", /another tab/i.test(await throwsMessage(() => updateTask("task:conc", { title: "Call bank stale", updatedAt: taskLoaded.updatedAt }))));
+      check("the completed task keeps the newer title", (await listTasks()).find((row) => row.id === "task:conc")?.title === "Call bank A" && (await listTasks()).find((row) => row.id === "task:conc")?.completed);
+      const reminderLoaded = await createReminder("rem:conc", { title: "Pay bill", date: todayStamp });
+      await updateReminder("rem:conc", { title: "Pay bill A", date: todayStamp, updatedAt: reminderLoaded.updatedAt });
+      await completeReminder("rem:conc", todayStamp);
+      check("a stale reminder save after completion is refused", /another tab/i.test(await throwsMessage(() => updateReminder("rem:conc", { title: "Pay bill stale", date: todayStamp, updatedAt: reminderLoaded.updatedAt }))));
+
+      await saveRecord("meta", { id: "legacy:plain", name: "Legacy" });
+      const legacy = (await all("meta")).find((row) => row.id === "legacy:plain");
+      check("a record without updatedAt can still be saved once", Boolean(await saveRecord("meta", { ...legacy, name: "Legacy A" }, legacy).then(() => true)));
+      check("a stale save of a record that had no updatedAt is refused after the first save", /another tab/i.test(await throwsMessage(() => saveRecord("meta", { ...legacy, name: "Legacy B" }, legacy))));
+
+      const backup = await buildBackup();
+      const held = (await listTasks()).find((row) => row.id === "task:conc");
+      beginFormGuard("");
+      await restore(backup.data);
+      const restoreBlocked = await throwsMessage(() => updateTask("task:conc", { title: "After restore stale", updatedAt: held.updatedAt }));
+      endFormGuard();
+      check("a form opened before restore cannot save over restored data", /restored/i.test(restoreBlocked), restoreBlocked);
+      const afterRestore = (await listTasks()).find((row) => row.id === "task:conc");
+      check("restore keeps the backup task title", afterRestore?.title === "Call bank A", afterRestore?.title);
+    }
     } catch (error) {
       check("suite finished without an unexpected error", false, error.message);
     }

@@ -67,14 +67,14 @@ export const planningView = {
       };
 
       const addTask = (preset = {}) => formSheet("Add task", taskFields(goals, { dueDate: today, ...preset }), createTask, refresh);
-      const editTask = (task) => formSheet("Edit task", taskFields(goals, task), (_, d) => updateTask(task.id, { ...d, updatedAt: task.updatedAt }), refresh);
+      const editTask = (task) => formSheet("Edit task", taskFields(goals, task), (_, d) => updateTask(task.id, { ...d, updatedAt: task.updatedAt || "" }), refresh);
       const editReminder = (r) => { queueSearchOpen("reminder", r.id); location.hash = "#/reminders"; };
       const open = (item) => (item.kind === "task" ? editTask(item.record) : editReminder(item.record));
       const menu = (item) => {
         const move = (date) => async () => {
           try {
-            if (item.kind === "task") await moveTask(item.id, date);
-            else await rescheduleReminder(item.id, date, item.time);
+            if (item.kind === "task") await moveTask(item.id, date, item.record);
+            else await rescheduleReminder(item.id, date, item.time, item.record);
             toast(date ? `Moved to ${formatDay(date)}.` : "Moved to Anytime.");
           } catch (e) { toast(e.message, "error"); }
         };
@@ -85,11 +85,11 @@ export const planningView = {
           ["Move to the weekend", move(weekendDate(today))],
           ["Move to next week", move(addDays(today, 7 - weekday(today)))],
           ...(item.kind === "task" ? [["Move to Anytime", move("")]] : []),
-          ...(item.kind === "task" && item.priority !== "high" ? [["Mark high priority", async () => { await updateTask(item.id, { priority: "high" }); }]] : []),
-          ...(item.kind === "task" && item.priority === "high" ? [["Remove high priority", async () => { await updateTask(item.id, { priority: "normal" }); }]] : []),
+          ...(item.kind === "task" && item.priority !== "high" ? [["Mark high priority", async () => { await updateTask(item.id, { priority: "high", updatedAt: item.record?.updatedAt || "" }); }]] : []),
+          ...(item.kind === "task" && item.priority === "high" ? [["Remove high priority", async () => { await updateTask(item.id, { priority: "normal", updatedAt: item.record?.updatedAt || "" }); }]] : []),
           ["Delete", async () => {
             if (!(await confirmAction(item.kind === "task" ? "Delete task" : "Delete reminder", `Delete ${item.title}?`, "Delete"))) return;
-            if (item.kind === "task") await deleteTask(item.id); else await deleteReminder(item.id);
+            if (item.kind === "task") await deleteTask(item.id, item.record); else await deleteReminder(item.id, item.record);
             toast("Deleted.");
           }, "danger"]
         ]);
@@ -162,11 +162,11 @@ export const planningView = {
                   const fields = [input("name", "Routine name"), h("textarea", { name: "items", className: "field", ariaLabel: "Checklist items, one per line" })];
                   fields[0].value = r.name;
                   fields[1].value = (r.items || []).join("\n");
-                  formSheet("Edit routine", fields, (_, d) => saveRoutine(r.id, d), refresh);
+                  formSheet("Edit routine", fields, (_, d) => saveRoutine(r.id, { ...d, updatedAt: r.updatedAt || "" }), refresh);
                 } }),
                 h("button", { type: "button", className: "btn btn--small btn--danger", textContent: "Delete", onclick: async () => {
                   if (!(await confirmAction("Delete routine", `Delete ${r.name}?`, "Delete"))) return;
-                  await deleteRoutine(r.id); toast("Routine deleted.");
+                  await deleteRoutine(r.id, r); toast("Routine deleted.");
                 } })))))
             : [h("p", { className: "kpi-sub", textContent: "A routine is a reusable checklist you create yourself." })]))].filter(Boolean));
 

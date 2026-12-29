@@ -1,5 +1,6 @@
 import { run } from "../core/db/client.js";
 import { putRecord } from "../core/db/record.js";
+import { assertCurrent } from "../core/db/revision.js";
 import { readStores, cleanText, parseNumber, parseTags, clampImportance, nowStamp, newId, emit, foldText, matchesWords } from "./store.js";
 import { addDays, addMonths, isoDateOf, localToday, monthStart, requireIso } from "./dates.js";
 
@@ -92,7 +93,7 @@ export function buildEntry(input, existing = null, today = localToday()) {
     category: cleanText(input.category, 60),
     eventDate,
     createdAt: existing?.createdAt || stamp,
-    updatedAt: stamp,
+    updatedAt: existing?.updatedAt && stamp <= existing.updatedAt ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : stamp,
     tags: parseTags(input.tags ?? existing?.tags ?? []),
     importance: clampImportance(input.importance ?? existing?.importance ?? 0),
     value: parseNumber(input.value ?? "", "the value"),
@@ -117,9 +118,8 @@ export async function saveEntry(input, existing = null) {
     tx.objectStore(existing.legacy ? "meta" : "journal_entries").get(existing.id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Journal entry not found."));
-      if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
-        return fail(new Error("This journal entry was changed in another tab. Reload it and save again."));
-      }
+      try { assertCurrent(current, existing, "journal entry"); }
+      catch (error) { return fail(error); }
       write();
     };
   });
@@ -129,8 +129,14 @@ export async function saveEntry(input, existing = null) {
 
 export async function deleteEntry(entry) {
   if (!entry?.id) throw new Error("Journal entry not found.");
-  await run([entry.legacy ? "meta" : "journal_entries"], "readwrite", (tx) => {
-    tx.objectStore(entry.legacy ? "meta" : "journal_entries").delete(entry.id);
+  const storeName = entry.legacy ? "meta" : "journal_entries";
+  await run([storeName], "readwrite", (tx, done, fail) => {
+    const store = tx.objectStore(storeName);
+    store.get(entry.id).onsuccess = (e) => {
+      try { assertCurrent(e.target.result, entry, "journal entry"); }
+      catch (error) { fail(error); return; }
+      store.delete(entry.id);
+    };
   });
   emit("progress.journal.updated", { id: entry.id });
 }

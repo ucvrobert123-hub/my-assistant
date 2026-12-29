@@ -71,7 +71,7 @@ export const goalCenterView = {
             formSheet("Edit goal", fields, (_, d) => savePersonalGoal(g.id, d, g), refresh);
           } }),
           h("button", { type: "button", className: "btn btn--primary", textContent: g.status === "completed" ? "Mark active" : "Mark complete", onclick: async () => {
-            await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed");
+            await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed", g);
             toast(g.status === "completed" ? "Goal reopened." : "Goal completed.");
             refresh();
           } })
@@ -103,8 +103,8 @@ export const goalCenterView = {
               ["Open details", openDetails],
               ["Add task for this goal", addTask],
               ["Open presentation", openCenter],
-              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed"); refresh(); }],
-              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await deletePersonalGoal(g.id); toast("Goal deleted."); refresh(); } }, "danger"]
+              [g.status === "completed" ? "Mark active" : "Mark complete", async () => { await setPersonalGoalStatus(g.id, g.status === "completed" ? "active" : "completed", g); refresh(); }],
+              ["Delete", async () => { if (await confirmAction("Delete goal", `Delete ${g.name}?`, "Delete")) { await deletePersonalGoal(g.id, g); toast("Goal deleted."); refresh(); } }, "danger"]
             ]) })
           )
         ));

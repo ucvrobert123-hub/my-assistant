@@ -1,5 +1,6 @@
 import { all } from "../health/records.js";
 import { run } from "../core/db/client.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 import { todayIso } from "../core/locale.js";
 import { addDays, addMonths, isValidIso } from "../progress/dates.js";
@@ -50,9 +51,10 @@ export async function updateReminder(id, input) {
     tx.objectStore("reminders").get(id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Reminder not found."));
-      if (input.updatedAt && current.updatedAt && input.updatedAt !== current.updatedAt) {
-        return fail(new Error("This reminder was changed in another tab. Reload it and save again."));
-      }
+      try {
+        if ("updatedAt" in input) assertCurrent(current, input.updatedAt ?? "", "reminder");
+        else if (!current) return fail(new Error("Reminder not found."));
+      } catch (error) { return fail(error); }
       const title = String(input.title ?? current.title).trim();
       if (!title) return fail(new Error("Enter a reminder title."));
       const date = input.date ?? current.date;
@@ -61,7 +63,7 @@ export async function updateReminder(id, input) {
       if (time && !/^\d{2}:\d{2}$/.test(time)) return fail(new Error("Use a time such as 09:30."));
       const recurrence = RECURRENCE.has(input.recurrence) ? input.recurrence : current.recurrence;
       const priority = PRIORITY.has(input.priority) ? input.priority : current.priority;
-      next = {
+      next = stamp({
         ...current,
         title,
         description: String(input.description ?? current.description ?? "").trim(),
@@ -69,9 +71,8 @@ export async function updateReminder(id, input) {
         time,
         priority,
         category: String(input.category ?? current.category ?? "General").trim() || "General",
-        recurrence,
-        updatedAt: now()
-      };
+        recurrence
+      });
       tx.objectStore("reminders").put(next);
     };
   });
@@ -95,21 +96,21 @@ export async function completeReminder(id, expectedDate) {
       if (expectedDate && current.date !== expectedDate) {
         return fail(new Error("This reminder was already completed in another tab."));
       }
-      const stamp = now();
+      const at = stamp(current).updatedAt;
       if (current.recurrence && current.recurrence !== "none") {
         const copyId = `${id}@${current.date}`;
         store.get(copyId).onsuccess = (copyReq) => {
           if (copyReq.target.result) return fail(new Error("This reminder was already completed in another tab."));
-          const copy = { ...current, id: copyId, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
+          const copy = { ...current, id: copyId, recurringFrom: id, completed: true, completedAt: at, updatedAt: at };
           delete copy.recurrence;
-          const advanced = { ...current, date: nextReminderDate(current.date, current.recurrence), completed: false, updatedAt: stamp };
+          const advanced = { ...current, date: nextReminderDate(current.date, current.recurrence), completed: false, updatedAt: at };
           store.put(copy);
           store.put(advanced);
           result = advanced;
         };
         return;
       }
-      result = { ...current, completed: true, completedAt: stamp, updatedAt: stamp };
+      result = { ...current, completed: true, completedAt: at, updatedAt: at };
       store.put(result);
     };
   });
@@ -117,9 +118,13 @@ export async function completeReminder(id, expectedDate) {
   return result;
 }
 
-export async function deleteReminder(id) {
-  await run(["reminders", "tasks", "meta"], "readwrite", (tx) => {
-    tx.objectStore("reminders").delete(id);
+export async function deleteReminder(id, loaded) {
+  await run(["reminders", "tasks", "meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("reminders").get(id).onsuccess = (e) => {
+      try { if (loaded !== undefined) assertCurrent(e.target.result, loaded, "reminder"); }
+      catch (error) { fail(error); return; }
+      tx.objectStore("reminders").delete(id);
+    };
     tx.objectStore("tasks").getAll().onsuccess = (e) => {
       for (const task of e.target.result || []) {
         if (task.reminderId === id) tx.objectStore("tasks").put({ ...task, reminderId: "" });
@@ -136,14 +141,16 @@ export async function deleteReminder(id) {
   emit("reminder.deleted", { id });
 }
 
-export async function rescheduleReminder(id, date, time) {
+export async function rescheduleReminder(id, date, time, loaded) {
   let next;
   await run(["reminders"], "readwrite", (tx, done, fail) => {
     tx.objectStore("reminders").get(id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Reminder not found."));
+      try { if (loaded !== undefined) assertCurrent(current, loaded, "reminder"); }
+      catch (error) { return fail(error); }
       if (!isValidIso(date || "")) return fail(new Error("Choose a valid date."));
-      next = { ...current, date, time: time || current.time, completed: false, updatedAt: now() };
+      next = stamp({ ...current, date, time: time || current.time, completed: false });
       tx.objectStore("reminders").put(next);
     };
   });

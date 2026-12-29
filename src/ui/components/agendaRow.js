@@ -40,8 +40,8 @@ async function toggle(item, today) {
 
 async function postpone(item, today) {
   const tomorrow = addDays(today, 1);
-  if (item.kind === "task") await moveTask(item.id, tomorrow);
-  else await rescheduleReminder(item.id, tomorrow, item.time);
+  if (item.kind === "task") await moveTask(item.id, tomorrow, item.record);
+  else await rescheduleReminder(item.id, tomorrow, item.time, item.record);
   toast(`Moved “${item.title}” to tomorrow.`);
 }
 

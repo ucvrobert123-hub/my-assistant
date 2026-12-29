@@ -1,4 +1,5 @@
 import { APP_VERSION, DATA_VERSION } from "../version.js";
+import { RESTORE_RECORD_ID, assertFormRestore, formGuardActive } from "./revision.js";
 
 const V3_STORES = "meta operations accounts categories ledger_transactions savings_goals savings_allocations debts debt_entries budgets audit_log foods meal_logs workout_programs workout_sessions shopping_categories shopping_items shopping_checkouts shopping_checkout_lines shopping_lists reminders tasks notifications conversations".split(" ");
 export const PROGRESS_STORES = ["journal_entries", "habits", "habit_completions", "milestones"];
@@ -222,16 +223,27 @@ export async function probeDatabase() {
   }
 }
 
-export async function run(stores, mode, work) {
+export async function run(stores, mode, work, { skipRestoreGuard = false } = {}) {
   if (tooNew) throw tooNew;
   const db = await openDb();
+  const guarded = mode === "readwrite" && !skipRestoreGuard && formGuardActive();
+  const names = guarded && !stores.includes("meta") ? [...stores, "meta"] : stores;
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(stores, mode);
+    const tx = db.transaction(names, mode);
     let result, failure;
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => { failure = tx.error || failure; };
     tx.onabort = () => reject(failure || tx.error || new Error("Transaction aborted."));
     const fail = (e) => { failure = e instanceof Error ? e : new Error(String(e)); tx.abort(); };
-    try { work(tx, (v) => (result = v), fail); } catch (e) { fail(e); }
+    const start = () => {
+      try { work(tx, (v) => (result = v), fail); } catch (e) { fail(e); }
+    };
+    if (!guarded) return start();
+    const req = tx.objectStore("meta").get(RESTORE_RECORD_ID);
+    req.onsuccess = () => {
+      try { assertFormRestore(req.result?.restoreId || ""); start(); }
+      catch (e) { fail(e); }
+    };
+    req.onerror = () => fail(req.error);
   });
 }

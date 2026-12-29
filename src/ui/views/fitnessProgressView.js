@@ -81,7 +81,7 @@ export function fitnessProgressView() {
         h("span", { textContent: `${row.date}: ${row.name} ${row.value} ${row.unit}` }),
         button("Delete", async () => {
           if (!(await confirmAction("Delete measurement", "This removes only this measurement.", "Delete"))) return;
-          await deleteMeasure(row.id);
+          await deleteMeasure(row.id, row);
           await draw();
         })));
     }

@@ -1,4 +1,6 @@
 import { all, save, remove } from "../health/records.js";
+import { run } from "../core/db/client.js";
+import { assertCurrent, expectedRevision, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 import { parseAmount, BASE_CURRENCY } from "./money.js";
 import { between, spent, goalTotal, remaining, debtPaid } from "./service.js";
@@ -29,53 +31,91 @@ function cleanTitle(value) {
   return title;
 }
 
-export async function savePlanItem(kind, id, input) {
+export async function savePlanItem(kind, id, input, loaded) {
   if (!["income", "bill"].includes(kind)) throw new Error("Unknown plan item.");
   const amountMinor = parseAmount(input.amount);
   if (amountMinor <= 0) throw new Error("Enter an amount greater than zero.");
-  const record = {
-    id: id || `plan:${kind}:${crypto.randomUUID()}`,
-    kind,
-    title: cleanTitle(input.title),
-    amountMinor,
-    currency: BASE_CURRENCY,
-    cadence: cleanCadence(input.cadence),
-    categoryId: kind === "bill" ? String(input.categoryId || "").trim() : "",
-    debtId: kind === "bill" ? String(input.debtId || "").trim() : "",
-    archived: false,
-    createdAt: input.createdAt || now(),
-    updatedAt: now()
-  };
-  await save("meta", record);
+  const recordId = id || `plan:${kind}:${crypto.randomUUID()}`;
+  let record;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(recordId).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (id) assertCurrent(current, loaded ?? (input.updatedAt !== undefined ? input.updatedAt : undefined), "plan item");
+        else if (current) return fail(new Error("This plan item already exists."));
+        record = stamp({
+          updatedAt: current?.updatedAt,
+          id: recordId,
+          kind,
+          title: cleanTitle(input.title),
+          amountMinor,
+          currency: BASE_CURRENCY,
+          cadence: cleanCadence(input.cadence),
+          categoryId: kind === "bill" ? String(input.categoryId || "").trim() : "",
+          debtId: kind === "bill" ? String(input.debtId || "").trim() : "",
+          archived: false,
+          createdAt: current?.createdAt || input.createdAt || now()
+        });
+        tx.objectStore("meta").put(record);
+      } catch (error) { fail(error); }
+    };
+  });
   emit("plan.updated", { id: record.id });
   return record;
 }
 
-export async function archivePlanItem(id) {
-  const current = (await metaRows()).find((row) => row.id === id);
-  if (!current) throw new Error("Plan item not found.");
-  await save("meta", { ...current, archived: true, updatedAt: now() });
+export async function archivePlanItem(id, loaded) {
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, loaded, "plan item");
+        tx.objectStore("meta").put(stamp({ ...current, archived: true }));
+      } catch (error) { fail(error); }
+    };
+  });
   emit("plan.updated", { id });
 }
 
-export async function saveEmergencyFund(goalId) {
-  await save("meta", { id: "plan:emergency", goalId: String(goalId || "").trim(), updatedAt: now() });
+export async function saveEmergencyFund(goalId, loaded) {
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get("plan:emergency").onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (!current && expectedRevision(loaded)) throw new Error("This emergency fund link is no longer stored. Reload it and save again.");
+        if (current && loaded !== undefined) assertCurrent(current, loaded, "emergency fund link");
+        tx.objectStore("meta").put(stamp({ id: "plan:emergency", goalId: String(goalId || "").trim(), updatedAt: current?.updatedAt }));
+      } catch (error) { fail(error); }
+    };
+  });
   emit("plan.updated", { id: "plan:emergency" });
 }
 
-export async function saveWeekBudget(id, { weekStart, categoryId, amount }) {
+export async function saveWeekBudget(id, { weekStart, categoryId, amount, updatedAt }, loaded) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart || "")) throw new Error("Choose a week.");
   if (!categoryId) throw new Error("Choose a category.");
   const amountMinor = parseAmount(amount);
   if (amountMinor <= 0) throw new Error("Enter an amount greater than zero.");
-  const record = { id: id || `plan:week:${weekStart}:${categoryId}`, weekStart, categoryId, amountMinor, currency: BASE_CURRENCY, updatedAt: now() };
-  await save("meta", record);
+  const recordId = id || `plan:week:${weekStart}:${categoryId}`;
+  let record;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(recordId).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (id && !current) throw new Error("This weekly budget is no longer stored. Reload it and save again.");
+        if (!id && current) throw new Error("That weekly budget already exists.");
+        if (current) assertCurrent(current, loaded ?? (updatedAt !== undefined ? updatedAt : undefined), "weekly budget");
+        record = stamp({ id: recordId, weekStart, categoryId, amountMinor, currency: BASE_CURRENCY, updatedAt: current?.updatedAt });
+        tx.objectStore("meta").put(record);
+      } catch (error) { fail(error); }
+    };
+  });
   emit("plan.updated", { id: record.id });
   return record;
 }
 
-export async function deleteWeekBudget(id) {
-  await remove("meta", id);
+export async function deleteWeekBudget(id, loaded) {
+  await remove("meta", id, loaded);
   emit("plan.updated", { id });
 }
 

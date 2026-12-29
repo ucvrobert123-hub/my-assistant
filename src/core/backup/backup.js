@@ -165,7 +165,12 @@ export async function restore(data) {
         store.add(record);
       }
     }
-  });
+    tx.objectStore("meta").put({
+      id: "app:restore",
+      restoreId: crypto.randomUUID(),
+      restoredAt: new Date().toISOString()
+    });
+  }, { skipRestoreGuard: true });
   emit("backup.restored", {});
 }
 export { validate, summarizeData };

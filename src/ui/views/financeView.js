@@ -134,7 +134,7 @@ export const financeView = {
               const type = select("type", "Type", TYPES);
               name.value = a.name;
               if (a.type) type.value = a.type;
-              formSheet("Edit account", [name, type], (_, d) => updateAccount(a.id, d), refresh);
+              formSheet("Edit account", [name, type], (_, d) => updateAccount(a.id, { ...d, updatedAt: a.updatedAt || "" }), refresh);
             };
             const history = (index.rowsByAccount.get(a.id) || [])
               .map((r) => ({ r, op: index.opsById.get(r.operationId) }))
@@ -155,10 +155,10 @@ export const financeView = {
                   ...(writable ? [["Adjust balance", adjustBal], ["Edit account", edit]] : []),
                   ...(writable ? [["Archive account", async () => {
                     if (!(await confirmAction("Archive account", "The account must have a zero balance. History stays available.", "Archive"))) return;
-                    try { await archiveAccount(a.id, true); toast("Account archived."); await refresh(); }
+                    try { await archiveAccount(a.id, true, a); toast("Account archived."); await refresh(); }
                     catch (e) { toast(e.message, "error"); }
                   }]] : []),
-                  ...(a.archived ? [["Restore account", async () => { await archiveAccount(a.id, false); toast("Account restored."); await refresh(); }]] : [])
+                  ...(a.archived ? [["Restore account", async () => { await archiveAccount(a.id, false, a); toast("Account restored."); await refresh(); }]] : [])
                 ]))
               ),
               history.length ? h("div", { className: "stack" }, ...history.map(({ r, op }) =>

@@ -2,14 +2,15 @@ import { h } from "./shared.js";
 import { button, line, section, act } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction } from "../components/overlay.js";
-import { all, save } from "../../health/records.js";
+import { all } from "../../health/records.js";
 import { emit } from "../../core/events.js";
 import { run } from "../../core/db/client.js";
+import { stamp } from "../../core/db/revision.js";
 
 async function addProgram(id, { name, exercises }) {
   const list = exercises.split(",").map((x) => x.trim()).filter(Boolean);
   if (!name.trim() || !list.length) throw new Error("Enter a name and at least one exercise.");
-  await save("workout_programs", { id, name: name.trim(), exercises: list });
+  await run(["workout_programs"], "readwrite", (tx) => { tx.objectStore("workout_programs").add(stamp({ id, name: name.trim(), exercises: list, createdAt: new Date().toISOString() })); });
   emit("health.workout.updated", { id });
 }
 
@@ -19,7 +20,7 @@ export async function startActiveSession(record) {
       if ((e.target.result || []).some((row) => row.status === "active")) {
         return fail(new Error("A workout is already in progress."));
       }
-      tx.objectStore("workout_sessions").put(record);
+      tx.objectStore("workout_sessions").add(stamp(record));
     };
   });
   emit("health.workout.updated", { id: record.id });
@@ -33,7 +34,7 @@ export async function updateActiveSession(id, change) {
       const current = e.target.result;
       if (!current) return fail(new Error("Workout not found."));
       if (current.status !== "active") return fail(new Error("This workout is no longer in progress."));
-      next = change(current);
+      next = stamp(change(current));
       tx.objectStore("workout_sessions").put(next);
     };
   });

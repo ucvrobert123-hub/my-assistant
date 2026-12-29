@@ -7,7 +7,7 @@ const now = () => new Date().toISOString();
 
 export const listMeasures = async () => (await all("meta")).filter((row) => row.id.startsWith("measure:")).sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
 
-export async function saveMeasure(id, input) {
+export async function saveMeasure(id, input, loaded) {
   const name = String(input.name || "").trim();
   if (!name) throw new Error("Enter a measurement name, such as Waist.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date || "")) throw new Error("Choose a date.");
@@ -21,12 +21,13 @@ export async function saveMeasure(id, input) {
     createdAt: input.createdAt || now(),
     updatedAt: now()
   };
-  await save("meta", record);
+  if (id && (loaded !== undefined || input.updatedAt !== undefined)) await save("meta", record, loaded ?? input);
+  else await save("meta", record);
   emit("measure.updated", { id: record.id });
   return record;
 }
 
-export async function deleteMeasure(id) {
-  await remove("meta", id);
+export async function deleteMeasure(id, loaded) {
+  await remove("meta", id, loaded);
   emit("measure.updated", { id });
 }

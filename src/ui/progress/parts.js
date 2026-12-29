@@ -1,6 +1,7 @@
 import { h } from "../views/shared.js";
 import { openOverlay } from "../components/overlay.js";
 import { presetRange, formatRange, isValidIso } from "../../progress/dates.js";
+import { beginFormGuard, endFormGuard, isConflictMessage, readRestoreId } from "../../core/db/revision.js";
 
 /** Like `replaceChildren`, but skips null, false and empty children instead of printing them. */
 export const setChildren = (node, ...children) =>
@@ -43,13 +44,20 @@ export function checkboxGroup(legend, options, selected = []) {
  * Overlay form in the same style as the app's form sheets. `submit` receives nothing and
  * reads its own controls. Errors stay visible inside the sheet and keep the input.
  */
-export function sheetForm(title, rows, submit, { saveLabel = "Save", onSaved } = {}) {
+export function sheetForm(title, rows, submit, { saveLabel = "Save", onSaved, reload } = {}) {
   const error = h("p", { role: "alert", className: "warning" });
+  const reloadBtn = h("button", { type: "button", className: "btn", textContent: "Load latest record", hidden: true });
   const save = h("button", { type: "submit", className: "btn btn--primary", textContent: saveLabel });
   const form = h("form", { className: "stack form-sheet", noValidate: true },
     h("div", { className: "stack form-sheet__fields" }, ...rows, error),
-    h("div", { className: "form-sheet__actions" }, save));
+    h("div", { className: "form-sheet__actions" }, reloadBtn, save));
+  const restoreReady = readRestoreId();
   const close = openOverlay(title, form, undefined, { kind: "form" });
+  reloadBtn.onclick = async () => {
+    close();
+    if (reload) await reload();
+    else await onSaved?.();
+  };
   // Start typing straight away: the first text field gets focus instead of the close button.
   form.querySelector(".form-sheet__fields :is(input:not([type]), input[type=text], input[type=search], textarea)")?.focus({ preventScroll: true });
   form.onsubmit = async (event) => {
@@ -58,15 +66,20 @@ export function sheetForm(title, rows, submit, { saveLabel = "Save", onSaved } =
     save.classList.add("is-loading");
     save.setAttribute("aria-busy", "true");
     error.textContent = "";
+    reloadBtn.hidden = true;
+    beginFormGuard(await restoreReady);
     try {
       const result = await submit();
       close();
       await onSaved?.(result);
     } catch (e) {
       error.textContent = e.message;
+      reloadBtn.hidden = !isConflictMessage(e.message);
       save.disabled = false;
       save.classList.remove("is-loading");
       save.removeAttribute("aria-busy");
+    } finally {
+      endFormGuard();
     }
   };
   return close;

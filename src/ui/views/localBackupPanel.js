@@ -7,12 +7,13 @@ import { rememberBackupPassword } from "../../core/backup/session.js";
 import { exportBackup, restore, currentSummary, hasUserRecords, summarizeData } from "../../core/backup/backup.js";
 import { reviewRestore } from "../restoreReview.js";
 import { bindLive } from "../../core/live.js";
+import { readRestoreId, withFormGuard } from "../../core/db/revision.js";
 
 export function localBackupPanel(status) {
   const host = h("div", { className: "stack", "data-settings-section": "local-backup" });
 
   const draw = async () => {
-    const [rows, policy] = await Promise.all([listLocalBackups(), readLocalPolicy()]);
+    const [rows, policy, restoreId] = await Promise.all([listLocalBackups(), readLocalPolicy(), readRestoreId()]);
     const latest = rows[0];
     const age = backupAgeDays(latest?.createdAt);
     const stale = age == null || age >= policy.staleDays;
@@ -29,9 +30,11 @@ export function localBackupPanel(status) {
       h("label", { className: "row" }, enabled, h("span", { textContent: "Make a local backup while the app is open, if this session knows the password" })),
       every, staleDays,
       h("button", { type: "button", className: "btn", textContent: "Save local backup settings", onclick: async () => {
-        await writeLocalPolicy({ enabled: enabled.checked, everyDays: Number(every.value), staleDays: Number(staleDays.value) });
-        toast("Local backup settings saved.");
-        await draw();
+        try {
+          await withFormGuard(restoreId, () => writeLocalPolicy({ enabled: enabled.checked, everyDays: Number(every.value), staleDays: Number(staleDays.value) }, policy));
+          toast("Local backup settings saved.");
+          await draw();
+        } catch (e) { status.textContent = e.message; }
       } }),
       h("button", { type: "button", className: "btn btn--primary", textContent: "Create local backup", onclick: async () => {
         try {

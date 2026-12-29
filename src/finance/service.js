@@ -1,6 +1,7 @@
 import { run } from "../core/db/client.js";
 import { parseAmount, BASE_CURRENCY, isCurrency, isKnownCurrency } from "./money.js";
 import { emit } from "../core/events.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 
 const READ = ["savings_goals", "savings_allocations", "budgets", "debts", "debt_entries", "categories", "accounts", "operations", "ledger_transactions"];
 const ALL = [...READ, "audit_log"];
@@ -79,7 +80,7 @@ export async function openAccount(id, { name, amount, opening, currency = BASE_C
   const amountMinor = raw ? parseAmount(raw) : 0;
   try {
     await run(ALL, "readwrite", (tx) => {
-      tx.objectStore("accounts").add({ id, name: name.trim(), currency: BASE_CURRENCY, type, archived: false, createdAt: now() });
+      tx.objectStore("accounts").add({ id, name: name.trim(), currency: BASE_CURRENCY, type, archived: false, createdAt: now(), updatedAt: now() });
       write(tx, id, "opening_cash", [{ accountId: id, amountMinor, currency: BASE_CURRENCY }]);
     });
   } catch (error) {
@@ -88,35 +89,40 @@ export async function openAccount(id, { name, amount, opening, currency = BASE_C
   emit("finance.account.updated", { id });
 }
 
-export async function updateAccount(id, { name, type }) {
+export async function updateAccount(id, { name, type, updatedAt }) {
   if (!name?.trim()) throw new Error("Enter an account name.");
   const allowed = new Set(["checking", "savings", "cash", "card"]);
   if (type && !allowed.has(type)) throw new Error("Choose a valid account type.");
   await run(["accounts"], "readwrite", (tx, done, fail) => {
     tx.objectStore("accounts").get(id).onsuccess = (e) => {
-      const account = e.target.result;
-      if (!account) return fail(new Error("Account not found."));
-      tx.objectStore("accounts").put({ ...account, name: name.trim(), type: type || account.type || "checking" });
+      try {
+        const account = e.target.result;
+        if (!account) return fail(new Error("Account not found."));
+        if (updatedAt !== undefined) assertCurrent(account, updatedAt, "account");
+        tx.objectStore("accounts").put(stamp({ ...account, name: name.trim(), type: type || account.type || "checking" }));
+      } catch (error) { fail(error); }
     };
   });
   emit("finance.account.updated", { id });
 }
 
-export async function archiveAccount(id, archived = true) {
+export async function archiveAccount(id, archived = true, loaded) {
   await run(["accounts", "ledger_transactions"], "readwrite", (tx, done, fail) => {
     tx.objectStore("accounts").getAll().onsuccess = (e) => {
       const accounts = e.target.result || [];
       const account = accounts.find((a) => a.id === id);
       if (!account) return fail(new Error("Account not found."));
+      try { if (loaded !== undefined) assertCurrent(account, loaded, "account"); }
+      catch (error) { return fail(error); }
       if (!archived) {
-        tx.objectStore("accounts").put({ ...account, archived });
+        tx.objectStore("accounts").put(stamp({ ...account, archived }));
         return;
       }
       tx.objectStore("ledger_transactions").getAll().onsuccess = (led) => {
         const open = accounts.filter((a) => !a.archived && a.id !== id);
         if (!open.length && account.currency === BASE_CURRENCY) return fail(new Error("Keep at least one active EUR account."));
         if (balance(led.target.result || [], id) !== 0n) return fail(new Error("Move or adjust the remaining balance to zero before archiving this account."));
-        tx.objectStore("accounts").put({ ...account, archived });
+        tx.objectStore("accounts").put(stamp({ ...account, archived }));
       };
     };
   });
@@ -254,7 +260,7 @@ export async function openDebt(id, { name, direction, amount, currency = BASE_CU
   if (!isCurrency(currency)) throw new Error("New debts use EUR only.");
   try {
     await run(ALL, "readwrite", (tx) => {
-      tx.objectStore("debts").add({ id, name: name.trim(), direction, currency: BASE_CURRENCY, archived: false, createdAt: now() });
+      tx.objectStore("debts").add({ id, name: name.trim(), direction, currency: BASE_CURRENCY, archived: false, createdAt: now(), updatedAt: now() });
       write(tx, id, "opening_debt", []);
       addDebtEntry(tx, id, id, value, BASE_CURRENCY);
     });
@@ -264,29 +270,34 @@ export async function openDebt(id, { name, direction, amount, currency = BASE_CU
   emit("finance.debt.updated", { id });
 }
 
-export async function updateDebt(id, { name }) {
+export async function updateDebt(id, { name, updatedAt }) {
   if (!name?.trim()) throw new Error("Enter a debt name.");
   await run(["debts"], "readwrite", (tx, done, fail) => {
     tx.objectStore("debts").get(id).onsuccess = (e) => {
-      if (!e.target.result) return fail(new Error("Debt not found."));
-      tx.objectStore("debts").put({ ...e.target.result, name: name.trim() });
+      try {
+        if (!e.target.result) return fail(new Error("Debt not found."));
+        if (updatedAt !== undefined) assertCurrent(e.target.result, updatedAt, "debt");
+        tx.objectStore("debts").put(stamp({ ...e.target.result, name: name.trim() }));
+      } catch (error) { fail(error); }
     };
   });
   emit("finance.debt.updated", { id });
 }
 
-export async function archiveDebt(id, archived = true) {
+export async function archiveDebt(id, archived = true, loaded) {
   await run(["debts", "debt_entries"], "readwrite", (tx, done, fail) => {
     tx.objectStore("debts").get(id).onsuccess = (e) => {
       const debt = e.target.result;
       if (!debt) return fail(new Error("Debt not found."));
+      try { if (loaded !== undefined) assertCurrent(debt, loaded, "debt"); }
+      catch (error) { return fail(error); }
       if (!archived) {
-        tx.objectStore("debts").put({ ...debt, archived });
+        tx.objectStore("debts").put(stamp({ ...debt, archived }));
         return;
       }
       tx.objectStore("debt_entries").getAll().onsuccess = (rows) => {
         if (remaining(rows.target.result || [], id) > 0n) return fail(new Error("Settle the remaining balance before archiving this debt."));
-        tx.objectStore("debts").put({ ...debt, archived });
+        tx.objectStore("debts").put(stamp({ ...debt, archived }));
       };
     };
   });
@@ -407,7 +418,7 @@ export async function addGoal(id, { name, amount, kind = "goal", currency = BASE
   if (!isCurrency(currency)) throw new Error("New savings goals use EUR only.");
   try {
     await run(["savings_goals"], "readwrite", (tx) => {
-      tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency: BASE_CURRENCY, targetMinor, archived: false, createdAt: now() });
+      tx.objectStore("savings_goals").add({ id, name: name.trim(), kind, currency: BASE_CURRENCY, targetMinor, archived: false, createdAt: now(), updatedAt: now() });
     });
   } catch (error) {
     failWrite(error, "This savings goal already exists.");
@@ -415,25 +426,31 @@ export async function addGoal(id, { name, amount, kind = "goal", currency = BASE
   emit("goal.updated", { id });
 }
 
-export async function updateGoal(id, { name, amount, kind }) {
+export async function updateGoal(id, { name, amount, kind, updatedAt }) {
   if (!name?.trim()) throw new Error("Enter a goal name.");
   await run(["savings_goals"], "readwrite", (tx, done, fail) => {
     tx.objectStore("savings_goals").get(id).onsuccess = (e) => {
-      const goal = e.target.result;
-      if (!goal) return fail(new Error("Goal not found."));
-      const nextKind = kind || goal.kind;
-      const targetMinor = nextKind === "general" ? 0 : (amount ? parsePositive(amount) : goal.targetMinor);
-      tx.objectStore("savings_goals").put({ ...goal, name: name.trim(), kind: nextKind, targetMinor });
+      try {
+        const goal = e.target.result;
+        if (!goal) return fail(new Error("Goal not found."));
+        if (updatedAt !== undefined) assertCurrent(goal, updatedAt, "savings goal");
+        const nextKind = kind || goal.kind;
+        const targetMinor = nextKind === "general" ? 0 : (amount ? parsePositive(amount) : goal.targetMinor);
+        tx.objectStore("savings_goals").put(stamp({ ...goal, name: name.trim(), kind: nextKind, targetMinor }));
+      } catch (error) { fail(error); }
     };
   });
   emit("goal.updated", { id });
 }
 
-export async function archiveGoal(id, archived = true) {
+export async function archiveGoal(id, archived = true, loaded) {
   await run(["savings_goals"], "readwrite", (tx, done, fail) => {
     tx.objectStore("savings_goals").get(id).onsuccess = (e) => {
-      if (!e.target.result) return fail(new Error("Goal not found."));
-      tx.objectStore("savings_goals").put({ ...e.target.result, archived });
+      try {
+        if (!e.target.result) return fail(new Error("Goal not found."));
+        if (loaded !== undefined) assertCurrent(e.target.result, loaded, "savings goal");
+        tx.objectStore("savings_goals").put(stamp({ ...e.target.result, archived }));
+      } catch (error) { fail(error); }
     };
   });
   emit("goal.updated", { id });
@@ -481,7 +498,7 @@ export async function addBudget(id, { period, categoryId, amount, currency = BAS
         if (e.target.result.some((b) => !b.archived && b.period === period && b.categoryId === categoryId && b.currency === BASE_CURRENCY)) {
           return fail(new Error("That budget already exists."));
         }
-        store.add({ id, period, categoryId, currency: BASE_CURRENCY, amountMinor, archived: false, createdAt: now() });
+        store.add({ id, period, categoryId, currency: BASE_CURRENCY, amountMinor, archived: false, createdAt: now(), updatedAt: now() });
       };
     });
   } catch (error) {
@@ -490,22 +507,28 @@ export async function addBudget(id, { period, categoryId, amount, currency = BAS
   emit("finance.budget.updated", { id });
 }
 
-export async function updateBudget(id, { amount }) {
+export async function updateBudget(id, { amount, updatedAt }) {
   const amountMinor = parsePositive(amount);
   await run(["budgets"], "readwrite", (tx, done, fail) => {
     tx.objectStore("budgets").get(id).onsuccess = (e) => {
-      if (!e.target.result) return fail(new Error("Budget not found."));
-      tx.objectStore("budgets").put({ ...e.target.result, amountMinor });
+      try {
+        if (!e.target.result) return fail(new Error("Budget not found."));
+        if (updatedAt !== undefined) assertCurrent(e.target.result, updatedAt, "budget");
+        tx.objectStore("budgets").put(stamp({ ...e.target.result, amountMinor }));
+      } catch (error) { fail(error); }
     };
   });
   emit("finance.budget.updated", { id });
 }
 
-export async function archiveBudget(id, archived = true) {
+export async function archiveBudget(id, archived = true, loaded) {
   await run(["budgets"], "readwrite", (tx, done, fail) => {
     tx.objectStore("budgets").get(id).onsuccess = (e) => {
-      if (!e.target.result) return fail(new Error("Budget not found."));
-      tx.objectStore("budgets").put({ ...e.target.result, archived });
+      try {
+        if (!e.target.result) return fail(new Error("Budget not found."));
+        if (loaded !== undefined) assertCurrent(e.target.result, loaded, "budget");
+        tx.objectStore("budgets").put(stamp({ ...e.target.result, archived }));
+      } catch (error) { fail(error); }
     };
   });
   emit("finance.budget.updated", { id });

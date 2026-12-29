@@ -1,4 +1,6 @@
 import { all, save, remove } from "../health/records.js";
+import { run } from "../core/db/client.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 import { addDays, addMonths, weekday } from "../progress/dates.js";
 
@@ -18,7 +20,7 @@ function cleanTime(value, label) {
   return time;
 }
 
-export async function saveEvent(id, input) {
+export async function saveEvent(id, input, loaded) {
   const title = String(input.title || "").trim();
   if (!title) throw new Error("Enter a title.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date || "")) throw new Error("Choose a date.");
@@ -27,36 +29,58 @@ export async function saveEvent(id, input) {
   if (start && end && end < start) throw new Error("The end time must be after the start time.");
   const kind = KINDS.has(input.kind) ? input.kind : "personal";
   const repeat = REPEAT.has(input.repeat) ? input.repeat : "none";
-  const record = {
-    id: id || `event:${crypto.randomUUID()}`,
-    title,
-    notes: String(input.notes || "").trim(),
-    date: input.date,
-    start,
-    end,
-    kind,
-    repeat,
-    taskId: String(input.taskId || "").trim(),
-    goalId: String(input.goalId || "").trim(),
-    reminderId: String(input.reminderId || "").trim(),
-    cancelled: false,
-    createdAt: input.createdAt || now(),
-    updatedAt: now()
-  };
-  await save("meta", record);
+  const recordId = id || `event:${crypto.randomUUID()}`;
+  const editing = Boolean(id);
+  let record;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(recordId).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (editing) assertCurrent(current, loaded !== undefined ? loaded : ("updatedAt" in input ? input.updatedAt : undefined), "event");
+        else if (current) return fail(new Error("This event already exists."));
+        record = stamp({
+          updatedAt: current?.updatedAt,
+          id: recordId,
+          title,
+          notes: String(input.notes || "").trim(),
+          date: input.date,
+          start,
+          end,
+          kind,
+          repeat,
+          taskId: String(input.taskId || "").trim(),
+          goalId: String(input.goalId || "").trim(),
+          reminderId: String(input.reminderId || "").trim(),
+          cancelled: false,
+          createdAt: current?.createdAt || input.createdAt || now()
+        });
+        tx.objectStore("meta").put(record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("event.updated", { id: record.id });
   return record;
 }
 
-export async function cancelEvent(id) {
-  const current = (await all("meta")).find((row) => row.id === id);
-  if (!current) throw new Error("Event not found.");
-  await save("meta", { ...current, cancelled: true, updatedAt: now() });
+export async function cancelEvent(id, loaded) {
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, loaded, "event");
+        tx.objectStore("meta").put(stamp({ ...current, cancelled: true }));
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("event.updated", { id });
 }
 
-export async function deleteEvent(id) {
-  await remove("meta", id);
+export async function deleteEvent(id, loaded) {
+  await remove("meta", id, loaded);
   emit("event.updated", { id });
 }
 
@@ -86,7 +110,6 @@ export function occurrences(event, from, to) {
     return dates;
   }
   let cursor = event.date < from ? from : event.date;
-  // Walk day by day only across the requested window, which stays small for a month view.
   for (let day = cursor; day <= to; day = addDays(day, 1)) {
     if (event.repeat === "monthly") {
       const target = addMonths(event.date, monthsBetween(event.date, day));

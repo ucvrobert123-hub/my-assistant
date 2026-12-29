@@ -25,7 +25,7 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
       actions.push(button("Edit", () => {
         const name = input("name", "Person or debt name");
         name.value = debt.name;
-        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, d), refresh);
+        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, { ...d, updatedAt: debt.updatedAt || "" }), refresh);
       }));
       actions.push(button("Adjust debt", () => formSheet("Adjust debt",
         [input("amount", "Change (+ or -)"), input("reason", "Reason")], (id, d) => changeDebt(id, { ...d, debtId: debt.id }), refresh)));
@@ -33,7 +33,7 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
         [select("accountId", "Account", usable), input("amount", "Amount in EUR", "decimal")], (id, d) => changeDebt(id, { ...d, debtId: debt.id }), refresh)));
       if (left === 0n) actions.push(button("Archive", async () => {
         if (!(await confirmAction("Archive debt", "The settled debt stays in history and leaves the active list.", "Archive"))) return;
-        try { await archiveDebt(debt.id, true); toast("Debt archived."); await refresh(); }
+        try { await archiveDebt(debt.id, true, debt); toast("Debt archived."); await refresh(); }
         catch (err) { toast(err.message, "error"); }
       }));
     } else {
@@ -63,7 +63,7 @@ export function debtSection({ debts, debt_entries: entries, operations, accounts
       !historical ? h("button", { type: "button", className: "btn", hidden: true, "data-search-edit": `debt:${debt.id}`, onclick: () => {
         const name = input("name", "Person or debt name");
         name.value = debt.name;
-        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, d), refresh);
+        formSheet("Edit debt", [name], (_, d) => updateDebt(debt.id, { ...d, updatedAt: debt.updatedAt || "" }), refresh);
       } }) : null,
       h("summary", { className: "row" }, h("span", { textContent: `${debt.name} (${debt.direction === "payable" ? "I owe" : "owed to me"})` }), h("strong", { textContent: `${money(left)} left` })),
       h("div", { className: "stack" }, h("progress", { max: Number(principal) || 1, value: Number(paid), ariaLabel: "Repaid" }),

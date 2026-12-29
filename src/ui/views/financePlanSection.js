@@ -42,8 +42,8 @@ export function financePlanSection(data, refresh) {
       ),
       h("p", { className: "kpi-sub", textContent: "This estimate adds the plans to what Money already recorded. If a planned amount is already recorded as real income or spending, the estimate counts it twice. Plans are never posted as transactions." }),
       h("div", { className: "inline" }, button("Add planned income", () => addItem("income")), button("Add planned bill", () => addItem("bill"))),
-      ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh), item.id)),
-      ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh), item.id)),
+      ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id, item).then(refresh), item.id)),
+      ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id, item).then(refresh), item.id)),
       h("h3", { className: "section-heading", textContent: "Weekly budgets" }),
       h("p", { className: "kpi-sub", textContent: `Week of ${formatDay(week)}. A weekly budget does not replace the monthly category budget.` }),
       button("Add weekly budget", () => formSheet("Weekly budget", [
@@ -56,7 +56,7 @@ export function financePlanSection(data, refresh) {
         const over = used > BigInt(budget.amountMinor);
         return h("div", { className: "row" },
           h("span", { className: over ? "warning" : "kpi-sub", textContent: `${name}: ${money(used)} of ${money(budget.amountMinor)}${over ? ". Over this week's budget." : ""}` }),
-          button("Remove", () => deleteWeekBudget(budget.id).then(refresh)));
+          button("Remove", () => deleteWeekBudget(budget.id, budget).then(refresh)));
       }),
       h("h3", { className: "section-heading", textContent: "Emergency fund" }),
       goals.length
@@ -66,7 +66,7 @@ export function financePlanSection(data, refresh) {
             if (linked) pick.value = linked.id;
             return h("div", { className: "stack-xs" },
               pick,
-              button("Use as emergency fund", () => saveEmergencyFund(pick.value).then(() => { toast("Emergency fund linked."); return refresh(); })),
+              button("Use as emergency fund", () => saveEmergencyFund(pick.value, meta.find((row) => row.id === "plan:emergency") || { id: "plan:emergency", updatedAt: "" }).then(() => { toast("Emergency fund linked."); return refresh(); })),
               picture.emergency ? h("p", { className: "kpi-sub", textContent: `${picture.emergency.goal.name}: ${money(picture.emergency.saved)} of ${money(picture.emergency.target)}` }) : h("p", { className: "kpi-sub", textContent: "No emergency fund linked yet. The savings goal itself stays in Money." })
             );
           })()

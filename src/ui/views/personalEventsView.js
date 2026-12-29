@@ -35,7 +35,7 @@ export async function openEventForm(event, onSaved) {
     fields[8].value = event.goalId || "";
     fields[9].value = event.reminderId || "";
   }
-  formSheet(event ? "Edit event" : "Add event", fields, async (_, values) => saveEvent(event?.id || "", { ...values, createdAt: event?.createdAt }), onSaved);
+  formSheet(event ? "Edit event" : "Add event", fields, async (_, values) => saveEvent(event?.id || "", { ...values, createdAt: event?.createdAt, updatedAt: event?.updatedAt || "" }, event), onSaved);
 }
 
 export function personalEventsPanel() {
@@ -79,7 +79,7 @@ export function personalEventsPanel() {
             button("Edit", () => openEventForm(event, draw)),
             button("Cancel", async () => {
               if (!(await confirmAction("Cancel event", "The event stays in history as cancelled and leaves the calendar.", "Cancel event"))) return;
-              await cancelEvent(event.id);
+              await cancelEvent(event.id, event);
               toast("Event cancelled.");
               await draw();
             })

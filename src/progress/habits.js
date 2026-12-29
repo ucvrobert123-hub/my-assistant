@@ -1,5 +1,6 @@
 import { run } from "../core/db/client.js";
 import { putRecord, addRecord } from "../core/db/record.js";
+import { assertCurrent } from "../core/db/revision.js";
 import { readStores, cleanText, parseNumber, nowStamp, newId, friendly, emit } from "./store.js";
 import { addDays, localToday, requireIso, isValidIso } from "./dates.js";
 
@@ -86,7 +87,7 @@ export function buildHabit(input, existing = null, today = localToday()) {
     allowMultiple: input.allowMultiple === true || input.allowMultiple === "on" || input.allowMultiple === "true",
     reminderTime,
     createdAt: existing?.createdAt || stamp,
-    updatedAt: stamp
+    updatedAt: existing?.updatedAt && stamp <= existing.updatedAt ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : stamp
   };
 }
 
@@ -110,9 +111,8 @@ export async function saveHabit(input, existing = null) {
     tx.objectStore("habits").get(record.id).onsuccess = (got) => {
       const current = got.target.result;
       if (!current) return fail(new Error("Habit not found."));
-      if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
-        return fail(new Error("This habit was changed in another tab. Reload it and save again."));
-      }
+      try { assertCurrent(current, existing, "habit"); }
+      catch (error) { return fail(error); }
       const req = tx.objectStore("habit_completions").index("by_habitId").getAll(record.id);
       req.onerror = () => fail(req.error);
       req.onsuccess = () => {
@@ -156,7 +156,8 @@ export function nextStatus(habit, status, today = localToday()) {
     archivedOn = open ? open.from : today;
     close(addDays(archivedOn, -1));
   }
-  return { ...habit, status, pauses, archivedOn, updatedAt: nowStamp() };
+  const next = nowStamp();
+  return { ...habit, status, pauses, archivedOn, updatedAt: habit.updatedAt && next <= habit.updatedAt ? new Date(Date.parse(habit.updatedAt) + 1).toISOString() : next };
 }
 
 export async function setHabitStatus(habit, status) {
@@ -165,9 +166,8 @@ export async function setHabitStatus(habit, status) {
     tx.objectStore("habits").get(habit.id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Habit not found."));
-      if (habit.updatedAt && current.updatedAt && habit.updatedAt !== current.updatedAt) {
-        return fail(new Error("This habit was changed in another tab. Reload it and save again."));
-      }
+      try { assertCurrent(current, habit, "habit"); }
+      catch (error) { return fail(error); }
       record = nextStatus(current, status);
       putRecord(tx.objectStore("habits"), record);
     };
@@ -196,7 +196,7 @@ export function buildCompletion(habit, input, existing = null, today = localToda
     value,
     note: cleanText(input.note, 1000),
     createdAt: existing?.createdAt || stamp,
-    updatedAt: stamp
+    updatedAt: existing?.updatedAt && stamp <= existing.updatedAt ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : stamp
   };
 }
 
@@ -221,9 +221,8 @@ export async function updateCompletion(habit, existing, input) {
       store.get(existing.id).onsuccess = (e) => {
         const current = e.target.result;
         if (!current) return fail(new Error("Habit record not found."));
-        if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
-          return fail(new Error("This habit record was changed in another tab. Reload it and save again."));
-        }
+        try { assertCurrent(current, existing, "habit record"); }
+        catch (error) { return fail(error); }
         if (record.id !== existing.id) {
           store.delete(existing.id);
           addRecord(store, record);
@@ -238,7 +237,14 @@ export async function updateCompletion(habit, existing, input) {
 }
 
 export async function undoCompletion(completion) {
-  await run(["habit_completions"], "readwrite", (tx) => { tx.objectStore("habit_completions").delete(completion.id); });
+  await run(["habit_completions"], "readwrite", (tx, done, fail) => {
+    const store = tx.objectStore("habit_completions");
+    store.get(completion.id).onsuccess = (e) => {
+      try { assertCurrent(e.target.result, completion, "habit record"); }
+      catch (error) { fail(error); return; }
+      store.delete(completion.id);
+    };
+  });
   emit("progress.habit.completed", { id: completion.id, habitId: completion.habitId });
 }
 
@@ -248,27 +254,31 @@ export async function undoCompletion(completion) {
  */
 export async function deleteHabit(habit) {
   await run(["habits", "habit_completions", "journal_entries", "milestones"], "readwrite", (tx, done, fail) => {
-    const completions = tx.objectStore("habit_completions");
-    const req = completions.index("by_habitId").getAll(habit.id);
-    req.onerror = () => fail(req.error);
-    req.onsuccess = () => {
-      const rows = req.result || [];
-      for (const row of rows) completions.delete(row.id);
-      tx.objectStore("habits").delete(habit.id);
-      const entries = tx.objectStore("journal_entries");
-      entries.getAll().onsuccess = (e) => {
-        for (const entry of e.target.result || []) {
-          if (!(entry.links || []).some((l) => l.kind === "habit" && l.id === habit.id)) continue;
-          entries.put({ ...entry, links: entry.links.filter((l) => !(l.kind === "habit" && l.id === habit.id)), updatedAt: nowStamp() });
-        }
-      };
-      const milestones = tx.objectStore("milestones");
-      milestones.getAll().onsuccess = (e) => {
-        for (const m of e.target.result || []) {
-          if (m.source?.kind !== "habit" || m.source.id !== habit.id) continue;
-          const counted = rows.filter((r) => r.status === "done" && r.date >= (m.startDate || "")).length;
-          milestones.put({ ...m, source: null, currentValue: counted, updatedAt: nowStamp() });
-        }
+    tx.objectStore("habits").get(habit.id).onsuccess = (got) => {
+      try { assertCurrent(got.target.result, habit, "habit"); }
+      catch (error) { fail(error); return; }
+      const completions = tx.objectStore("habit_completions");
+      const req = completions.index("by_habitId").getAll(habit.id);
+      req.onerror = () => fail(req.error);
+      req.onsuccess = () => {
+        const rows = req.result || [];
+        for (const row of rows) completions.delete(row.id);
+        tx.objectStore("habits").delete(habit.id);
+        const entries = tx.objectStore("journal_entries");
+        entries.getAll().onsuccess = (e) => {
+          for (const entry of e.target.result || []) {
+            if (!(entry.links || []).some((l) => l.kind === "habit" && l.id === habit.id)) continue;
+            entries.put({ ...entry, links: entry.links.filter((l) => !(l.kind === "habit" && l.id === habit.id)), updatedAt: nowStamp() });
+          }
+        };
+        const milestones = tx.objectStore("milestones");
+        milestones.getAll().onsuccess = (e) => {
+          for (const m of e.target.result || []) {
+            if (m.source?.kind !== "habit" || m.source.id !== habit.id) continue;
+            const counted = rows.filter((r) => r.status === "done" && r.date >= (m.startDate || "")).length;
+            milestones.put({ ...m, source: null, currentValue: counted, updatedAt: nowStamp() });
+          }
+        };
       };
     };
   });

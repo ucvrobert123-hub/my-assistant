@@ -1,4 +1,6 @@
-import { all, save, remove } from "../health/records.js";
+import { all, save, remove, add } from "../health/records.js";
+import { run } from "../core/db/client.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 
 const now = () => new Date().toISOString();
@@ -15,37 +17,54 @@ export const TEMPLATES = {
 export async function ensureDefaultList() {
   const lists = await all("shopping_lists");
   if (!lists.some((l) => l.id === DEFAULT_LIST_ID)) {
-    await save("shopping_lists", { id: DEFAULT_LIST_ID, name: "Shopping list", archived: false, createdAt: now() });
+    try {
+      await add("shopping_lists", { id: DEFAULT_LIST_ID, name: "Shopping list", archived: false, createdAt: now() });
+    } catch { /* another tab created it */ }
   }
-  const items = await all("shopping_items");
-  for (const item of items) {
-    if (!item.listId) await save("shopping_items", { ...item, listId: DEFAULT_LIST_ID });
-  }
+  await run(["shopping_items"], "readwrite", (tx) => {
+    tx.objectStore("shopping_items").getAll().onsuccess = (e) => {
+      for (const item of e.target.result || []) {
+        if (!item.listId) tx.objectStore("shopping_items").put({ ...item, listId: DEFAULT_LIST_ID });
+      }
+    };
+  });
   return (await all("shopping_lists")).find((l) => l.id === DEFAULT_LIST_ID);
 }
 
 export async function createList(id, { name }) {
   const title = String(name || "").trim();
   if (!title) throw new Error("Enter a list name.");
-  const record = { id, name: title, archived: false, createdAt: now() };
-  await save("shopping_lists", record);
+  const record = await add("shopping_lists", { id, name: title, archived: false, createdAt: now() });
   emit("shopping.list.created", { id, name: title });
   return record;
 }
 
-export async function renameList(id, name) {
-  const list = (await all("shopping_lists")).find((l) => l.id === id);
-  if (!list) throw new Error("List not found.");
+async function writeList(id, loaded, change) {
+  let next;
+  await run(["shopping_lists"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("shopping_lists").get(id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, loaded, "shopping list");
+        next = stamp(change(current));
+        tx.objectStore("shopping_lists").put(next);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
+  return next;
+}
+
+export async function renameList(id, name, loaded) {
   const title = String(name || "").trim();
   if (!title) throw new Error("Enter a list name.");
-  await save("shopping_lists", { ...list, name: title });
+  await writeList(id, loaded, (list) => ({ ...list, name: title }));
   emit("shopping.list.updated", { id });
 }
 
-export async function archiveList(id, archived = true) {
-  const list = (await all("shopping_lists")).find((l) => l.id === id);
-  if (!list) throw new Error("List not found.");
-  await save("shopping_lists", { ...list, archived });
+export async function archiveList(id, archived = true, loaded) {
+  await writeList(id, loaded, (list) => ({ ...list, archived }));
   emit("shopping.list.updated", { id });
 }
 
@@ -54,10 +73,10 @@ export async function duplicateList(id) {
   const list = (await all("shopping_lists")).find((l) => l.id === id);
   if (!list) throw new Error("List not found.");
   const copyId = crypto.randomUUID();
-  await save("shopping_lists", { id: copyId, name: `${list.name} copy`, archived: false, createdAt: now() });
+  await add("shopping_lists", { id: copyId, name: `${list.name} copy`, archived: false, createdAt: now() });
   const items = (await all("shopping_items")).filter((i) => (i.listId || DEFAULT_LIST_ID) === id && !i.linkedTransactionId);
   for (const item of items) {
-    await save("shopping_items", { ...item, id: crypto.randomUUID(), listId: copyId, purchased: false, linkedTransactionId: null });
+    await add("shopping_items", { ...item, id: crypto.randomUUID(), listId: copyId, purchased: false, linkedTransactionId: null });
   }
   emit("shopping.list.created", { id: copyId });
   return copyId;
@@ -73,33 +92,52 @@ export async function addItem(id, input) {
     quantity: String(input.quantity || "").trim(),
     unit: String(input.unit || "").trim(),
     notes: String(input.notes || "").trim(),
-    priceMinor: null, purchased: false, linkedTransactionId: null, sort: Date.now()
+    priceMinor: null, purchased: false, linkedTransactionId: null, sort: Date.now(),
+    createdAt: now(), updatedAt: now()
   };
-  await save("shopping_items", record);
-  await save("meta", { id: `shop_tpl:${record.name.toLowerCase()}`, name: record.name, category: record.category, quantity: record.quantity });
+  const stored = await add("shopping_items", record);
+  await save("meta", { id: `shop_tpl:${record.name.toLowerCase()}`, name: record.name, category: record.category, quantity: record.quantity, updatedAt: now() });
   emit("shopping.item.created", { id, listId: record.listId });
-  return record;
+  return stored;
 }
 
-export async function updateItem(id, input) {
-  const item = (await all("shopping_items")).find((i) => i.id === id);
-  if (!item) throw new Error("Item not found.");
-  const next = { ...item, ...input, id, name: String(input.name ?? item.name).trim() };
-  if (!next.name) throw new Error("Enter an item name.");
-  await save("shopping_items", next);
+export async function updateItem(id, input, loaded) {
+  let next;
+  await run(["shopping_items"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("shopping_items").get(id).onsuccess = (e) => {
+      try {
+        const item = e.target.result;
+        assertCurrent(item, loaded !== undefined ? loaded : ("updatedAt" in input ? input : undefined), "shopping item");
+        const { updatedAt: _stamp, ...fields } = input;
+        next = stamp({ ...item, ...fields, id, name: String(input.name ?? item.name).trim() });
+        if (!next.name) return fail(new Error("Enter an item name."));
+        tx.objectStore("shopping_items").put(next);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("shopping.item.updated", { id });
   return next;
 }
 
-export async function setPurchased(id, purchased) {
-  const item = (await all("shopping_items")).find((i) => i.id === id);
-  if (!item) throw new Error("Item not found.");
-  await save("shopping_items", { ...item, purchased, updatedAt: new Date().toISOString() });
+export async function setPurchased(id, purchased, loaded) {
+  await run(["shopping_items"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("shopping_items").get(id).onsuccess = (e) => {
+      try {
+        const item = e.target.result;
+        assertCurrent(item, loaded, "shopping item");
+        tx.objectStore("shopping_items").put(stamp({ ...item, purchased }));
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit(purchased ? "shopping.item.purchased" : "shopping.item.updated", { id });
 }
 
-export async function removeItem(id) {
-  await remove("shopping_items", id);
+export async function removeItem(id, loaded) {
+  await remove("shopping_items", id, loaded);
   emit("shopping.item.deleted", { id });
 }
 

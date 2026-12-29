@@ -1,5 +1,6 @@
-import { all, save, remove } from "../health/records.js";
+import { all } from "../health/records.js";
 import { run } from "../core/db/client.js";
+import { assertCurrent, stamp } from "../core/db/revision.js";
 import { emit } from "../core/events.js";
 import { addDays, addMonths, weekday, isValidIso } from "../progress/dates.js";
 import { todayIso } from "../core/locale.js";
@@ -44,7 +45,7 @@ export async function createTask(id, input) {
     ...(recurrence !== "none" && { recurrence }),
     completed: false, createdAt: now(), updatedAt: now()
   };
-  await save("tasks", record);
+  await run(["tasks"], "readwrite", (tx) => { tx.objectStore("tasks").add(record); });
   emit("task.created", { id, title });
   return record;
 }
@@ -55,11 +56,12 @@ export async function updateTask(id, input) {
     tx.objectStore("tasks").get(id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Task not found."));
-      if (input.updatedAt && current.updatedAt && input.updatedAt !== current.updatedAt) {
-        return fail(new Error("This task was changed in another tab. Reload it and save again."));
-      }
+      try {
+        if ("updatedAt" in input) assertCurrent(current, input.updatedAt ?? "", "task");
+        else if (!current) return fail(new Error("Task not found."));
+      } catch (error) { return fail(error); }
       const { updatedAt: _stamp, ...fields } = input;
-      next = { ...current, ...fields, id, title: String(input.title ?? current.title).trim(), updatedAt: now() };
+      next = stamp({ ...current, ...fields, id, title: String(input.title ?? current.title).trim() });
       if (!next.title) return fail(new Error("Enter a task title."));
       if (next.dueDate && !isValidIso(next.dueDate)) return fail(new Error("Choose a valid due date."));
       if ("recurrence" in input) {
@@ -87,18 +89,18 @@ export async function completeTask(id, completed = true) {
     store.get(id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Task not found."));
-      const stamp = now();
+      const at = stamp(current).updatedAt;
       if (completed && current.recurrence && current.recurrence !== "none" && !current.completed) {
         const base = current.dueDate || todayIso();
         const copyId = `${id}@${base}`;
         store.get(copyId).onsuccess = (copyReq) => {
           if (copyReq.target.result) return fail(new Error("This task was already completed in another tab."));
-          const copy = { ...current, id: copyId, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
+          const copy = { ...current, id: copyId, recurringFrom: id, completed: true, completedAt: at, updatedAt: at };
           delete copy.recurrence;
           const today = todayIso();
           let due = nextTaskDate(base, current.recurrence);
           while (due && due <= today) due = nextTaskDate(due, current.recurrence);
-          const advanced = { ...current, dueDate: due, updatedAt: stamp };
+          const advanced = { ...current, dueDate: due, updatedAt: at };
           store.put(copy);
           store.put(advanced);
           result = advanced;
@@ -106,7 +108,7 @@ export async function completeTask(id, completed = true) {
         };
         return;
       }
-      result = { ...current, completed, completedAt: completed ? stamp : "", updatedAt: stamp };
+      result = { ...current, completed, completedAt: completed ? at : "", updatedAt: at };
       store.put(result);
     };
   });
@@ -115,14 +117,18 @@ export async function completeTask(id, completed = true) {
 }
 
 /** Moves a task to another day without changing anything else. */
-export async function moveTask(id, dueDate) {
+export async function moveTask(id, dueDate, loaded) {
   if (dueDate && !isValidIso(dueDate)) throw new Error("Choose a valid due date.");
-  return updateTask(id, { dueDate });
+  return updateTask(id, loaded === undefined ? { dueDate } : { dueDate, updatedAt: loaded?.updatedAt || "" });
 }
 
-export async function deleteTask(id) {
-  await run(["tasks", "meta"], "readwrite", (tx) => {
-    tx.objectStore("tasks").delete(id);
+export async function deleteTask(id, loaded) {
+  await run(["tasks", "meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("tasks").get(id).onsuccess = (e) => {
+      try { if (loaded !== undefined) assertCurrent(e.target.result, loaded, "task"); }
+      catch (error) { fail(error); return; }
+      tx.objectStore("tasks").delete(id);
+    };
     tx.objectStore("meta").getAll().onsuccess = (e) => {
       for (const row of e.target.result || []) {
         if (typeof row.id === "string" && row.id.startsWith("event:") && row.taskId === id) {
@@ -141,14 +147,32 @@ export async function saveRoutine(id, input) {
   if (!name) throw new Error("Enter a routine name.");
   const items = String(input.items || "").split("\n").map((x) => x.trim()).filter(Boolean);
   const recordId = String(id).startsWith("routine:") ? id : `routine:${id}`;
-  const current = (await listRoutines()).find((r) => r.id === recordId);
-  const record = { id: recordId, name, items, createdAt: current?.createdAt || now(), updatedAt: now() };
-  await save("meta", record);
+  let record;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(recordId).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (!current && "updatedAt" in input) throw new Error("This routine is no longer stored. Reload it and save again.");
+        if (current && !("updatedAt" in input) && !input.loaded) throw new Error("This routine already exists.");
+        if (current) assertCurrent(current, input.loaded ?? input.updatedAt ?? "", "routine");
+        record = stamp({ id: recordId, name, items, createdAt: current?.createdAt || now(), updatedAt: current?.updatedAt });
+        tx.objectStore("meta").put(record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("routine.saved", { id: record.id });
   return record;
 }
 
-export async function deleteRoutine(id) {
-  await remove("meta", id);
+export async function deleteRoutine(id, loaded) {
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get(id).onsuccess = (e) => {
+      try { if (loaded !== undefined) assertCurrent(e.target.result, loaded, "routine"); }
+      catch (error) { fail(error); return; }
+      tx.objectStore("meta").delete(id);
+    };
+  });
   emit("routine.deleted", { id });
 }

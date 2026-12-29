@@ -1,4 +1,6 @@
 import { all, save } from "../../health/records.js";
+import { run } from "../db/client.js";
+import { assertCurrent, stamp } from "../db/revision.js";
 import { listLocalBackups, saveLocalBackup } from "./localArchive.js";
 import { recallBackupPassword } from "./session.js";
 
@@ -10,14 +12,30 @@ export async function readLocalPolicy() {
     enabled: row?.enabled === true,
     everyDays: [1, 3, 7].includes(row?.everyDays) ? row.everyDays : DEFAULTS.everyDays,
     staleDays: [3, 7, 14, 30].includes(row?.staleDays) ? row.staleDays : DEFAULTS.staleDays,
-    keep: Number.isInteger(row?.keep) && row.keep >= 0 ? row.keep : 0
+    keep: Number.isInteger(row?.keep) && row.keep >= 0 ? row.keep : 0,
+    updatedAt: row?.updatedAt || ""
   };
 }
 
-export async function writeLocalPolicy(patch) {
-  const current = await readLocalPolicy();
-  const next = { ...current, ...patch };
-  await save("meta", { id: "backup:local", ...next, updatedAt: new Date().toISOString() });
+export async function writeLocalPolicy(patch, loaded) {
+  let next;
+  await run(["meta"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("meta").get("backup:local").onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (!current && loaded?.updatedAt) throw new Error("This setting is no longer stored. Reload it and save again.");
+        if (current && loaded !== undefined) assertCurrent(current, loaded, "setting");
+        const base = {
+          enabled: current?.enabled === true,
+          everyDays: [1, 3, 7].includes(current?.everyDays) ? current.everyDays : DEFAULTS.everyDays,
+          staleDays: [3, 7, 14, 30].includes(current?.staleDays) ? current.staleDays : DEFAULTS.staleDays,
+          keep: Number.isInteger(current?.keep) && current.keep >= 0 ? current.keep : 0
+        };
+        next = stamp({ id: "backup:local", ...base, ...patch, updatedAt: current?.updatedAt });
+        tx.objectStore("meta").put(next);
+      } catch (error) { fail(error); }
+    };
+  });
   return next;
 }
 

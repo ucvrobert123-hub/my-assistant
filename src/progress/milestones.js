@@ -1,5 +1,6 @@
 import { run } from "../core/db/client.js";
 import { putRecord } from "../core/db/record.js";
+import { assertCurrent } from "../core/db/revision.js";
 import { parseAmount, formatAmount } from "../finance/money.js";
 import { readStores, cleanText, parseNumber, clampImportance, nowStamp, newId, emit } from "./store.js";
 import { localToday, requireIso, isValidIso, daysBetween } from "./dates.js";
@@ -79,7 +80,7 @@ export function buildMilestone(input, existing = null, today = localToday()) {
     category,
     customCategory: category === "custom" ? cleanText(input.customCategory, 60) : "",
     createdAt: existing?.createdAt || stamp,
-    updatedAt: stamp,
+    updatedAt: existing?.updatedAt && stamp <= existing.updatedAt ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : stamp,
     startDate,
     targetDate,
     completedDate,
@@ -104,7 +105,24 @@ export async function loadMilestones() {
 
 export async function saveMilestone(input, existing = null) {
   const record = buildMilestone(input, existing);
-  await run(["milestones"], "readwrite", (tx) => { putRecord(tx.objectStore("milestones"), record); });
+  await run(["milestones"], "readwrite", (tx, done, fail) => {
+    const store = tx.objectStore("milestones");
+    if (!existing) {
+      store.get(record.id).onsuccess = (e) => {
+        if (e.target.result) return fail(new Error("This milestone already exists."));
+        putRecord(store, record);
+      };
+      return;
+    }
+    store.get(record.id).onsuccess = (e) => {
+      try {
+        assertCurrent(e.target.result, existing, "milestone");
+        putRecord(store, record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("progress.milestone.updated", { id: record.id });
   return record;
 }
@@ -125,12 +143,24 @@ export function withStatus(milestone, status, today = localToday(), completedDat
     : null;
   // Reached before the recorded start means it started no later than that day; keeps start ≤ completion.
   const startDate = date && milestone.startDate && date < milestone.startDate ? date : milestone.startDate;
-  return { ...milestone, status, startDate, completedDate: date, completedValue, updatedAt: nowStamp() };
+  const next = nowStamp();
+  return { ...milestone, status, startDate, completedDate: date, completedValue, updatedAt: milestone.updatedAt && next <= milestone.updatedAt ? new Date(Date.parse(milestone.updatedAt) + 1).toISOString() : next };
 }
 
 export async function setMilestoneStatus(milestone, status, completedDate = "", resolvedValue = null) {
-  const record = withStatus(milestone, status, localToday(), completedDate, resolvedValue);
-  await run(["milestones"], "readwrite", (tx) => { putRecord(tx.objectStore("milestones"), record); });
+  let record;
+  await run(["milestones"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("milestones").get(milestone.id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, milestone, "milestone");
+        record = withStatus(current, status, localToday(), completedDate, resolvedValue);
+        putRecord(tx.objectStore("milestones"), record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("progress.milestone.updated", { id: record.id });
   return record;
 }
@@ -140,22 +170,39 @@ export async function updateMilestoneValue(milestone, value) {
   if (milestone.kind !== "numeric" || milestone.source) throw new Error("This milestone reads its value from a linked record.");
   const currentValue = parseFigure(value, isMoney(milestone.unit), "the current value");
   if (currentValue == null) throw new Error("Enter the current value.");
-  const record = { ...milestone, currentValue, status: milestone.status === "planned" ? "in_progress" : milestone.status, updatedAt: nowStamp() };
-  await run(["milestones"], "readwrite", (tx) => { putRecord(tx.objectStore("milestones"), record); });
+  let record;
+  await run(["milestones"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("milestones").get(milestone.id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        assertCurrent(current, milestone, "milestone");
+        if (current.kind !== "numeric" || current.source) return fail(new Error("This milestone reads its value from a linked record."));
+        const next = nowStamp();
+        record = { ...current, currentValue, status: current.status === "planned" ? "in_progress" : current.status, updatedAt: current.updatedAt && next <= current.updatedAt ? new Date(Date.parse(current.updatedAt) + 1).toISOString() : next };
+        putRecord(tx.objectStore("milestones"), record);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
   emit("progress.milestone.updated", { id: record.id });
   return record;
 }
 
 /** Deletes a milestone and removes links to it from journal entries. */
 export async function deleteMilestone(milestone) {
-  await run(["milestones", "journal_entries"], "readwrite", (tx) => {
-    tx.objectStore("milestones").delete(milestone.id);
-    const entries = tx.objectStore("journal_entries");
-    entries.getAll().onsuccess = (e) => {
-      for (const entry of e.target.result || []) {
-        if (!(entry.links || []).some((l) => l.kind === "milestone" && l.id === milestone.id)) continue;
-        entries.put({ ...entry, links: entry.links.filter((l) => !(l.kind === "milestone" && l.id === milestone.id)), updatedAt: nowStamp() });
-      }
+  await run(["milestones", "journal_entries"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("milestones").get(milestone.id).onsuccess = (got) => {
+      try { assertCurrent(got.target.result, milestone, "milestone"); }
+      catch (error) { fail(error); return; }
+      tx.objectStore("milestones").delete(milestone.id);
+      const entries = tx.objectStore("journal_entries");
+      entries.getAll().onsuccess = (e) => {
+        for (const entry of e.target.result || []) {
+          if (!(entry.links || []).some((l) => l.kind === "milestone" && l.id === milestone.id)) continue;
+          entries.put({ ...entry, links: entry.links.filter((l) => !(l.kind === "milestone" && l.id === milestone.id)), updatedAt: nowStamp() });
+        }
+      };
     };
   });
   emit("progress.milestone.updated", { id: milestone.id });

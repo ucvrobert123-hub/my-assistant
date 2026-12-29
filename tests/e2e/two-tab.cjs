@@ -160,6 +160,122 @@ const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), d
   }, journalStamp.id);
   check("the newer journal title stays after the refused save", journalTitle === "Shared note A", journalTitle);
 
+  const shoppingStamp = await first.evaluate(async () => {
+    const shopping = await import("/src/shopping/lists.js");
+    const list = await shopping.createList("list:shared", { name: "Shared list" });
+    await shopping.addItem("item:shared", { listId: list.id, name: "Shared item", quantity: "1" });
+    const item = (await (await import("/src/health/records.js")).all("shopping_items")).find((row) => row.id === "item:shared");
+    return { list, item };
+  });
+  await first.evaluate(async (loaded) => {
+    const shopping = await import("/src/shopping/lists.js");
+    await shopping.renameList(loaded.list.id, "Shared list A", loaded.list);
+    await shopping.updateItem(loaded.item.id, { name: "Shared item A" }, loaded.item);
+  }, shoppingStamp);
+  const staleShop = await second.evaluate(async (loaded) => {
+    const shopping = await import("/src/shopping/lists.js");
+    const messages = [];
+    try { await shopping.renameList(loaded.list.id, "Shared list B", loaded.list); messages.push("list saved"); }
+    catch (error) { messages.push(error.message); }
+    try { await shopping.updateItem(loaded.item.id, { name: "Shared item B" }, loaded.item); messages.push("item saved"); }
+    catch (error) { messages.push(error.message); }
+    return messages.join(" | ");
+  }, shoppingStamp);
+  check("a stale shopping list and item save from the other tab are refused", /another tab/i.test(staleShop) && (staleShop.match(/another tab/gi) || []).length === 2, staleShop);
+  const shopNow = await first.evaluate(async () => {
+    const records = await import("/src/health/records.js");
+    return {
+      list: (await records.all("shopping_lists")).find((row) => row.id === "list:shared")?.name,
+      item: (await records.all("shopping_items")).find((row) => row.id === "item:shared")?.name
+    };
+  });
+  check("the newer shopping names stay after the refused saves", shopNow.list === "Shared list A" && shopNow.item === "Shared item A", JSON.stringify(shopNow));
+
+  const eventStamp = await first.evaluate(async () => {
+    const events = await import("/src/calendar/events.js");
+    return events.saveEvent("", { title: "Shared event", date: new Date().toLocaleDateString("en-CA"), kind: "personal", repeat: "none" });
+  });
+  await first.evaluate(async (event) => {
+    const events = await import("/src/calendar/events.js");
+    await events.saveEvent(event.id, { title: "Shared event A", date: event.date, kind: "personal", repeat: "none", updatedAt: event.updatedAt }, event);
+  }, eventStamp);
+  const staleEvent = await second.evaluate(async (event) => {
+    const events = await import("/src/calendar/events.js");
+    try {
+      await events.saveEvent(event.id, { title: "Shared event B", date: event.date, kind: "personal", repeat: "none", updatedAt: event.updatedAt }, event);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, eventStamp);
+  check("a stale event save from the other tab is refused", /another tab/i.test(staleEvent), staleEvent);
+
+  const goalStamp = await first.evaluate(async () => {
+    const goals = await import("/src/goals/personal.js");
+    return goals.savePersonalGoal("goal:shared", { name: "Shared goal" });
+  });
+  await first.evaluate(async (goal) => {
+    const goals = await import("/src/goals/personal.js");
+    await goals.savePersonalGoal(goal.id, { name: "Shared goal A" }, goal);
+  }, goalStamp);
+  const staleGoal = await second.evaluate(async (goal) => {
+    const goals = await import("/src/goals/personal.js");
+    try {
+      await goals.savePersonalGoal(goal.id, { name: "Shared goal B" }, goal);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, goalStamp);
+  check("a stale personal goal save from the other tab is refused", /another tab/i.test(staleGoal), staleGoal);
+
+  const milestoneStamp = await first.evaluate(async () => {
+    const milestones = await import("/src/progress/milestones.js");
+    return milestones.saveMilestone({ title: "Shared milestone" });
+  });
+  await first.evaluate(async (milestone) => {
+    const milestones = await import("/src/progress/milestones.js");
+    await milestones.saveMilestone({ title: "Shared milestone A" }, milestone);
+  }, milestoneStamp);
+  const staleMilestone = await second.evaluate(async (milestone) => {
+    const milestones = await import("/src/progress/milestones.js");
+    try {
+      await milestones.saveMilestone({ title: "Shared milestone B" }, milestone);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, milestoneStamp);
+  check("a stale milestone save from the other tab is refused", /another tab/i.test(staleMilestone), staleMilestone);
+
+  const heldBeforeRestore = await second.evaluate(async () => {
+    const tasks = await import("/src/tasks/tasks.js");
+    const revision = await import("/src/core/db/revision.js");
+    const task = (await tasks.listTasks()).find((row) => row.id === "task:shared");
+    return { updatedAt: task.updatedAt, restoreId: await revision.readRestoreId() };
+  });
+  await first.evaluate(async () => {
+    const backup = await import("/src/core/backup/backup.js");
+    const built = await backup.buildBackup();
+    await backup.restore(built.data);
+  });
+  const staleAfterRestore = await second.evaluate(async (held) => {
+    const tasks = await import("/src/tasks/tasks.js");
+    const revision = await import("/src/core/db/revision.js");
+    try {
+      await revision.withFormGuard(held.restoreId, () => tasks.updateTask("task:shared", { title: "Restored stale", updatedAt: held.updatedAt }));
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, heldBeforeRestore);
+  check("a form held open before restore cannot save over restored data", /restored/i.test(staleAfterRestore), staleAfterRestore);
+  const restoredTitle = await first.evaluate(async () => {
+    const tasks = await import("/src/tasks/tasks.js");
+    return (await tasks.listTasks()).find((row) => row.id === "task:shared")?.title;
+  });
+  check("restore keeps the task title from the backup", restoredTitle === "Shared task A", restoredTitle);
+
   await first.goto(`${BASE}/index.html#/settings`);
   await second.goto(`${BASE}/index.html#/settings`);
   await first.waitForSelector("h1.view-title");

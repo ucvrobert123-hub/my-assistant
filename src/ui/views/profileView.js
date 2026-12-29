@@ -2,7 +2,7 @@ import { h } from "./shared.js";
 import { button, line, section } from "./kit.js";
 import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction, toast } from "../components/overlay.js";
-import { all, save, remove } from "../../health/records.js";
+import { all, save, remove, add } from "../../health/records.js";
 import { setTargets } from "../../health/nutrition.js";
 import { ACTIVITY, calculate } from "../../health/metabolism.js";
 import { emit } from "../../core/events.js";
@@ -68,8 +68,8 @@ export function normalizeDate(raw, todayIso = localTodayIso()) {
   return iso;
 }
 
-async function saveProfile(_, d) {
-  await save("meta", {
+async function saveProfile(_, d, loaded) {
+  const record = {
     id: "profile",
     age: parseDecimal(d.age, 13, 120, "Age"),
     height: parseDecimal(d.height, 100, 250, "Height in cm"),
@@ -78,11 +78,13 @@ async function saveProfile(_, d) {
     goal: d.goal,
     pace: d.goal === "maintain" ? 0 : parseDecimal(d.pace, 0.1, 2, "Weekly pace in kg"),
     desired: String(d.desired ?? "").trim() ? parseDecimal(d.desired, 30, 300, "Desired weight") : null
-  });
+  };
+  if (loaded) await save("meta", record, loaded);
+  else await add("meta", record);
   emit("health.profile.updated", { id: "profile" });
 }
 
-export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save, confirmOverwrite = confirmAction, todayIso } = {}) {
+export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save, addRecord = add, confirmOverwrite = confirmAction, todayIso, loaded = null } = {}) {
   const today = todayIso || localTodayIso();
   const date = normalizeDate(d?.date, today);
   const kg = parseDecimal(d?.kg, 30, 300, "Weight in kg");
@@ -91,25 +93,51 @@ export async function saveWeightRecord(_, d, { readAll = all, writeRecord = save
 
   const existingRecords = await readAll("meta");
   const existing = existingRecords.find((m) => m.id === id);
-  if (existing) {
+  if (loaded && loaded.id !== id && existing) {
     const ok = await confirmOverwrite(
       "Update measurement",
       `An entry already exists for ${date} (${existing.kg} kg). Replace with ${kg} kg?`,
       "Replace"
     );
-    if (!ok) {
-      throw new Error("Update cancelled.");
-    }
+    if (!ok) throw new Error("Update cancelled.");
+  } else if (!loaded && existing) {
+    const ok = await confirmOverwrite(
+      "Update measurement",
+      `An entry already exists for ${date} (${existing.kg} kg). Replace with ${kg} kg?`,
+      "Replace"
+    );
+    if (!ok) throw new Error("Update cancelled.");
   }
 
-  const record = { id, date, kg, waist };
-  await writeRecord("meta", record);
+  const record = { id, date, kg, waist, createdAt: (loaded && loaded.id === id ? loaded.createdAt : existing?.createdAt) || new Date().toISOString() };
+  if (loaded && loaded.id === id) await writeRecord("meta", record, loaded);
+  else if (loaded && loaded.id !== id) {
+    const { run } = await import("../../core/db/client.js");
+    const { assertCurrent, stamp } = await import("../../core/db/revision.js");
+    await run(["meta"], "readwrite", (tx, done, fail) => {
+      const store = tx.objectStore("meta");
+      store.get(loaded.id).onsuccess = (got) => {
+        try { assertCurrent(got.target.result, loaded, "weight record"); }
+        catch (error) { fail(error); return; }
+        store.get(id).onsuccess = (target) => {
+          try {
+            const current = target.target.result;
+            if (current) assertCurrent(current, existing || current, "weight record");
+            store.delete(loaded.id);
+            if (current) store.put(stamp({ ...record, createdAt: current.createdAt || record.createdAt }));
+            else store.add(stamp(record));
+          } catch (error) { fail(error); }
+        };
+      };
+    });
+  } else if (existing) await writeRecord("meta", record, existing);
+  else await addRecord("meta", record);
   emit("health.weight.updated", { id });
   return record;
 }
 
-async function saveWeight(_, d) {
-  return saveWeightRecord(_, d);
+async function saveWeight(_, d, loaded) {
+  return saveWeightRecord(_, d, { loaded });
 }
 
 function chart(weights) {
@@ -136,14 +164,14 @@ export const profileView = () => section(async (refresh) => {
       select("goal", "Goal", [["maintain", "Maintain"], ["lose", "Lose weight"], ["gain", "Gain weight"]]),
       input("pace", "Weekly pace (kg), for lose or gain", "decimal"), input("desired", "Desired weight (kg), optional", "decimal")];
     if (profile) fields.forEach((f) => { if (profile[f.name] != null) f.value = profile[f.name]; });
-    formSheet("Health profile", fields, saveProfile, refresh);
+    formSheet("Health profile", fields, (id, d) => saveProfile(id, d, profile), refresh);
   };
   const addWeight = (existing) => {
     const date = h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: existing?.date || localTodayIso() });
     const kg = input("kg", "Weight (kg)", "decimal");
     const waist = input("waist", "Waist (cm), optional", "decimal");
     if (existing) { kg.value = existing.kg; if (existing.waist) waist.value = existing.waist; }
-    formSheet(existing ? "Edit weight" : "Record weight", [date, kg, waist], saveWeight, refresh);
+    formSheet(existing ? "Edit weight" : "Record weight", [date, kg, waist], (id, d) => saveWeight(id, d, existing || null), refresh);
   };
   const parts = [button(profile ? "Edit profile" : "Set up profile", editProfile), button("Record weight", () => addWeight())];
   if (!weights.length) parts.push(h("p", { className: "empty-state", textContent: "No weight measurements yet. Record the first one to start the journey." }));
@@ -170,7 +198,7 @@ export const profileView = () => section(async (refresh) => {
           if (!(await confirmAction("Daily targets", "Your current calorie and macro targets will be replaced. You can edit them in Food.", "Use"))) return;
           try {
             const old = (await all("meta")).find((m) => m.id === "nutrition_targets");
-            await setTargets(null, { kcal: String(r.kcal), protein: String(r.protein), carbs: String(r.carbs), fat: String(r.fat), fiber: old?.fiber ? String(old.fiber / 100) : "" });
+            await setTargets(null, { kcal: String(r.kcal), protein: String(r.protein), carbs: String(r.carbs), fat: String(r.fat), fiber: old?.fiber ? String(old.fiber / 100) : "" }, old || { id: "nutrition_targets", updatedAt: "" });
             toast("Targets saved.");
           } catch (e) { toast(e.message, "error"); }
         }),
@@ -183,7 +211,7 @@ export const profileView = () => section(async (refresh) => {
   parts.push(h("h2", { className: "section-heading", textContent: "Weight history" }), ...[...weights].reverse().map((w) =>
     line(`${w.date}: ${w.kg} kg${w.waist ? `, waist ${w.waist} cm` : ""}`, h("button", { type: "button", className: "btn", textContent: "Edit", "data-search-edit": `weight:${w.id}`, onclick: () => addWeight(w) }), button("Delete", async () => {
       if (!(await confirmAction("Delete measurement", `Delete the entry from ${w.date}?`, "Delete"))) return;
-      try { await remove("meta", w.id); emit("health.weight.updated", { id: w.id }); await refresh(); } catch (e) { toast(e.message, "error"); }
+      try { await remove("meta", w.id, w); emit("health.weight.updated", { id: w.id }); await refresh(); } catch (e) { toast(e.message, "error"); }
     }))));
   return parts;
 });

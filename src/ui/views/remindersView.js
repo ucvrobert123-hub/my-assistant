@@ -37,14 +37,14 @@ export const remindersView = {
       const open = reminders.filter((r) => !r.completed).map((r) => reminderItem(r, today, time));
       const done = reminders.filter((r) => r.completed).reverse();
       const add = () => formSheet("Add reminder", fields(), createReminder, refresh);
-      const edit = (item) => formSheet("Edit reminder", fields(item.record), (id, d) => updateReminder(item.id, { ...d, updatedAt: item.record.updatedAt }), refresh);
+      const edit = (item) => formSheet("Edit reminder", fields(item.record), (id, d) => updateReminder(item.id, { ...d, updatedAt: item.record.updatedAt || "" }), refresh);
       const menu = (item) => openMenu(item.title, [
         ["Edit", () => edit(item)],
         ["Reschedule to tomorrow", async () => {
-          await rescheduleReminder(item.id, addDays(today, 1), item.time);
+          await rescheduleReminder(item.id, addDays(today, 1), item.time, item.record);
           toast("Reminder rescheduled.");
         }],
-        ["Delete", async () => { if (await confirmAction("Delete reminder", `Delete ${item.title}?`, "Delete")) { await deleteReminder(item.id); toast("Reminder deleted."); } }, "danger"]
+        ["Delete", async () => { if (await confirmAction("Delete reminder", `Delete ${item.title}?`, "Delete")) { await deleteReminder(item.id, item.record); toast("Reminder deleted."); } }, "danger"]
       ]);
       const row = (item) => {
         const node = agendaRow(item, today, { onOpen: edit, menu });
@@ -69,12 +69,12 @@ export const remindersView = {
             ...done.slice(0, 40).map((r) => h("div", { className: "row" },
               h("span", { textContent: r.title }),
               h("span", { className: "kpi-sub", textContent: [r.date, r.time].filter(Boolean).join(" · ") }),
-              h("button", { type: "button", className: "btn btn--small btn--danger", textContent: "Delete", ariaLabel: `Delete ${r.title}`, onclick: async () => { if (await confirmAction("Delete reminder", `Delete ${r.title}?`, "Delete")) { await deleteReminder(r.id); toast("Reminder deleted."); } } })))) : null
+              h("button", { type: "button", className: "btn btn--small btn--danger", textContent: "Delete", ariaLabel: `Delete ${r.title}`, onclick: async () => { if (await confirmAction("Delete reminder", `Delete ${r.title}?`, "Delete")) { await deleteReminder(r.id, r); toast("Reminder deleted."); } } })))) : null
         ].filter(Boolean)
       );
       const pending = takeSearchOpen(["reminder"]);
       const reminder = pending && reminders.find((r) => r.id === pending.id);
-      if (reminder) formSheet("Edit reminder", fields(reminder), (id, d) => updateReminder(reminder.id, { ...d, updatedAt: reminder.updatedAt }), refresh);
+      if (reminder) formSheet("Edit reminder", fields(reminder), (id, d) => updateReminder(reminder.id, { ...d, updatedAt: reminder.updatedAt || "" }), refresh);
     };
     refresh().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
     bindLive(body, refresh);

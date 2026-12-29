@@ -4,7 +4,6 @@ import { reviewRestore } from "../restoreReview.js";
 import { APP_VERSION } from "../../core/version.js";
 import { confirmAction, toast } from "../components/overlay.js";
 import { requestBrowserPermission } from "../../notifications/center.js";
-import { loadRules } from "../../rules/engine.js";
 import { all, save } from "../../health/records.js";
 import { LANGUAGE, LOCALE } from "../../core/locale.js";
 import { readThemePreference, setThemePreference } from "../../core/theme.js";
@@ -15,6 +14,7 @@ import { clearRecentSearches } from "../shell.js";
 import { localBackupPanel } from "./localBackupPanel.js";
 import { bindLive } from "../../core/live.js";
 import { PREFS_EVENT } from "../../core/prefs.js";
+import { readRestoreId, withFormGuard } from "../../core/db/revision.js";
 
 function personalizePanel() {
   const body = h("div", { className: "stack" });
@@ -67,6 +67,8 @@ export const settingsView = {
   render() {
     const status = h("p", { role: "status" });
     const backupNote = h("p", { className: "kpi-sub", textContent: "Checking last backup…" });
+    let rulesLoaded = null;
+    let rulesRestoreReady = readRestoreId();
     all("meta").then((meta) => {
       const last = meta.find((m) => m.id === "backup:last");
       backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}${last.encrypted ? " · password protected" : ""}.` : "No backup recorded on this device yet.";
@@ -135,7 +137,9 @@ export const settingsView = {
     const ruleHabit = h("input", { type: "checkbox", ariaLabel: "Habit reminders" });
     const ruleEvent = h("input", { type: "checkbox", ariaLabel: "Calendar event reminders" });
 
-    loadRules().then((rules) => {
+    const paintRules = (rules, row) => {
+      rulesLoaded = row || null;
+      rulesRestoreReady = readRestoreId();
       ruleReminder.checked = rules.reminderDue !== false;
       ruleBudget.checked = rules.budgetWarning !== false;
       ruleGoal.checked = rules.goalDeadline !== false;
@@ -143,6 +147,10 @@ export const settingsView = {
       ruleReview.checked = rules.weeklyReview !== false;
       ruleHabit.checked = rules.habitReminder !== false;
       ruleEvent.checked = rules.eventDue !== false;
+    };
+    all("meta").then((meta) => {
+      const row = meta.find((m) => m.id === "rules:config");
+      paintRules({ reminderDue: true, budgetWarning: true, goalDeadline: true, taskDue: true, weeklyReview: true, habitReminder: true, eventDue: true, ...(row || {}) }, row);
     }).catch((e) => { status.textContent = e.message; });
 
     const appearance = h("div", { className: "tab-bar" });
@@ -223,7 +231,8 @@ export const settingsView = {
         h("label", { className: "row" }, ruleHabit, h("span", { textContent: "Habit reminders at the time set on each habit" })),
         h("label", { className: "row" }, ruleEvent, h("span", { textContent: "Calendar events on the day" })),
         h("button", { type: "button", className: "btn", textContent: "Save rules", onclick: guard(async () => {
-          await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked, eventDue: ruleEvent.checked });
+          await withFormGuard(await rulesRestoreReady, () => save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked, eventDue: ruleEvent.checked }, rulesLoaded || { id: "rules:config", updatedAt: "" }));
+          rulesLoaded = (await all("meta")).find((row) => row.id === "rules:config") || rulesLoaded;
           const { emit } = await import("../../core/events.js");
           emit("rules.updated", { id: "rules:config" });
           toast("Rules saved.");
@@ -238,14 +247,9 @@ export const settingsView = {
         const last = meta.find((m) => m.id === "backup:last");
         backupNote.textContent = last?.exportedAt ? `Last export ${last.exportedAt.slice(0, 10)}${last.encrypted ? " · password protected" : ""}.` : "No backup recorded on this device yet.";
       }).catch((e) => { backupNote.textContent = e.message; });
-      loadRules().then((rules) => {
-        ruleReminder.checked = rules.reminderDue !== false;
-        ruleBudget.checked = rules.budgetWarning !== false;
-        ruleGoal.checked = rules.goalDeadline !== false;
-        ruleTask.checked = rules.taskDue !== false;
-        ruleReview.checked = rules.weeklyReview !== false;
-        ruleHabit.checked = rules.habitReminder !== false;
-        ruleEvent.checked = rules.eventDue !== false;
+      all("meta").then((meta) => {
+        const row = meta.find((m) => m.id === "rules:config");
+        paintRules({ reminderDue: true, budgetWarning: true, goalDeadline: true, taskDue: true, weeklyReview: true, habitReminder: true, eventDue: true, ...(row || {}) }, row);
       }).catch((e) => { status.textContent = e.message; });
       paintAppearance();
     };
