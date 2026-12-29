@@ -2,7 +2,7 @@ import { all } from "../health/records.js";
 import { run } from "../core/db/client.js";
 import { emit } from "../core/events.js";
 import { todayIso } from "../core/locale.js";
-import { addDays, addMonths } from "../progress/dates.js";
+import { addDays, addMonths, isValidIso } from "../progress/dates.js";
 
 const now = () => new Date().toISOString();
 const RECURRENCE = new Set(["none", "daily", "weekly", "monthly"]);
@@ -29,7 +29,7 @@ export function nextReminderDate(date, recurrence) {
 export async function createReminder(id, input) {
   const title = String(input.title || "").trim();
   if (!title) throw new Error("Enter a reminder title.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date || "")) throw new Error("Choose a valid date.");
+  if (!isValidIso(input.date || "")) throw new Error("Choose a valid date.");
   const time = String(input.time || "").trim();
   if (time && !/^\d{2}:\d{2}$/.test(time)) throw new Error("Use a time such as 09:30.");
   const recurrence = RECURRENCE.has(input.recurrence) ? input.recurrence : "none";
@@ -56,7 +56,7 @@ export async function updateReminder(id, input) {
       const title = String(input.title ?? current.title).trim();
       if (!title) return fail(new Error("Enter a reminder title."));
       const date = input.date ?? current.date;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return fail(new Error("Choose a valid date."));
+      if (!isValidIso(date || "")) return fail(new Error("Choose a valid date."));
       const time = String(input.time ?? current.time ?? "").trim();
       if (time && !/^\d{2}:\d{2}$/.test(time)) return fail(new Error("Use a time such as 09:30."));
       const recurrence = RECURRENCE.has(input.recurrence) ? input.recurrence : current.recurrence;
@@ -142,7 +142,7 @@ export async function rescheduleReminder(id, date, time) {
     tx.objectStore("reminders").get(id).onsuccess = (e) => {
       const current = e.target.result;
       if (!current) return fail(new Error("Reminder not found."));
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return fail(new Error("Choose a valid date."));
+      if (!isValidIso(date || "")) return fail(new Error("Choose a valid date."));
       next = { ...current, date, time: time || current.time, completed: false, updatedAt: now() };
       tx.objectStore("reminders").put(next);
     };

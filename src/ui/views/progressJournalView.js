@@ -45,6 +45,10 @@ export function linkTarget(link, snapshot) {
     const g = snapshot.meta.find((y) => y.id === link.id);
     return g && { label: `Personal goal · ${g.name}`, href: "#/goals", kind: "goal" };
   }
+  if (link.kind === "transaction") {
+    const op = (snapshot.operations || []).find((y) => y.id === link.id);
+    return op && { label: `Transaction · ${op.description || op.type.replaceAll("_", " ")}`, href: "#/finance", kind: "transaction" };
+  }
   return null;
 }
 

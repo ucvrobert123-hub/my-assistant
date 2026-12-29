@@ -145,7 +145,10 @@ export async function exportBackup(password) {
   const payload = await encryptBackup(backup, password);
   await verifyBackupPayload(payload, password);
   const fileName = download(payload, backup.exportedAt);
-  try { await save("meta", { id: "backup:last", exportedAt: backup.exportedAt, encrypted: true, fileName }); } catch {}
+  try {
+    await save("meta", { id: "backup:last", exportedAt: backup.exportedAt, encrypted: true, fileName });
+    emit("backup.exported", { exportedAt: backup.exportedAt });
+  } catch {}
   return { ...backup, fileName };
 }
 

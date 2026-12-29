@@ -107,11 +107,18 @@ export async function saveHabit(input, existing = null) {
   const record = buildHabit(input, existing);
   await run(["habits", "habit_completions"], "readwrite", (tx, done, fail) => {
     if (!existing) { putRecord(tx.objectStore("habits"), record); return; }
-    const req = tx.objectStore("habit_completions").index("by_habitId").getAll(record.id);
-    req.onerror = () => fail(req.error);
-    req.onsuccess = () => {
-      try { checkStartDate(record, req.result || []); } catch (e) { fail(e); return; }
-      putRecord(tx.objectStore("habits"), record);
+    tx.objectStore("habits").get(record.id).onsuccess = (got) => {
+      const current = got.target.result;
+      if (!current) return fail(new Error("Habit not found."));
+      if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
+        return fail(new Error("This habit was changed in another tab. Reload it and save again."));
+      }
+      const req = tx.objectStore("habit_completions").index("by_habitId").getAll(record.id);
+      req.onerror = () => fail(req.error);
+      req.onsuccess = () => {
+        try { checkStartDate(record, req.result || []); } catch (e) { fail(e); return; }
+        putRecord(tx.objectStore("habits"), record);
+      };
     };
   });
   emit("progress.habit.updated", { id: record.id });
@@ -153,8 +160,18 @@ export function nextStatus(habit, status, today = localToday()) {
 }
 
 export async function setHabitStatus(habit, status) {
-  const record = nextStatus(habit, status);
-  await run(["habits"], "readwrite", (tx) => { putRecord(tx.objectStore("habits"), record); });
+  let record;
+  await run(["habits"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("habits").get(habit.id).onsuccess = (e) => {
+      const current = e.target.result;
+      if (!current) return fail(new Error("Habit not found."));
+      if (habit.updatedAt && current.updatedAt && habit.updatedAt !== current.updatedAt) {
+        return fail(new Error("This habit was changed in another tab. Reload it and save again."));
+      }
+      record = nextStatus(current, status);
+      putRecord(tx.objectStore("habits"), record);
+    };
+  });
   emit("progress.habit.updated", { id: record.id });
   return record;
 }
@@ -199,12 +216,19 @@ export async function recordCompletion(habit, input) {
 export async function updateCompletion(habit, existing, input) {
   const record = buildCompletion(habit, input, existing);
   try {
-    await run(["habit_completions"], "readwrite", (tx) => {
+    await run(["habit_completions"], "readwrite", (tx, done, fail) => {
       const store = tx.objectStore("habit_completions");
-      if (record.id !== existing.id) {
-        store.delete(existing.id);
-        addRecord(store, record);
-      } else putRecord(store, record);
+      store.get(existing.id).onsuccess = (e) => {
+        const current = e.target.result;
+        if (!current) return fail(new Error("Habit record not found."));
+        if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
+          return fail(new Error("This habit record was changed in another tab. Reload it and save again."));
+        }
+        if (record.id !== existing.id) {
+          store.delete(existing.id);
+          addRecord(store, record);
+        } else putRecord(store, record);
+      };
     });
   } catch (error) {
     throw friendly(error, `${habit.name} is already marked for ${record.date}.`);

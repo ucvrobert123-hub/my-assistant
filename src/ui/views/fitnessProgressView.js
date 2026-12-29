@@ -4,8 +4,9 @@ import { input, formSheet } from "../components/forms.js";
 import { confirmAction } from "../components/overlay.js";
 import { all } from "../../health/records.js";
 import { listMeasures, saveMeasure, deleteMeasure } from "../../health/measures.js";
-import { todayIso } from "../../core/locale.js";
-import { addDays } from "../../progress/dates.js";
+import { addDays, localToday, presetRange } from "../../progress/dates.js";
+import { loadHabitData } from "../../progress/habits.js";
+import { summarize, formatRate, indexCompletions } from "../../progress/consistency.js";
 import { svgSparkline } from "../components/kit_signature.js";
 import { bindLive } from "../../core/live.js";
 import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
@@ -17,21 +18,39 @@ function windowCount(sessions, from, to) {
 export function fitnessProgressView() {
   const body = h("div", { className: "stack" });
   const draw = async () => {
-    const today = todayIso();
-    const [meta, sessions] = await Promise.all([all("meta"), all("workout_sessions")]);
+    const today = localToday();
+    const [meta, sessions, habitData] = await Promise.all([all("meta"), all("workout_sessions"), loadHabitData()]);
     const weights = meta.filter((m) => m.id.startsWith("weight:")).sort((a, b) => a.date.localeCompare(b.date));
     const profile = meta.find((m) => m.id === "profile");
     const measures = await listMeasures();
-    const recentFrom = addDays(today, -29);
+    const [recentFrom, recentTo] = presetRange("30d", today);
     const prevFrom = addDays(today, -59);
     const prevTo = addDays(today, -30);
     const parts = [
       h("p", { className: "kpi-sub", textContent: "This view reads weight, workouts and habits already stored. A quiet week is only a quiet week. Nothing here judges a missed day." }),
       h("div", { className: "stat-grid" },
-        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts, last 30 days" }), h("strong", { className: "kpi-value", textContent: String(windowCount(sessions, recentFrom, today)) })),
+        h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts, last 30 days" }), h("strong", { className: "kpi-value", textContent: String(windowCount(sessions, recentFrom, recentTo)) })),
         h("div", { className: "stat-card" }, h("span", { className: "kpi-sub", textContent: "Workouts, previous 30 days" }), h("strong", { className: "kpi-value", textContent: String(windowCount(sessions, prevFrom, prevTo)) }))
       )
     ];
+    const storedHabits = habitData.habits.filter((habit) => habit.status !== "archived");
+    parts.push(h("h2", { className: "section-heading", textContent: "Habits, last 30 days" }));
+    if (!storedHabits.length) {
+      parts.push(h("p", { className: "kpi-sub", textContent: "There are no habits." }));
+    } else {
+      const habitSessions = storedHabits.reduce((sum, habit) => sum + summarize(habit, habitData.completions, recentFrom, recentTo, today).sessions, 0);
+      parts.push(h("div", { className: "stat-grid" },
+        h("div", { className: "stat-card" },
+          h("span", { className: "kpi-sub", textContent: "Habit sessions, last 30 days" }),
+          h("strong", { className: "kpi-value", textContent: String(habitSessions) }))
+      ));
+      for (const habit of storedHabits) {
+        const summary = summarize(habit, indexCompletions(habitData.completions, habit.id), recentFrom, recentTo, today);
+        const rateText = summary.rate == null ? `— · ${formatRate(summary)}` : formatRate(summary);
+        const paused = habit.status === "paused" ? " Paused." : "";
+        parts.push(line(`${habit.name}: ${summary.sessions} stored ${summary.sessions === 1 ? "session" : "sessions"} in the last 30 days. ${rateText}${paused}`));
+      }
+    }
     if (weights.length > 1) parts.push(svgSparkline(weights.map((w) => w.kg)));
     if (weights.length) {
       const latest = weights.at(-1);
@@ -77,7 +96,7 @@ export function fitnessProgressView() {
   };
   const reload = () => draw().catch((e) => body.replaceChildren(h("p", { className: "warning", textContent: e.message })));
   reload();
-  bindLive(body, draw);
+  bindLive(body, reload);
   bindSearchOpen(body, reload);
   return body;
 }

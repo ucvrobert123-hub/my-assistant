@@ -14,7 +14,7 @@ const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), d
   let browser;
   try {
   browser = await chromium.launch({ executablePath: fs.existsSync(CHROME) ? CHROME : undefined });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB", timezoneId: "Europe/Bucharest" });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB", timezoneId: "Europe/Bucharest", acceptDownloads: true });
   const first = await context.newPage();
   const second = await context.newPage();
   const errors = [];
@@ -83,6 +83,123 @@ const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), d
     return (await tasks.listTasks()).find((row) => row.id === "task:shared")?.title;
   });
   check("the newer task title stays after the refused save", title === "Shared task A", title);
+
+  const habitStamp = await first.evaluate(async () => {
+    const habits = await import("/src/progress/habits.js");
+    const created = await habits.saveHabit({ name: "Shared habit", frequency: "daily", startDate: new Date().toLocaleDateString("en-CA") });
+    return { id: created.id, updatedAt: created.updatedAt, startDate: created.startDate };
+  });
+  await first.evaluate(async (habit) => {
+    const habits = await import("/src/progress/habits.js");
+    await habits.saveHabit({ name: "Shared habit A", frequency: "daily", startDate: habit.startDate }, habit);
+  }, habitStamp);
+  const staleHabit = await second.evaluate(async (habit) => {
+    const habits = await import("/src/progress/habits.js");
+    try {
+      await habits.saveHabit({ name: "Shared habit B", frequency: "daily", startDate: habit.startDate }, habit);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, habitStamp);
+  check("a stale habit save from the other tab is refused", /another tab/i.test(staleHabit), staleHabit);
+  const habitName = await first.evaluate(async (id) => {
+    const habits = await import("/src/progress/habits.js");
+    return (await habits.loadHabitData()).habits.find((row) => row.id === id)?.name;
+  }, habitStamp.id);
+  check("the newer habit name stays after the refused save", habitName === "Shared habit A", habitName);
+
+  const reminderStamp = await first.evaluate(async () => {
+    const reminders = await import("/src/reminders/reminders.js");
+    const created = await reminders.createReminder("rem:shared", { title: "Shared reminder", date: new Date().toLocaleDateString("en-CA") });
+    return created.updatedAt;
+  });
+  await first.evaluate(async () => {
+    const reminders = await import("/src/reminders/reminders.js");
+    const current = (await reminders.listReminders()).find((row) => row.id === "rem:shared");
+    await reminders.updateReminder("rem:shared", { title: "Shared reminder A", updatedAt: current.updatedAt });
+  });
+  const staleReminder = await second.evaluate(async (updatedAt) => {
+    const reminders = await import("/src/reminders/reminders.js");
+    try {
+      await reminders.updateReminder("rem:shared", { title: "Shared reminder B", updatedAt });
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, reminderStamp);
+  check("a stale reminder save from the other tab is refused", /another tab/i.test(staleReminder), staleReminder);
+  const reminderTitle = await first.evaluate(async () => {
+    const reminders = await import("/src/reminders/reminders.js");
+    return (await reminders.listReminders()).find((row) => row.id === "rem:shared")?.title;
+  });
+  check("the newer reminder title stays after the refused save", reminderTitle === "Shared reminder A", reminderTitle);
+
+  const journalStamp = await first.evaluate(async () => {
+    const journal = await import("/src/progress/journal.js");
+    const created = await journal.saveEntry({ title: "Shared note", eventDate: new Date().toLocaleDateString("en-CA") });
+    return { id: created.id, updatedAt: created.updatedAt, eventDate: created.eventDate };
+  });
+  await first.evaluate(async (entry) => {
+    const journal = await import("/src/progress/journal.js");
+    await journal.saveEntry({ title: "Shared note A", eventDate: entry.eventDate }, entry);
+  }, journalStamp);
+  const staleJournal = await second.evaluate(async (entry) => {
+    const journal = await import("/src/progress/journal.js");
+    try {
+      await journal.saveEntry({ title: "Shared note B", eventDate: entry.eventDate }, entry);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, journalStamp);
+  check("a stale journal save from the other tab is refused", /another tab/i.test(staleJournal), staleJournal);
+  const journalTitle = await first.evaluate(async (id) => {
+    const journal = await import("/src/progress/journal.js");
+    return (await journal.loadEntries()).find((row) => row.id === id)?.title;
+  }, journalStamp.id);
+  check("the newer journal title stays after the refused save", journalTitle === "Shared note A", journalTitle);
+
+  await first.goto(`${BASE}/index.html#/settings`);
+  await second.goto(`${BASE}/index.html#/settings`);
+  await first.waitForSelector("h1.view-title");
+  await second.waitForSelector(".kpi-sub");
+  await first.evaluate(async () => {
+    const backup = await import("/src/core/backup/backup.js");
+    await backup.exportBackup("two-tab-export");
+  });
+  const exportSeen = await second.getByText(/Last export/).waitFor({ timeout: 4000 }).then(() => true, () => false);
+  check("an export in one tab updates the backup stamp in the other", exportSeen, await second.locator("[data-settings-section='backup']").innerText());
+
+  await first.evaluate(async () => {
+    const workouts = await import("/src/ui/views/workoutView.js");
+    await workouts.startActiveSession({ id: "ws:shared", name: "Shared session", exercises: ["Squat"], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") });
+  });
+  const secondStart = await second.evaluate(async () => {
+    const workouts = await import("/src/ui/views/workoutView.js");
+    try {
+      await workouts.startActiveSession({ id: "ws:other", name: "Other session", exercises: ["Squat"], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") });
+      return "started";
+    } catch (error) {
+      return error.message;
+    }
+  });
+  check("a second tab cannot start another workout while one is in progress", /already in progress/i.test(secondStart), secondStart);
+  await Promise.all([
+    first.evaluate(async () => {
+      const workouts = await import("/src/ui/views/workoutView.js");
+      await workouts.updateActiveSession("ws:shared", (fresh) => ({ ...fresh, sets: [...(fresh.sets || []), { exercise: "Squat", reps: "5", weight: "40" }] }));
+    }),
+    second.evaluate(async () => {
+      const workouts = await import("/src/ui/views/workoutView.js");
+      await workouts.updateActiveSession("ws:shared", (fresh) => ({ ...fresh, sets: [...(fresh.sets || []), { exercise: "Squat", reps: "6", weight: "42" }] }));
+    })
+  ]);
+  const sets = await first.evaluate(async () => {
+    const { all } = await import("/src/health/records.js");
+    return (await all("workout_sessions")).find((row) => row.id === "ws:shared")?.sets || [];
+  });
+  check("two tabs recording workout sets keep both sets", sets.length === 2, JSON.stringify(sets));
   check("no page errors", errors.length === 0, errors.join(" | "));
 
   await context.close();

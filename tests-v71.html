@@ -9,9 +9,11 @@
   <p>Financial planning, calendar events, measurements, life analytics and local backups. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
   <pre id="out">Running…</pre>
   <script type="module">
-    import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName } from "./src/core/db/client.js";
+    import { useDatabase, DEFAULT_DB_NAME, DB_VERSION, databaseName, run } from "./src/core/db/client.js";
     import { APP_VERSION, DATA_VERSION } from "./src/core/version.js";
-    import { openAccount, post, addCategory, load, allocate, addGoal, reverse, archiveAccount, archiveDebt, openDebt } from "./src/finance/service.js";
+    import { openAccount, post, addCategory, load, allocate, addGoal, reverse, archiveAccount, archiveDebt, openDebt, changeDebt } from "./src/finance/service.js";
+    import { exportBackup } from "./src/core/backup/backup.js";
+    import { on } from "./src/core/events.js";
     import { savePlanItem, archivePlanItem, monthPlan, occurrencesInMonth, categorySpent, saveWeekBudget, saveEmergencyFund, resolveEmergencyFund } from "./src/finance/plan.js";
     import { saveEvent, cancelEvent, listEvents, eventsOn, occurrences } from "./src/calendar/events.js";
     import { saveMeasure, listMeasures, deleteMeasure } from "./src/health/measures.js";
@@ -23,6 +25,13 @@
     import { savePersonalGoal, deletePersonalGoal } from "./src/goals/personal.js";
     import { searchCommands } from "./src/commands/registry.js";
     import { debtSlides, emergencyFundSlides } from "./src/ui/views/financeSlides.js";
+    import { saveHabit, recordCompletion, loadHabitData, setHabitStatus, deleteHabit, updateCompletion } from "./src/progress/habits.js";
+    import { summarize, formatRate } from "./src/progress/consistency.js";
+    import { localToday, presetRange } from "./src/progress/dates.js";
+    import { saveEntry } from "./src/progress/journal.js";
+    import { loadSnapshot } from "./src/progress/snapshot.js";
+    import { linkTarget } from "./src/ui/views/progressJournalView.js";
+    import { addDays } from "./src/progress/dates.js";
 
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -188,6 +197,21 @@
       const remainingBits = remainingSlide.render().map((node) => node.textContent || node.innerText || "").join(" ");
       check("debt slides leave archived debts out", !debtText.includes("Archived") && debtView[0].render()[0].textContent === "2");
       check("debt slides keep EUR and RON apart", remainingBits.includes("EUR") && remainingBits.includes("RON") && remainingBits.includes("€10.00") && remainingBits.includes("20.00 lei") && !remainingBits.includes("€30.00"), remainingBits);
+      const datedDebt = debtSlides({
+        debts: [{ id: "d1", name: "Open euro", direction: "payable", currency: "EUR", archived: false }],
+        debt_entries: [{ id: "e1", debtId: "d1", operationId: "op:dated", deltaMinor: -1000, currency: "EUR" }],
+        operations: [{ id: "op:dated", occurredOn: "2026-03-12", type: "debt_payment" }]
+      });
+      const historyBits = datedDebt.find((slide) => slide.title.includes("Repayment")).render().map((node) => node.textContent || "").join(" ");
+      check("debt slide history uses the operation date", historyBits.includes("2026-03-12") && !historyBits.includes("Entry"), historyBits);
+      const datedFund = emergencyFundSlides({
+        savings_goals: [{ id: "sg:rain", name: "Rainy day", kind: "emergency", archived: false, currency: "EUR", targetMinor: 30000 }],
+        savings_allocations: [{ id: "al:1", goalId: "sg:rain", operationId: "op:save", amountMinor: 2500, currency: "EUR" }],
+        operations: [{ id: "op:save", occurredOn: "2026-03-11" }],
+        meta: []
+      });
+      const contribBits = datedFund.find((slide) => slide.title.includes("Contributions")).render().map((node) => node.textContent || "").join(" ");
+      check("emergency contributions use the operation date", contribBits.includes("2026-03-11") && !contribBits.includes("Allocation"), contribBits);
 
       await saveMeasure("measure:waist", { name: "Waist", value: "81", unit: "cm", date: "2026-03-12" });
       const found = await searchCommands("Waist");
@@ -205,6 +229,77 @@
         meta: [{ id: "journal:old", title: "Old note", body: "Kept", date: "2026-03-12" }]
       }, "2026-03-15", 30);
       check("life analytics counts a legacy journal note", legacyReport.counts.journal === 1, String(legacyReport.counts.journal));
+
+      check("creating a task refuses an impossible due date", await throwsAsync(() => createTask("task:bad-date", { title: "Bad date", dueDate: "2026-02-30" })));
+      check("the impossible task date was not stored", !(await listTasks()).some((row) => row.id === "task:bad-date"));
+      check("creating a reminder refuses an impossible date", await throwsAsync(() => createReminder("rem:bad-date", { title: "Bad date", date: "2026-02-30" })));
+      check("the impossible reminder date was not stored", !(await listReminders()).some((row) => row.id === "rem:bad-date"));
+      await createTask("task:repeat-once", { title: "Repeat once", dueDate: "2026-03-12", recurrence: "daily" });
+      await completeTask("task:repeat-once");
+      await run(["tasks"], "readwrite", (tx) => {
+        const store = tx.objectStore("tasks");
+        store.get("task:repeat-once").onsuccess = (e) => store.put({ ...e.target.result, dueDate: "2026-03-12", completed: false });
+      });
+      check("a second complete of the same repeating day is refused", await throwsAsync(() => completeTask("task:repeat-once")));
+      check("the repeating task was not advanced twice", (await listTasks()).find((row) => row.id === "task:repeat-once")?.dueDate === "2026-03-12");
+      await createTask("task:good-date", { title: "Good date", dueDate: "2026-03-12" });
+      check("editing a task still refuses an impossible due date", await throwsAsync(() => updateTask("task:good-date", { dueDate: "2026-02-30" })));
+      await createReminder("rem:good-date", { title: "Good date", date: "2026-03-12" });
+      check("editing a reminder still refuses an impossible date", await throwsAsync(() => updateReminder("rem:good-date", { date: "2026-02-30" })));
+
+      const today = localToday();
+      const [from30, to30] = presetRange("30d", today);
+      check("the habit window matches the Habits 30-day range", from30 === addDays(today, -29) && to30 === today, `${from30} ${to30}`);
+      const habit = await saveHabit({ name: "Fitness journey habit", category: "fitness", frequency: "daily", startDate: addDays(today, -2) });
+      const completion = await recordCompletion(habit, { date: today });
+      await updateCompletion(habit, completion, { date: today, note: "From tab A" });
+      check("a stale habit record edit is refused", await throwsAsync(() => updateCompletion(habit, completion, { date: today, note: "From tab B" })));
+      check("the newer habit record note stays", (await loadHabitData()).completions.find((row) => row.id === completion.id)?.note === "From tab A");
+      let habitData = await loadHabitData();
+      let habitSummary = summarize(habit, habitData.completions, from30, to30, today);
+      check("stored habit sessions in the last 30 days are a real count", habitSummary.sessions === 1, String(habitSummary.sessions));
+      check("a completed habit has the same rate text Habits would show", formatRate(habitSummary) !== "0%" && habitSummary.rate != null, formatRate(habitSummary));
+      const emptyHabit = await saveHabit({ name: "No records yet", category: "fitness", frequency: "daily", startDate: today });
+      habitData = await loadHabitData();
+      const emptySummary = summarize(emptyHabit, habitData.completions, from30, to30, today);
+      check("a habit with no completions shows zero stored sessions", emptySummary.sessions === 0, String(emptySummary.sessions));
+      check("a habit with no expected sessions yet has a null rate", emptySummary.rate == null && formatRate(emptySummary) === "No scheduled sessions yet", formatRate(emptySummary));
+      const renamed = await saveHabit({ name: "Renamed journey habit", category: "fitness", frequency: "daily", startDate: habit.startDate }, habit);
+      check("editing a habit keeps the stored completion", (await loadHabitData()).completions.some((row) => row.habitId === habit.id) && renamed.name === "Renamed journey habit");
+      await saveHabit({ name: "From tab A", category: "fitness", frequency: "daily", startDate: renamed.startDate }, renamed);
+      check("a stale habit save is refused", await throwsAsync(() => saveHabit({ name: "From tab B", category: "fitness", frequency: "daily", startDate: renamed.startDate }, renamed)));
+      check("the newer habit name stays", (await loadHabitData()).habits.find((row) => row.id === habit.id)?.name === "From tab A");
+      const latestHabit = (await loadHabitData()).habits.find((row) => row.id === habit.id);
+      await setHabitStatus(latestHabit, "paused");
+      check("a paused habit stays stored", (await loadHabitData()).habits.find((row) => row.id === habit.id)?.status === "paused");
+      check("a stale habit status change is refused", await throwsAsync(() => setHabitStatus(latestHabit, "archived")));
+      await deleteHabit(emptyHabit);
+      check("deleting a habit removes it from the stored list", !(await loadHabitData()).habits.some((row) => row.id === emptyHabit.id));
+
+      await archiveAccount("acc:eur", false);
+      await openDebt("debt:search", { name: "Searchable debt", direction: "payable", amount: "40.00" });
+      await changeDebt("op:repay-search", { debtId: "debt:search", accountId: "acc:eur", amount: "10.00" });
+      const afterRepay = await load();
+      const repayEntry = afterRepay.debt_entries.find((row) => row.operationId === "op:repay-search");
+      check("a repayment stores its own history row", Boolean(repayEntry?.id) && repayEntry.debtId === "debt:search");
+      const repayHits = await searchCommands("Searchable debt");
+      check("search finds the repayment by the debt name", repayHits.some((row) => row.type === "Repayment" && row.id === repayEntry.id), JSON.stringify(repayHits.filter((row) => row.type === "Repayment")));
+
+      await post("op:journal-link", { type: "expense", amount: "3.00", accountId: "acc:eur", occurredOn: "2026-03-12", description: "Linked shop" });
+      const linkedEntry = await saveEntry({ title: "Linked spend", eventDate: "2026-03-12", links: [{ kind: "transaction", id: "op:journal-link" }] });
+      await saveEntry({ title: "Linked spend A", eventDate: "2026-03-12", links: linkedEntry.links }, linkedEntry);
+      check("a stale journal save is refused", await throwsAsync(() => saveEntry({ title: "Linked spend B", eventDate: "2026-03-12", links: linkedEntry.links }, linkedEntry)));
+      const snap = await loadSnapshot();
+      const resolved = linkTarget(linkedEntry.links[0], snap);
+      check("a journal transaction link resolves to the stored operation", resolved?.label === "Transaction · Linked shop" && resolved.href === "#/finance", JSON.stringify(resolved));
+      check("a missing journal transaction link stays unresolved", linkTarget({ kind: "transaction", id: "op:missing" }, snap) == null);
+
+      let exported = "";
+      const stopExport = on("backup.exported", (payload) => { exported = payload.exportedAt || "yes"; });
+      await exportBackup("export-pass-1");
+      stopExport();
+      check("export announces the new backup stamp", Boolean(exported), exported);
+      check("export stores the backup stamp", (await all("meta")).some((row) => row.id === "backup:last" && row.exportedAt));
     } catch (error) {
       check("suite finished without an unexpected error", false, error.message);
     }

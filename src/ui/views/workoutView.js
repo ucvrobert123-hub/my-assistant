@@ -4,6 +4,7 @@ import { input, select, formSheet } from "../components/forms.js";
 import { confirmAction } from "../components/overlay.js";
 import { all, save } from "../../health/records.js";
 import { emit } from "../../core/events.js";
+import { run } from "../../core/db/client.js";
 
 async function addProgram(id, { name, exercises }) {
   const list = exercises.split(",").map((x) => x.trim()).filter(Boolean);
@@ -12,9 +13,32 @@ async function addProgram(id, { name, exercises }) {
   emit("health.workout.updated", { id });
 }
 
-async function saveSession(record) {
-  await save("workout_sessions", record);
+export async function startActiveSession(record) {
+  await run(["workout_sessions"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("workout_sessions").getAll().onsuccess = (e) => {
+      if ((e.target.result || []).some((row) => row.status === "active")) {
+        return fail(new Error("A workout is already in progress."));
+      }
+      tx.objectStore("workout_sessions").put(record);
+    };
+  });
   emit("health.workout.updated", { id: record.id });
+  return record;
+}
+
+export async function updateActiveSession(id, change) {
+  let next;
+  await run(["workout_sessions"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("workout_sessions").get(id).onsuccess = (e) => {
+      const current = e.target.result;
+      if (!current) return fail(new Error("Workout not found."));
+      if (current.status !== "active") return fail(new Error("This workout is no longer in progress."));
+      next = change(current);
+      tx.objectStore("workout_sessions").put(next);
+    };
+  });
+  emit("health.workout.updated", { id });
+  return next;
 }
 
 export const workoutView = () => section(async (refresh) => {
@@ -35,21 +59,20 @@ export const workoutView = () => section(async (refresh) => {
 
   if (active) {
     const elapsedMin = Math.max(1, Math.round((Date.now() - Date.parse(active.startedAt || active.date)) / 60000));
-    const finish = (status) => act(refresh, () => saveSession({ ...active, status, finishedAt: new Date().toISOString(), durationMin: elapsedMin }));
+    const finish = (status) => act(refresh, () => updateActiveSession(active.id, (fresh) => ({ ...fresh, status, finishedAt: new Date().toISOString(), durationMin: elapsedMin })));
     parts.push(h("h2", { className: "section-heading", textContent: `In progress: ${active.name} (~${elapsedMin} min)` }),
       ...active.sets.map((s) => line(`${s.exercise}: ${s.reps} reps${s.weight ? `, ${s.weight} kg` : ""}`)),
       button("Record set", () => formSheet("Record set",
         [select("exercise", "Exercise", active.exercises.map((x) => [x, x])), input("reps", "Reps", "numeric"), input("weight", "Weight in kg, optional", "decimal")],
         async (_, d) => {
           if (!/^[1-9]\d*$/.test(d.reps) || !/^(\d+([.,]\d+)?)?$/.test(d.weight)) throw new Error("Enter whole reps and a valid weight.");
-          const fresh = (await all("workout_sessions")).find((s) => s.id === active.id);
-          await saveSession({ ...fresh, sets: [...fresh.sets, d] });
+          await updateActiveSession(active.id, (fresh) => ({ ...fresh, sets: [...(fresh.sets || []), d] }));
         }, refresh)),
       button("Finish workout", finish("completed")),
       button("Cancel workout", async () => { if (await confirmAction("Cancel workout", "This session will be marked cancelled.", "Cancel workout")) await finish("cancelled")(); }));
   } else {
     parts.push(...programs.map((p) => line(`${p.name}: ${p.exercises.join(", ")}`, button("Start", act(refresh, () =>
-      saveSession({ id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") }))))));
+      startActiveSession({ id: crypto.randomUUID(), name: p.name, exercises: [...p.exercises], sets: [], status: "active", startedAt: new Date().toISOString(), date: new Date().toLocaleDateString("en-CA") }))))));
   }
 
   if (prMap.size) {

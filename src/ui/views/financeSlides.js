@@ -27,9 +27,11 @@ export function debtSlides(data) {
   });
   const currencyRows = (pick) => [...byCurrency.entries()].map(([currency, bucket]) => row(currency, money(pick(bucket), currency)));
 
+  const opsById = new Map((data.operations || []).map((op) => [op.id, op]));
+  const entryDate = (entry) => opsById.get(entry.operationId)?.occurredOn || entry.occurredOn || entry.date || "";
   const history = [...entries]
     .filter((e) => debts.some((d) => d.id === e.debtId))
-    .sort((a, b) => String(b.occurredOn || b.date || "").localeCompare(String(a.occurredOn || a.date || "")))
+    .sort((a, b) => String(entryDate(b)).localeCompare(String(entryDate(a))))
     .slice(0, 8);
 
   return [
@@ -37,7 +39,7 @@ export function debtSlides(data) {
     { title: "2. Individual Debts", render: () => rows },
     { title: "3. Paid to Date", render: () => currencyRows((bucket) => bucket.paid) },
     { title: "4. Remaining Balance", render: () => currencyRows((bucket) => bucket.remaining) },
-    { title: "5. Repayment History", render: () => history.length ? history.map((e) => row(e.occurredOn || e.date || "Entry", money(BigInt(e.deltaMinor ?? e.amountMinor ?? 0), e.currency || BASE_CURRENCY))) : [empty("No repayment entries recorded yet.")] }
+    { title: "5. Repayment History", render: () => history.length ? history.map((e) => row(entryDate(e) || "Entry", money(BigInt(e.deltaMinor ?? e.amountMinor ?? 0), e.currency || BASE_CURRENCY))) : [empty("No repayment entries recorded yet.")] }
   ];
 }
 
@@ -49,6 +51,8 @@ export function emergencyFundSlides(data) {
   }
   return goals.flatMap((g) => {
     const allocs = (data.savings_allocations || []).filter((a) => a.goalId === g.id);
+    const opsById = new Map((data.operations || []).map((op) => [op.id, op]));
+    const allocDate = (row) => opsById.get(row.operationId)?.occurredOn || row.occurredOn || row.date || "";
     const current = goalTotal(data.savings_allocations || [], g.id);
     const target = g.targetMinor ? BigInt(g.targetMinor) : null;
     const gap = target !== null ? (target > current ? target - current : 0n) : null;
@@ -57,7 +61,7 @@ export function emergencyFundSlides(data) {
       { title: `${g.name}: Balance`, render: () => [h("p", { className: "figure", textContent: money(current, g.currency) }), row("Currency", g.currency)] },
       { title: `${g.name}: Target`, render: () => [target !== null ? h("p", { className: "figure", textContent: money(target, g.currency) }) : empty("No target set for this emergency fund.")] },
       { title: `${g.name}: Progress`, render: () => pct !== null ? [h("p", { className: "figure", textContent: `${pct}%` }), h("progress", { max: 100, value: pct }), gap !== null ? row("Remaining gap", money(gap, g.currency)) : null] : [empty("Target required to calculate percentage.")] },
-      { title: `${g.name}: Contributions`, render: () => allocs.length ? allocs.slice(-8).reverse().map((a) => row(a.occurredOn || a.date || "Allocation", money(BigInt(a.amountMinor || a.deltaMinor || 0), g.currency))) : [empty("No contributions recorded yet.")] }
+      { title: `${g.name}: Contributions`, render: () => allocs.length ? [...allocs].sort((a, b) => String(allocDate(b)).localeCompare(String(allocDate(a)))).slice(0, 8).map((a) => row(allocDate(a) || "Allocation", money(BigInt(a.amountMinor || a.deltaMinor || 0), g.currency))) : [empty("No contributions recorded yet.")] }
     ];
   });
 }

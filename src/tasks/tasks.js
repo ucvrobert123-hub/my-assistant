@@ -34,7 +34,7 @@ export async function createTask(id, input) {
   const title = String(input.title || "").trim();
   if (!title) throw new Error("Enter a task title.");
   const dueDate = String(input.dueDate || "").trim();
-  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error("Choose a valid due date.");
+  if (dueDate && !isValidIso(dueDate)) throw new Error("Choose a valid due date.");
   const recurrence = cleanRecurrence(input.recurrence);
   const record = {
     id, title, notes: String(input.notes || "").trim(),
@@ -80,29 +80,38 @@ export async function updateTask(id, input) {
  * for the record and the task itself moves to its next date after today, both in one transaction.
  */
 export async function completeTask(id, completed = true) {
-  const current = (await listTasks()).find((t) => t.id === id);
-  if (!current) throw new Error("Task not found.");
-  const stamp = now();
-  if (completed && current.recurrence && current.recurrence !== "none" && !current.completed) {
-    const base = current.dueDate || todayIso();
-    const copy = { ...current, id: `${id}@${base}`, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
-    delete copy.recurrence;
-    const today = todayIso();
-    let due = nextTaskDate(base, current.recurrence);
-    while (due && due <= today) due = nextTaskDate(due, current.recurrence);
-    const advanced = { ...current, dueDate: due, updatedAt: stamp };
-    await run(["tasks"], "readwrite", (tx) => {
-      const store = tx.objectStore("tasks");
-      store.put(copy);
-      store.put(advanced);
-    });
-    emit("task.completed", { id, recurring: true });
-    return advanced;
-  }
-  const next = { ...current, completed, completedAt: completed ? stamp : "", updatedAt: stamp };
-  await save("tasks", next);
-  emit(completed ? "task.completed" : "task.updated", { id });
-  return next;
+  let result;
+  let recurring = false;
+  await run(["tasks"], "readwrite", (tx, done, fail) => {
+    const store = tx.objectStore("tasks");
+    store.get(id).onsuccess = (e) => {
+      const current = e.target.result;
+      if (!current) return fail(new Error("Task not found."));
+      const stamp = now();
+      if (completed && current.recurrence && current.recurrence !== "none" && !current.completed) {
+        const base = current.dueDate || todayIso();
+        const copyId = `${id}@${base}`;
+        store.get(copyId).onsuccess = (copyReq) => {
+          if (copyReq.target.result) return fail(new Error("This task was already completed in another tab."));
+          const copy = { ...current, id: copyId, recurringFrom: id, completed: true, completedAt: stamp, updatedAt: stamp };
+          delete copy.recurrence;
+          const today = todayIso();
+          let due = nextTaskDate(base, current.recurrence);
+          while (due && due <= today) due = nextTaskDate(due, current.recurrence);
+          const advanced = { ...current, dueDate: due, updatedAt: stamp };
+          store.put(copy);
+          store.put(advanced);
+          result = advanced;
+          recurring = true;
+        };
+        return;
+      }
+      result = { ...current, completed, completedAt: completed ? stamp : "", updatedAt: stamp };
+      store.put(result);
+    };
+  });
+  emit(completed ? "task.completed" : "task.updated", recurring ? { id, recurring: true } : { id });
+  return result;
 }
 
 /** Moves a task to another day without changing anything else. */

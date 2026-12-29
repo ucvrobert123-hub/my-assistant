@@ -108,9 +108,20 @@ export function buildEntry(input, existing = null, today = localToday()) {
 export async function saveEntry(input, existing = null) {
   const record = buildEntry(input, existing);
   const stores = existing?.legacy ? ["journal_entries", "meta"] : ["journal_entries"];
-  await run(stores, "readwrite", (tx) => {
-    putRecord(tx.objectStore("journal_entries"), record);
-    if (existing?.legacy) tx.objectStore("meta").delete(existing.id);
+  await run(stores, "readwrite", (tx, done, fail) => {
+    const write = () => {
+      putRecord(tx.objectStore("journal_entries"), record);
+      if (existing?.legacy) tx.objectStore("meta").delete(existing.id);
+    };
+    if (!existing) return write();
+    tx.objectStore(existing.legacy ? "meta" : "journal_entries").get(existing.id).onsuccess = (e) => {
+      const current = e.target.result;
+      if (!current) return fail(new Error("Journal entry not found."));
+      if (existing.updatedAt && current.updatedAt && existing.updatedAt !== current.updatedAt) {
+        return fail(new Error("This journal entry was changed in another tab. Reload it and save again."));
+      }
+      write();
+    };
   });
   emit("progress.journal.updated", { id: record.id });
   return record;

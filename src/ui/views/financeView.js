@@ -174,7 +174,11 @@ export const financeView = {
       const newestFirst = [...data.operations].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
       // Long histories draw in pages; a search result further back opens with enough rows to show it.
       const wanted = peekSearchOpen();
-      const wantedAt = wanted && (wanted.kind === "transaction" || wanted.kind === "repayment") ? newestFirst.findIndex((o) => o.id === wanted.id) : -1;
+      const wantedRepayment = wanted?.kind === "repayment"
+        ? data.debt_entries.find((row) => row.id === wanted.id) || data.debt_entries.find((row) => row.operationId === wanted.id)
+        : null;
+      const wantedOpId = wanted?.kind === "repayment" ? (wantedRepayment?.operationId || wanted.id) : wanted?.id;
+      const wantedAt = wanted && (wanted.kind === "transaction" || wanted.kind === "repayment") ? newestFirst.findIndex((o) => o.id === wantedOpId) : -1;
       let shown = Math.max(ACTIVITY_PAGE, wantedAt + 1);
       const drawOps = () => {
         const q = foldText(search.value.trim());
@@ -258,19 +262,33 @@ export const financeView = {
           : "Goals & Budgets";
         const section = body.querySelector(`[data-finance-section="${sectionTitle}"]`);
         if (section) section.open = true;
-        const record = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`);
+        const repayment = pending.kind === "repayment"
+          ? data.debt_entries.find((row) => row.id === pending.id) || data.debt_entries.find((row) => row.operationId === pending.id)
+          : null;
+        if (repayment) {
+          const debtCard = body.querySelector(`[data-search-record="debt:${repayment.debtId}"]`);
+          if (debtCard?.tagName === "DETAILS") debtCard.open = true;
+        }
+        const record = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`)
+          || (repayment ? body.querySelector(`[data-search-record="repayment:${repayment.id}"]`) : null);
         if (record?.tagName === "DETAILS") record.open = true;
         if (["account", "savings", "budget", "debt"].includes(pending.kind)) {
           body.querySelector(`[data-search-edit="${pending.kind}:${pending.id}"]`)?.click();
         } else {
           const highlight = () => {
             const target = body.querySelector(`[data-search-record="${pending.kind}:${pending.id}"]`)
-              || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${pending.id}"]`) : null);
-            target?.scrollIntoView({ block: "center" });
-            target?.classList.add("is-search-hit");
-            return Boolean(target);
+              || (repayment ? body.querySelector(`[data-search-record="repayment:${repayment.id}"]`) : null)
+              || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${repayment?.operationId || pending.id}"]`) : null);
+            if (!target && pending.kind === "repayment") {
+              const activity = body.querySelector('[data-finance-section="Activity Log"]');
+              if (activity) activity.open = true;
+            }
+            const shown = target || (pending.kind === "repayment" ? body.querySelector(`[data-search-record="transaction:${repayment?.operationId || pending.id}"]`) : null);
+            shown?.scrollIntoView({ block: "center" });
+            shown?.classList.add("is-search-hit");
+            return Boolean(shown);
           };
-          if (!highlight() && pending.kind === "plan") setTimeout(highlight, 80);
+          if (!highlight() && (pending.kind === "plan" || pending.kind === "repayment")) setTimeout(highlight, 80);
         }
       }
     }
