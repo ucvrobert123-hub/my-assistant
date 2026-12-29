@@ -477,6 +477,11 @@
       const finished = await updateActiveSession("ws:conc", (fresh) => ({ ...fresh, status: "completed", finishedAt: new Date().toISOString() }));
       check("a finished workout keeps the set recorded from the latest session", finished.sets.length === 1 && finished.status === "completed");
       check("a later workout update of a finished session is refused", /no longer in progress/i.test(await throwsMessage(() => updateActiveSession("ws:conc", (fresh) => ({ ...fresh, sets: [] })))));
+      const { correctCompletedSession } = await import("./src/ui/views/workoutView.js");
+      const finishedNow = (await all("workout_sessions")).find((row) => row.id === "ws:conc");
+      const corrected = await correctCompletedSession("ws:conc", { name: "Lift", date: todayStamp, sets: [{ exercise: "Squat", reps: "6", weight: "42" }] }, finishedNow);
+      check("a finished workout correction keeps one set", corrected.sets.length === 1 && corrected.sets[0].reps === "6");
+      check("a stale finished workout correction is refused", /another tab/i.test(await throwsMessage(() => correctCompletedSession("ws:conc", { name: "Lift stale", date: todayStamp, sets: finishedNow.sets }, finishedNow))));
 
       const taskLoaded = await createTask("task:conc", { title: "Call bank", dueDate: todayStamp });
       await updateTask("task:conc", { title: "Call bank A", updatedAt: taskLoaded.updatedAt });

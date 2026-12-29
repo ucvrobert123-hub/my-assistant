@@ -9,6 +9,10 @@ import { weekStart, addDays, formatDay, formatMonth } from "../../progress/dates
 
 const button = (text, onclick, cls = "btn") => h("button", { type: "button", className: cls, textContent: text, onclick });
 const money = (minor) => formatAmount(minor, BASE_CURRENCY);
+const amountText = (minor) => {
+  const value = BigInt(minor);
+  return `${value / 100n}.${String(value % 100n).padStart(2, "0")}`;
+};
 
 export function financePlanSection(data, refresh) {
   const host = h("div", { className: "stack", "data-finance-plan": "1" });
@@ -24,12 +28,21 @@ export function financePlanSection(data, refresh) {
     const goals = (data.savings_goals || []).filter((g) => !g.archived && g.currency === BASE_CURRENCY);
     const cats = (data.categories || []).filter((c) => !c.archived && (!c.kind || c.kind === "expense"));
 
-    const addItem = (kind) => formSheet(kind === "income" ? "Planned income" : "Planned bill", [
-      input("title", "Name"),
-      input("amount", "Amount in EUR", "decimal"),
-      select("cadence", "How often", [["monthly", "Monthly"], ["weekly", "Weekly"]]),
-      ...(kind === "bill" ? [select("categoryId", "Category, optional", [["", "No category"], ...cats.map((c) => [c.id, c.name])])] : [])
-    ], async (_, values) => savePlanItem(kind, "", values), refresh);
+    const planFields = (kind, item) => {
+      const title = input("title", "Name");
+      const amount = input("amount", "Amount in EUR", "decimal");
+      const cadence = select("cadence", "How often", [["monthly", "Monthly"], ["weekly", "Weekly"]]);
+      const categoryId = kind === "bill" ? select("categoryId", "Category, optional", [["", "No category"], ...cats.map((c) => [c.id, c.name])]) : null;
+      if (item) {
+        title.value = item.title || "";
+        amount.value = amountText(item.amountMinor);
+        cadence.value = item.cadence || "monthly";
+        if (categoryId) categoryId.value = item.categoryId || "";
+      }
+      return [title, amount, cadence, categoryId].filter(Boolean);
+    };
+    const addItem = (kind) => formSheet(kind === "income" ? "Planned income" : "Planned bill", planFields(kind), async (_, values) => savePlanItem(kind, "", values), refresh);
+    const editItem = (item) => formSheet(item.kind === "income" ? "Edit planned income" : "Edit planned bill", planFields(item.kind, item), async (_, values) => savePlanItem(item.kind, item.id, values, item), refresh);
 
     host.replaceChildren(
       h("p", { className: "kpi-sub", textContent: "Plans are estimates. They are not income or spending until you record them in Money. Real transactions stay the record of what happened." }),
@@ -42,8 +55,8 @@ export function financePlanSection(data, refresh) {
       ),
       h("p", { className: "kpi-sub", textContent: "This estimate adds the plans to what Money already recorded. If a planned amount is already recorded as real income or spending, the estimate counts it twice. Plans are never posted as transactions." }),
       h("div", { className: "inline" }, button("Add planned income", () => addItem("income")), button("Add planned bill", () => addItem("bill"))),
-      ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id, item).then(refresh), item.id)),
-      ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id, item).then(refresh), item.id)),
+      ...picture.incomes.map((item) => row(item, () => editItem(item), () => archivePlanItem(item.id, item).then(refresh))),
+      ...picture.bills.map((item) => row(item, () => editItem(item), () => archivePlanItem(item.id, item).then(refresh))),
       h("h3", { className: "section-heading", textContent: "Weekly budgets" }),
       h("p", { className: "kpi-sub", textContent: `Week of ${formatDay(week)}. A weekly budget does not replace the monthly category budget.` }),
       button("Add weekly budget", () => formSheet("Weekly budget", [
@@ -93,12 +106,14 @@ export function financePlanSection(data, refresh) {
     h("strong", { className: "kpi-value", textContent: value }),
     h("span", { className: "kpi-sub", textContent: note }));
 
-  const row = (text, onArchive, id) => h("div", { className: "row", "data-search-record": id ? `plan:${id}` : null },
-    h("span", { textContent: text }),
-    button("Archive", async () => {
-      if (!(await confirmAction("Archive plan item", "The estimate leaves the plan. Money records are not changed.", "Archive"))) return;
-      await onArchive();
-    }));
+  const row = (item, onEdit, onArchive) => h("div", { className: "row", "data-search-record": `plan:${item.id}` },
+    h("span", { textContent: `${item.title}: ${money(item.amountMinor)} ${item.cadence}` }),
+    h("div", { className: "inline" },
+      button("Edit", onEdit),
+      button("Archive", async () => {
+        if (!(await confirmAction("Archive plan item", "The estimate leaves the plan. Money records are not changed.", "Archive"))) return;
+        await onArchive();
+      })));
 
   draw().catch((e) => host.replaceChildren(h("p", { className: "warning", textContent: e.message })));
   return host;

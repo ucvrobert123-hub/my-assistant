@@ -5,7 +5,8 @@ import { confirmAction } from "../components/overlay.js";
 import { all } from "../../health/records.js";
 import { emit } from "../../core/events.js";
 import { run } from "../../core/db/client.js";
-import { stamp } from "../../core/db/revision.js";
+import { assertCurrent, stamp } from "../../core/db/revision.js";
+import { isValidIso } from "../../progress/dates.js";
 
 async function addProgram(id, { name, exercises }) {
   const list = exercises.split(",").map((x) => x.trim()).filter(Boolean);
@@ -40,6 +41,66 @@ export async function updateActiveSession(id, change) {
   });
   emit("health.workout.updated", { id });
   return next;
+}
+
+function cleanSet(set) {
+  const exercise = String(set.exercise || "").trim();
+  const reps = String(set.reps || "").trim();
+  const weight = String(set.weight || "").trim();
+  if (!exercise) throw new Error("Enter the exercise for each set.");
+  if (!/^[1-9]\d*$/.test(reps) || !/^(\d+([.,]\d+)?)?$/.test(weight)) throw new Error("Enter whole reps and a valid weight.");
+  return { exercise, reps, weight };
+}
+
+export async function correctCompletedSession(id, input, loaded) {
+  let next;
+  await run(["workout_sessions"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("workout_sessions").get(id).onsuccess = (e) => {
+      const current = e.target.result;
+      try {
+        if (!current) return fail(new Error("Workout not found."));
+        if (current.status !== "completed") return fail(new Error("Only a finished workout can be corrected."));
+        assertCurrent(current, loaded, "workout");
+        const name = String(input.name ?? current.name ?? "").trim();
+        if (!name) return fail(new Error("Enter a workout name."));
+        const date = input.date ?? current.date;
+        if (!isValidIso(date || "")) return fail(new Error("Choose a valid date."));
+        const durationText = input.durationMin == null || input.durationMin === "" ? "" : String(input.durationMin).trim();
+        if (durationText && !/^[1-9]\d*$/.test(durationText)) return fail(new Error("Enter the duration in whole minutes."));
+        const source = Array.isArray(input.sets) ? input.sets : current.sets || [];
+        if (source.length !== (current.sets || []).length) return fail(new Error("Set history stays until you delete the workout."));
+        next = stamp({
+          ...current,
+          name,
+          date,
+          durationMin: durationText ? Number(durationText) : current.durationMin,
+          sets: source.map(cleanSet)
+        });
+        tx.objectStore("workout_sessions").put(next);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
+  emit("health.workout.updated", { id });
+  return next;
+}
+
+export async function deleteCompletedSession(id, loaded) {
+  await run(["workout_sessions"], "readwrite", (tx, done, fail) => {
+    tx.objectStore("workout_sessions").get(id).onsuccess = (e) => {
+      try {
+        const current = e.target.result;
+        if (!current) return fail(new Error("Workout not found."));
+        if (current.status !== "completed") return fail(new Error("Only a finished workout can be deleted here."));
+        assertCurrent(current, loaded, "workout");
+        tx.objectStore("workout_sessions").delete(id);
+      } catch (error) {
+        fail(error);
+      }
+    };
+  });
+  emit("health.workout.updated", { id });
 }
 
 export const workoutView = () => section(async (refresh) => {
@@ -81,7 +142,33 @@ export const workoutView = () => section(async (refresh) => {
       ...[...prMap.entries()].map(([ex, kg]) => line(ex, h("strong", { textContent: `${kg} kg` }))));
   }
 
+  const correctWorkout = (session) => {
+    const name = Object.assign(input("name", "Workout name"), { value: session.name || "" });
+    const date = Object.assign(h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date" }), { value: session.date || "" });
+    const duration = Object.assign(input("durationMin", "Duration in minutes, optional", "numeric"), { value: session.durationMin ? String(session.durationMin) : "" });
+    const setFields = (session.sets || []).flatMap((set, index) => [
+      Object.assign(input(`exercise-${index}`, `Set ${index + 1} exercise`), { value: set.exercise || "" }),
+      Object.assign(input(`reps-${index}`, `Set ${index + 1} reps`, "numeric"), { value: set.reps || "" }),
+      Object.assign(input(`weight-${index}`, `Set ${index + 1} weight in kg, optional`, "decimal"), { value: set.weight || "" })
+    ]);
+    formSheet("Correct workout", [name, date, duration, ...setFields], async (_, values) => {
+      const sets = (session.sets || []).map((_, index) => ({
+        exercise: values[`exercise-${index}`],
+        reps: values[`reps-${index}`],
+        weight: values[`weight-${index}`]
+      }));
+      await correctCompletedSession(session.id, { name: values.name, date: values.date, durationMin: values.durationMin, sets }, session);
+    }, refresh);
+  };
   parts.push(h("h2", { className: "section-heading", textContent: `History (${done.length})` }),
-    ...done.map((s) => h("div", { className: "row", "data-search-record": `workout:${s.id}` }, h("span", { textContent: `${s.date}, ${s.name}: ${s.sets.length} sets${s.durationMin ? ` (${s.durationMin} min)` : ""}` }))));
+    ...done.map((s) => h("div", { className: "row", "data-search-record": `workout:${s.id}` },
+      h("span", { textContent: `${s.date}, ${s.name}: ${s.sets.length} sets${s.durationMin ? ` (${s.durationMin} min)` : ""}` }),
+      h("div", { className: "inline" },
+        button("Correct", () => correctWorkout(s)),
+        button("Delete", async () => {
+          if (!(await confirmAction("Delete workout", "This removes the finished workout and its recorded sets.", "Delete"))) return;
+          await deleteCompletedSession(s.id, s);
+          await refresh();
+        })))));
   return parts;
 });

@@ -316,6 +316,67 @@ const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), d
     return (await all("workout_sessions")).find((row) => row.id === "ws:shared")?.sets || [];
   });
   check("two tabs recording workout sets keep both sets", sets.length === 2, JSON.stringify(sets));
+
+  const planStamp = await first.evaluate(async () => {
+    const plan = await import("/src/finance/plan.js");
+    return plan.savePlanItem("income", "", { title: "Shared plan", amount: "20", cadence: "monthly" });
+  });
+  await first.evaluate(async (item) => {
+    const plan = await import("/src/finance/plan.js");
+    await plan.savePlanItem("income", item.id, { title: "Shared plan A", amount: "25", cadence: "monthly" }, item);
+  }, planStamp);
+  const stalePlan = await second.evaluate(async (item) => {
+    const plan = await import("/src/finance/plan.js");
+    try {
+      await plan.savePlanItem("income", item.id, { title: "Shared plan B", amount: "30", cadence: "monthly" }, item);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, planStamp);
+  check("a stale plan item edit from the other tab is refused", /another tab/i.test(stalePlan), stalePlan);
+
+  const measureStamp = await first.evaluate(async () => {
+    const measures = await import("/src/health/measures.js");
+    return measures.saveMeasure("", { name: "Shared waist", value: "80", unit: "cm", date: new Date().toLocaleDateString("en-CA") });
+  });
+  await first.evaluate(async (row) => {
+    const measures = await import("/src/health/measures.js");
+    await measures.saveMeasure(row.id, { name: "Shared waist", value: "81", unit: "cm", date: row.date, createdAt: row.createdAt }, row);
+  }, measureStamp);
+  const staleMeasure = await second.evaluate(async (row) => {
+    const measures = await import("/src/health/measures.js");
+    try {
+      await measures.saveMeasure(row.id, { name: "Shared waist", value: "82", unit: "cm", date: row.date, createdAt: row.createdAt }, row);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, measureStamp);
+  check("a stale measurement edit from the other tab is refused", /another tab/i.test(staleMeasure), staleMeasure);
+
+  await first.evaluate(async () => {
+    const workouts = await import("/src/ui/views/workoutView.js");
+    await workouts.updateActiveSession("ws:shared", (fresh) => ({ ...fresh, status: "completed", finishedAt: new Date().toISOString(), durationMin: 15 }));
+  });
+  const workoutStamp = await first.evaluate(async () => {
+    const { all } = await import("/src/health/records.js");
+    return (await all("workout_sessions")).find((row) => row.id === "ws:shared");
+  });
+  await first.evaluate(async (session) => {
+    const workouts = await import("/src/ui/views/workoutView.js");
+    await workouts.correctCompletedSession(session.id, { name: "Shared session A", date: session.date, sets: session.sets }, session);
+  }, workoutStamp);
+  const staleWorkout = await second.evaluate(async (session) => {
+    const workouts = await import("/src/ui/views/workoutView.js");
+    try {
+      await workouts.correctCompletedSession(session.id, { name: "Shared session B", date: session.date, sets: session.sets }, session);
+      return "saved";
+    } catch (error) {
+      return error.message;
+    }
+  }, workoutStamp);
+  check("a stale finished workout correction from the other tab is refused", /another tab/i.test(staleWorkout), staleWorkout);
   check("no page errors", errors.length === 0, errors.join(" | "));
 
   await context.close();

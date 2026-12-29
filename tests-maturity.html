@@ -20,8 +20,18 @@
     import { addFood } from "./src/health/nutrition.js";
     import { saveEvent, cancelEvent, occurrences } from "./src/calendar/events.js";
     import { loadJournalData, events } from "./src/journal/journal.js";
-    import { searchCommands } from "./src/commands/registry.js";
+    import { searchCommands, COMMANDS } from "./src/commands/registry.js";
     import { openSearchRecord } from "./src/search/records.js";
+    import { post } from "./src/finance/service.js";
+    import { toast } from "./src/ui/components/overlay.js";
+    import { savePlanItem } from "./src/finance/plan.js";
+    import { saveMeasure } from "./src/health/measures.js";
+    import { savePersonalGoal } from "./src/goals/personal.js";
+    import { goalCenterView } from "./src/ui/views/goalCenterView.js";
+    import { financePlanSection } from "./src/ui/views/financePlanSection.js";
+    import { fitnessProgressView } from "./src/ui/views/fitnessProgressView.js";
+    import { startActiveSession, updateActiveSession, correctCompletedSession, deleteCompletedSession, workoutView } from "./src/ui/views/workoutView.js";
+    import { peekSearchOpen } from "./src/search/pending.js";
     import { persistList } from "./src/ui/views/shoppingView.js";
     import { isMissedTask, openDebtRows } from "./src/ui/views/weeklyReviewView.js";
     import { foodLibrary } from "./src/ui/views/foodTools.js";
@@ -33,6 +43,14 @@
     const out = [];
     const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
     const throwsMessage = async (fn) => { try { await fn(); return ""; } catch (e) { return e.message; } };
+    const waitFor = async (test, ms = 2000) => {
+      const start = Date.now();
+      while (Date.now() - start < ms) {
+        if (test()) return true;
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      return Boolean(test());
+    };
     const DB = `my-assistant-test-maturity-${Date.now()}`;
 
     try {
@@ -182,6 +200,75 @@
       search.value = "quinoa-not-here";
       search.dispatchEvent(new Event("input"));
       check("an unmatched food library search says nothing matched", /Nothing matched/.test(host.innerText));
+
+      await post("op:bread-money", { type: "expense", amount: "4.20", accountId: "acc:eur", categoryId: "cat:groc", occurredOn: todayIso(), description: "Pâine și lapte" });
+      const moneyHits = (await searchCommands("paine")).filter((row) => row.type === "Transaction" && row.id === "op:bread-money");
+      check("search shows the same expense once", moneyHits.length === 1, String(moneyHits.length));
+      check("the remaining money hit is the stored transaction", moneyHits[0]?.title === "Pâine și lapte" && /€4\.20/.test(moneyHits[0]?.detail || ""), moneyHits[0]?.detail);
+      const amountHits = (await searchCommands("4.20")).filter((row) => row.type === "Transaction" && row.id === "op:bread-money");
+      check("an amount search still opens the stored transaction", amountHits.length === 1 && amountHits[0].id === "op:bread-money");
+
+      document.querySelector(".toasts")?.remove();
+      toast("Saved.");
+      toast("Saved.");
+      toast("Saved.");
+      check("repeat Saved toasts collapse to one", document.querySelectorAll(".toast").length === 1, String(document.querySelectorAll(".toast").length));
+      check("the collapsed toast still says Saved", document.querySelector(".toast")?.textContent === "Saved.");
+      document.querySelector(".toasts")?.remove();
+
+      COMMANDS.find((row) => row.id === "create.reminder").run();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const recurrence = document.querySelector("dialog select[name='recurrence']");
+      const recurrenceValues = recurrence ? [...recurrence.options].map((option) => option.value) : [];
+      check("the add-reminder command asks for recurrence", recurrenceValues.join(",") === "none,daily,weekly,monthly", recurrenceValues.join(","));
+      document.querySelector("dialog .overlay__close")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 220));
+
+      const income = await savePlanItem("income", "", { title: "Side wage", amount: "30", cadence: "monthly" });
+      const editedIncome = await savePlanItem("income", income.id, { title: "Side wage", amount: "35", cadence: "weekly" }, income);
+      check("a planned income amount can be edited", editedIncome.amountMinor === 3500 && editedIncome.cadence === "weekly");
+      check("editing a plan item does not post Money income", !(await load()).operations.some((op) => op.description === "Side wage"));
+      check("a stale planned income edit is refused", /another tab/i.test(await throwsMessage(() => savePlanItem("income", income.id, { title: "Side wage stale", amount: "40", cadence: "monthly" }, income))));
+      const bill = await savePlanItem("bill", "", { title: "Power estimate", amount: "20", cadence: "monthly", categoryId: "cat:house" });
+      const editedBill = await savePlanItem("bill", bill.id, { title: "Power estimate", amount: "22", cadence: "monthly", categoryId: "cat:house" }, bill);
+      check("a planned bill can be edited", editedBill.amountMinor === 2200);
+      host.hidden = false;
+      host.replaceChildren(financePlanSection(await load(), async () => {}));
+      await waitFor(() => [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Edit"));
+      check("Money planning offers Edit for a plan item", [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Edit"));
+
+      const measure = await saveMeasure("", { name: "Waist", value: "84,5", unit: "cm", date: todayIso() });
+      const editedMeasure = await saveMeasure(measure.id, { name: "Waist", value: "83", unit: "cm", date: todayIso(), createdAt: measure.createdAt }, measure);
+      check("a body measurement can be edited", editedMeasure.value === 83 && editedMeasure.createdAt === measure.createdAt);
+      check("a stale measurement edit is refused", /another tab/i.test(await throwsMessage(() => saveMeasure(measure.id, { name: "Waist", value: "82", unit: "cm", date: todayIso() }, measure))));
+      host.replaceChildren(fitnessProgressView());
+      await waitFor(() => [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Edit"));
+      check("Progress offers Edit for a measurement", [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Edit"));
+      check("measurement delete still asks before removing", /Delete/.test(host.innerText));
+
+      await startActiveSession({ id: "ws:done", name: "Lift", exercises: ["Squat"], sets: [], status: "active", startedAt: new Date().toISOString(), date: todayIso() });
+      await updateActiveSession("ws:done", (fresh) => ({ ...fresh, sets: [{ exercise: "Squat", reps: "5", weight: "40" }] }));
+      const finished = await updateActiveSession("ws:done", (fresh) => ({ ...fresh, status: "completed", finishedAt: new Date().toISOString(), durationMin: 20 }));
+      const corrected = await correctCompletedSession("ws:done", { name: "Lift", date: todayIso(), durationMin: "22", sets: [{ exercise: "Squat", reps: "6", weight: "42" }] }, finished);
+      check("a finished workout can be corrected", corrected.sets[0].reps === "6" && corrected.durationMin === 22);
+      check("correcting a workout keeps the recorded set count", corrected.sets.length === 1);
+      check("dropping sets during a correction is refused", /Set history stays/.test(await throwsMessage(() => correctCompletedSession("ws:done", { name: "Lift", date: todayIso(), sets: [] }, corrected))));
+      check("a stale workout correction is refused", /another tab/i.test(await throwsMessage(() => correctCompletedSession("ws:done", { name: "Lift stale", date: todayIso(), sets: finished.sets }, finished))));
+      host.replaceChildren(workoutView());
+      await waitFor(() => [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Correct"));
+      check("workout history offers Correct and Delete", [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Correct") && [...host.querySelectorAll("button")].some((btn) => btn.textContent === "Delete"));
+      const latestWorkout = (await all("workout_sessions")).find((row) => row.id === "ws:done");
+      await deleteCompletedSession("ws:done", latestWorkout);
+      check("a confirmed workout delete removes the finished session", !(await all("workout_sessions")).some((row) => row.id === "ws:done"));
+
+      await savePersonalGoal("goal:verbs", { name: "Learn verbs" });
+      await createTask("task:verbs", { title: "Practice verbs", dueDate: todayIso(), goalId: "goal:verbs" });
+      host.replaceChildren(goalCenterView.render());
+      await waitFor(() => host.querySelector("[data-open-task='task:verbs']"));
+      const nextTask = host.querySelector("[data-open-task='task:verbs']");
+      check("a goal card links the next open task", Boolean(nextTask) && /Practice verbs/.test(nextTask.textContent));
+      nextTask?.click();
+      check("opening the next task queues that task on Plan", peekSearchOpen()?.kind === "task" && peekSearchOpen()?.id === "task:verbs");
     } catch (error) {
       check("suite finished without an unexpected error", false, error.stack || error.message);
     }

@@ -60,10 +60,28 @@ export const confirmAction = (title, message, label) => new Promise((resolve) =>
   no.onclick = () => close(false);
 });
 
+const toastTimers = new WeakMap();
+
+function scheduleToast(item, ttl) {
+  const previous = toastTimers.get(item);
+  if (previous) clearTimeout(previous);
+  toastTimers.set(item, setTimeout(() => item.remove(), ttl));
+}
+
 export function toast(message, type = "ok", action = null) {
   let region = document.querySelector(".toasts");
   if (!region) document.body.append((region = h("div", { className: "toasts", role: "status", ariaLive: "polite" })));
+  const ttl = type === "saving" ? 1600 : action?.run ? 7000 : 4000;
+  if (!action?.run) {
+    const same = [...region.children].find((node) => node.dataset.message === String(message) && node.dataset.type === type && !node.classList.contains("toast--action"));
+    if (same) {
+      scheduleToast(same, ttl);
+      return () => same.remove();
+    }
+  }
   const item = h("div", { className: `toast toast--${type}` }, h("span", { textContent: message }));
+  item.dataset.message = String(message);
+  item.dataset.type = type;
   if (action?.run) {
     item.classList.add("toast--action");
     item.append(h("button", {
@@ -76,8 +94,7 @@ export function toast(message, type = "ok", action = null) {
   }
   region.append(item);
   while (region.children.length > 3) region.firstElementChild.remove();
-  const ttl = type === "saving" ? 1600 : action?.run ? 7000 : 4000;
-  setTimeout(() => item.remove(), ttl);
+  scheduleToast(item, ttl);
   return () => item.remove();
 }
 

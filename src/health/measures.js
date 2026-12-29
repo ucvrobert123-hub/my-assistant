@@ -18,7 +18,7 @@ export async function saveMeasure(id, input, loaded) {
     id: id || `measure:${crypto.randomUUID()}`,
     name, date: input.date, value: Math.round(value * 10) / 10, unit,
     note: String(input.note || "").trim(),
-    createdAt: input.createdAt || now(),
+    createdAt: (loaded && loaded.createdAt) || input.createdAt || now(),
     updatedAt: now()
   };
   if (id && (loaded !== undefined || input.updatedAt !== undefined)) await save("meta", record, loaded ?? input);

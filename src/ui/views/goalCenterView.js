@@ -11,7 +11,7 @@ import { listTasks, createTask } from "../../tasks/tasks.js";
 import { daysBetween, formatDay } from "../../progress/dates.js";
 import { todayIso } from "../../core/locale.js";
 import { bindLive } from "../../core/live.js";
-import { bindSearchOpen, takeSearchOpen } from "../../search/pending.js";
+import { bindSearchOpen, takeSearchOpen, queueSearchOpen } from "../../search/pending.js";
 
 const CATEGORIES = [["financial", "Financial"], ["health", "Health"], ["weight", "Weight"], ["nutrition", "Nutrition"], ["fitness", "Fitness"], ["productivity", "Productivity"], ["learning", "Learning"], ["personal", "Personal"], ["custom", "Custom"]];
 
@@ -94,7 +94,16 @@ export const goalCenterView = {
               h("span", { className: "bar__label", textContent: "Linked tasks" }),
               h("span", { className: "bar__value", textContent: `${progress.done} of ${progress.total} done` }),
               h("span", { className: "bar__track" }, h("span", { className: "bar__fill", style: `width:${Math.round(progress.share * 100)}%` }))),
-            ...progress.next.map((t) => h("a", { className: "kpi-sub link-row", href: "#/planning" }, h("span", { textContent: `Next: ${t.title}` }), h("span", { textContent: t.dueDate ? formatDay(t.dueDate) : "Anytime" }))))
+            ...progress.next.map((t) => h("a", {
+              className: "kpi-sub link-row",
+              href: "#/planning",
+              "data-open-task": t.id,
+              onclick: (event) => {
+                event.preventDefault();
+                queueSearchOpen("task", t.id);
+                location.hash = "#/planning";
+              }
+            }, h("span", { textContent: `Next: ${t.title}` }), h("span", { textContent: t.dueDate ? formatDay(t.dueDate) : "Anytime" }))))
             : h("p", { className: "kpi-sub", textContent: "No tasks linked yet. Small next steps make a goal easier to move." }),
           h("div", { className: "inline" },
             g.status !== "completed" ? h("button", { type: "button", className: "btn", textContent: "Add task for this goal", onclick: addTask }) : null,

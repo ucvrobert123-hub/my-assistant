@@ -50,7 +50,8 @@ function createReminderForm() {
   formSheet("Add reminder", [
     input("title", "Title"),
     h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date", value: todayIso() }),
-    h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" })
+    h("input", { type: "time", name: "time", className: "field", ariaLabel: "Time" }),
+    select("recurrence", "Recurrence", [["none", "One-time"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]])
   ], createReminder, () => { location.hash = "#/reminders"; });
 }
 
@@ -110,6 +111,12 @@ const record = (kind, id, type, title, detail) => ({
   run: () => openSearchRecord(kind, id)
 });
 
+function transactionRecord(finance, op) {
+  const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
+  const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
+  return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
+}
+
 const loadSources = () => Promise.all([
   loadJournalData(), listReminders(), listTasks(), listRoutines(), all("meta"), load(),
   all("shopping_lists"), all("shopping_items"), all("foods"), all("meal_logs"), all("workout_sessions"),
@@ -145,11 +152,7 @@ export async function searchCommands(query, session = null) {
       .filter((op) => hit(q, op.description, op.type, op.occurredOn))
       .sort((a, b) => String(b.occurredOn || "").localeCompare(String(a.occurredOn || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
       .slice(0, 20)
-      .map((op) => {
-      const rows = finance.ledger_transactions.filter((row) => row.operationId === op.id);
-      const amount = rows[0] ? formatAmount(rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n), rows[0].currency) : "";
-      return record("transaction", op.id, "Transaction", op.description || op.type.replaceAll("_", " "), [op.occurredOn, amount].filter(Boolean).join(" · "));
-    }),
+      .map((op) => transactionRecord(finance, op)),
     ...take(finance.accounts.filter((account) => hit(q, account.name, account.currency, account.type)).map((account) =>
       record("account", account.id, "Account", account.name, `${account.currency}${account.archived ? " · archived" : ""}`))),
     ...take(finance.savings_goals.filter((goal) => hit(q, goal.name, goal.kind)).map((goal) =>
@@ -203,8 +206,10 @@ export async function searchCommands(query, session = null) {
       record("meal", meal.id, "Meal", meal.name, `${meal.meal} · ${meal.date}`))),
     ...take(workouts.filter((session) => hit(q, session.name, session.date, session.status)).map((session) =>
       record("workout", session.id, "Workout", session.name || "Workout", [session.date, session.status].filter(Boolean).join(" · ")))),
-    ...take(events(journal).filter((event) => event.domain === "Finance" && hit(q, event.title, event.detail)).map((event) =>
-      record("transaction", event.id, "Transaction", event.title, event.detail)), 4),
+    ...events(journal).filter((event) => event.domain === "Finance" && hit(q, event.title, event.detail)).flatMap((event) => {
+      const op = finance.operations.find((row) => row.id === event.id);
+      return op ? [transactionRecord(finance, op)] : [];
+    }),
     ...take(meta.filter((row) => row.id.startsWith("event:") && !row.cancelled && hit(q, row.title, row.notes, row.date, row.kind)).map((row) =>
       record("event", row.id, "Event", row.title, [row.date, row.start].filter(Boolean).join(" · ")))),
     ...take(meta.filter((row) => row.id.startsWith("plan:") && row.title && hit(q, row.title, row.kind)).map((row) =>
@@ -213,7 +218,7 @@ export async function searchCommands(query, session = null) {
 
   const seen = new Set();
   const unique = records.filter((row) => {
-    const key = `${row.type}:${row.id}:${row.detail}`;
+    const key = row.type === "Transaction" ? `Transaction:${row.id}` : `${row.type}:${row.id}:${row.detail}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

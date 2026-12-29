@@ -68,22 +68,32 @@ export function fitnessProgressView() {
     }
 
     parts.push(h("h2", { className: "section-heading", textContent: "Body measurements" }));
-    parts.push(button("Add measurement", () => formSheet("Add measurement", [
-      input("name", "Name, such as Waist"),
-      input("value", "Value", "decimal"),
-      input("unit", "Unit", "text"),
-      Object.assign(h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date" }), { value: today }),
-      input("note", "Note, optional")
-    ], async (_, values) => saveMeasure("", { ...values, unit: values.unit || "cm" }), draw)));
+    const measureFields = (row) => {
+      const name = input("name", "Name, such as Waist");
+      const value = input("value", "Value", "decimal");
+      const unit = input("unit", "Unit", "text");
+      const date = Object.assign(h("input", { type: "date", name: "date", className: "field", ariaLabel: "Date" }), { value: row?.date || today });
+      const note = input("note", "Note, optional");
+      if (row) {
+        name.value = row.name || "";
+        value.value = String(row.value ?? "");
+        unit.value = row.unit || "cm";
+        note.value = row.note || "";
+      }
+      return [name, value, unit, date, note];
+    };
+    parts.push(button("Add measurement", () => formSheet("Add measurement", measureFields(), async (_, values) => saveMeasure("", { ...values, unit: values.unit || "cm" }), draw)));
     if (!measures.length) parts.push(h("p", { className: "kpi-sub", textContent: "No measurements yet." }));
     for (const row of measures.slice(0, 20)) {
       parts.push(h("div", { className: "row", "data-search-record": `measure:${row.id}` },
         h("span", { textContent: `${row.date}: ${row.name} ${row.value} ${row.unit}` }),
-        button("Delete", async () => {
-          if (!(await confirmAction("Delete measurement", "This removes only this measurement.", "Delete"))) return;
-          await deleteMeasure(row.id, row);
-          await draw();
-        })));
+        h("div", { className: "inline" },
+          button("Edit", () => formSheet("Edit measurement", measureFields(row), async (_, values) => saveMeasure(row.id, { ...values, unit: values.unit || "cm", createdAt: row.createdAt }, row), draw)),
+          button("Delete", async () => {
+            if (!(await confirmAction("Delete measurement", "This removes only this measurement.", "Delete"))) return;
+            await deleteMeasure(row.id, row);
+            await draw();
+          }))));
     }
     parts.push(h("p", { className: "kpi-sub", textContent: "Progress photos stay in the Journal, which already keeps images on this device. Habits stay on the Habits screen." }));
     body.replaceChildren(...parts);
