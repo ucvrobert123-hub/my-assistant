@@ -1,5 +1,42 @@
 # Test Results
 
+## v7.2 downloadable backup and phone notifications
+
+Date: 2026-12-29  
+Build: v7.2 on local `main`, cache `my-assistant-v7.2`, database version 4, data version 1.  
+Environment: headless Chrome 157.0.8103.50, Playwright 1.49.1, fresh temporary profiles. The owner's `my-assistant-db` was not opened. No Android phone, emulator, or `adb` was available. Chrome notification checks on this VM are not Android Chrome checks.
+
+| Command | Result |
+| --- | --- |
+| `node tests/e2e/run-suites.cjs`: `tests.html` | 60 passed, 0 failed |
+| the same run: `tests-personal-os.html` in four zones | 161 passed, 0 failed in each zone |
+| the same run: `tests-v61.html` in four zones | 84 passed, 0 failed in each zone |
+| the same run: `tests-v7.html` in four zones | 61 passed, 0 failed in each zone |
+| the same run: `tests-v71.html` in four zones | 28 passed, 0 failed in each zone |
+| `node tests/e2e/personal-os-ui.cjs` | 112 passed, 0 failed |
+| `node tests/e2e/v61-browser.cjs` | 98 passed, 0 failed |
+| `node tests/e2e/v510-upgrade.cjs` | 14 passed, 0 failed |
+| `node tests/e2e/v7-browser.cjs` | 125 passed, 0 failed |
+| `node tests/e2e/v71-browser.cjs` | 13 passed, 0 failed |
+| `node tests/e2e/sw-update.cjs` | 10 passed, 0 failed; installed V6.1 updated in place to v7.2 |
+| `node tests/e2e/backup-file.cjs` | 10 passed, 0 failed; the downloaded file restored the task after site data was cleared |
+| `node tests/e2e/chrome-notify.cjs` | 17 passed, 0 failed on this Linux Chrome |
+| `node tests/e2e/perf.cjs` | all screens under 2 s (253–587 ms) |
+| `node tests/e2e/perf-v61.cjs` | all screens and searches under 2 s; Progress 1,881 ms; cold start 1,113 ms |
+| `THROTTLE=4 node tests/e2e/perf-stress.cjs` | failed the unchanged 2 s limit: Dashboard 2,362 ms, Habits 2,321 ms |
+
+Same-condition comparison on this VM, same scripts:
+
+| Check | v7.0 backup on port 8772 | v7.2 |
+| --- | --- | --- |
+| `perf.cjs` | pass, 206–662 ms | pass, 253–587 ms |
+| `perf-v61.cjs` | first run Progress 2,094 ms; rerun pass, Progress 1,274 ms | pass, Progress 1,881 ms |
+| `THROTTLE=4 perf-stress.cjs` | Dashboard 2,986 ms, Habits 2,470 ms, eager Dashboard 2,002 ms, eager Calendar 2,452 ms | Dashboard 2,362 ms, Habits 2,321 ms |
+
+The 2 s limit was not changed. The throttled check failed on both builds. v7.2 was not slower than v7.0 in that run, but the check still failed, so this build was not published. `origin/main` remains v7.0 `e602841`. Local `main` still contains v7.1 `76daaad`.
+
+A v7.0 encrypted backup restored into v7.2. A v7.2 encrypted backup restored into v7.0 and kept the plan and event rows. Database version stayed 4.
+
 ## v7.1 Personal OS
 
 Date: 2026-12-29  

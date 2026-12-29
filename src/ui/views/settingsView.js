@@ -1,5 +1,5 @@
 import { h, view } from "./shared.js";
-import { exportBackup, restore, validate, decryptBackup, parseBackupText, inspectBackupFile, currentSummary, hasUserRecords, summarizeData } from "../../core/backup/backup.js";
+import { exportBackup, restore, validate, decryptBackup, parseBackupText, inspectBackupFile, currentSummary, hasUserRecords, summarizeData, verifyBackupPayload } from "../../core/backup/backup.js";
 import { reviewRestore } from "../restoreReview.js";
 import { APP_VERSION } from "../../core/version.js";
 import { confirmAction, toast } from "../components/overlay.js";
@@ -78,11 +78,11 @@ export const settingsView = {
     const saveBackup = h("button", { type: "button", className: "btn btn--primary", textContent: "Export backup", onclick: guard(async () => {
       const password = await askBackupPassword({ title: "Protect this backup" });
       if (!password) return;
-      await exportBackup(password);
+      const saved = await exportBackup(password);
       const { rememberBackupPassword } = await import("../../core/backup/session.js");
       rememberBackupPassword(password);
       toast("Backup download started.");
-      backupNote.textContent = `Last export ${new Date().toLocaleDateString("en-CA")} · password protected.`;
+      backupNote.textContent = `Last export ${new Date().toLocaleDateString("en-CA")} · ${saved.fileName} · password protected and checked before download.`;
     }) });
     const load = h("button", { className: "btn", textContent: "Restore backup", onclick: guard(async () => {
       status.textContent = "";
@@ -127,6 +127,7 @@ export const settingsView = {
     const ruleTask = h("input", { type: "checkbox", ariaLabel: "Task due warnings" });
     const ruleReview = h("input", { type: "checkbox", ariaLabel: "Weekly review reminder" });
     const ruleHabit = h("input", { type: "checkbox", ariaLabel: "Habit reminders" });
+    const ruleEvent = h("input", { type: "checkbox", ariaLabel: "Calendar event reminders" });
 
     loadRules().then((rules) => {
       ruleReminder.checked = rules.reminderDue !== false;
@@ -135,6 +136,7 @@ export const settingsView = {
       ruleTask.checked = rules.taskDue !== false;
       ruleReview.checked = rules.weeklyReview !== false;
       ruleHabit.checked = rules.habitReminder !== false;
+      ruleEvent.checked = rules.eventDue !== false;
     }).catch((e) => { status.textContent = e.message; });
 
     const appearance = h("div", { className: "tab-bar" });
@@ -172,15 +174,37 @@ export const settingsView = {
         h("p", { className: "kpi-sub", textContent: "Records stay in this browser. GitHub stores the app code, not personal or financial data. New backup files are password protected and include the Progress Journal, habits, completions, and milestones. Older backups, including unencrypted and v5.10 files, can still be restored; the new modules then start empty. Before a restore you see what the backup holds next to what is on this device, and a safety copy downloads first. Backups from a newer version are refused without changing anything. Export and restore stay on this device." }),
         backupNote,
         h("div", { className: "inline" }, saveBackup),
-        h("div", { className: "stack-xs" }, file, h("div", { className: "inline" }, load)),
+        h("div", { className: "stack-xs" }, file, h("div", { className: "inline" }, load,
+          h("button", { type: "button", className: "btn", textContent: "Check backup file", onclick: guard(async () => {
+            status.textContent = "";
+            if (!file.files[0]) throw new Error("Choose a backup file first.");
+            const raw = parseBackupText(await file.files[0].text());
+            const info = inspectBackupFile(raw);
+            let payload = raw;
+            let password = "";
+            if (info.encrypted) {
+              password = await askBackupPassword({ title: "Check this backup", confirm: false, hint: "The file is opened and checked. Nothing on this device is changed." });
+              if (!password) return;
+            }
+            const checked = info.encrypted ? await verifyBackupPayload(payload, password) : { backup: raw, summary: summarizeData(await validate(raw)) };
+            const count = checked.summary.reduce((sum, [, n]) => sum + n, 0);
+            status.textContent = `This file is readable. It holds ${count} records. Nothing on this device was changed.`;
+          }) }))),
+        h("p", { className: "kpi-sub", textContent: "Export asks the browser to download a password-protected file. On a phone, Chrome usually puts it in Downloads. The app cannot choose that folder, and it cannot save a file in the background while the phone is locked. If the browser opens the file instead of saving it, use the browser menu to save it. A file in Downloads stays after this site's data is cleared. A copy kept only inside the browser does not." }),
         status),
       h("div", { className: "panel stack" }, localBackupPanel(status)),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Notifications" }),
-        h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. In-app notices work without permission. Browser notifications need permission. They can appear while the app or its service worker is running. A closed app cannot be relied on to wake the phone. There is no push server." }),
+        h("p", { className: "kpi-sub", textContent: "Dated tasks and reminders notify 3 days ahead, then each day, then several times on the due date until you complete or delete them. On the due date the first notice is at 08:00. Calendar events notify on the day, after the start time if one is set. In-app notices work without permission. Browser notifications need permission and use the service worker when Chrome allows it. The same notice is not created twice. If the app was closed when a notice came due, My Assistant creates it the next time you open the app, and shows it once if notification permission is already on. A closed PWA cannot schedule its own Android notification. That needs Web Push and a server that stays online. This app has no such server, and GitHub Pages cannot send push messages. Periodic background checks are not used, because Chrome does not guarantee when they run." }),
         h("button", { type: "button", className: "btn", textContent: "Enable browser notifications", onclick: guard(async () => {
           const result = await requestBrowserPermission();
           toast(result === "granted" ? "Browser notifications enabled." : `Permission: ${result}`);
+        }) }),
+        h("button", { type: "button", className: "btn", textContent: "Send a test notification", onclick: guard(async () => {
+          if (Notification.permission !== "granted") throw new Error("Enable browser notifications first.");
+          const { showBrowserNotification } = await import("../../notifications/center.js");
+          const shown = await showBrowserNotification("My Assistant", "Test notification from this device.", "#/settings", "notif:test");
+          toast(shown ? "Test notification sent." : "This browser did not show the notification.");
         }) })),
       h("div", { className: "panel stack" },
         h("h2", { className: "section-heading", textContent: "Rules" }),
@@ -190,8 +214,9 @@ export const settingsView = {
         h("label", { className: "row" }, ruleTask, h("span", { textContent: "Task due and overdue warnings" })),
         h("label", { className: "row" }, ruleReview, h("span", { textContent: "Sunday weekly review reminder" })),
         h("label", { className: "row" }, ruleHabit, h("span", { textContent: "Habit reminders at the time set on each habit" })),
+        h("label", { className: "row" }, ruleEvent, h("span", { textContent: "Calendar events on the day" })),
         h("button", { type: "button", className: "btn", textContent: "Save rules", onclick: guard(async () => {
-          await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked });
+          await save("meta", { id: "rules:config", reminderDue: ruleReminder.checked, budgetWarning: ruleBudget.checked, goalDeadline: ruleGoal.checked, taskDue: ruleTask.checked, weeklyReview: ruleReview.checked, habitReminder: ruleHabit.checked, eventDue: ruleEvent.checked });
           toast("Rules saved.");
         }) })),
       h("div", { className: "panel stack" },

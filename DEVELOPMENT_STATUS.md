@@ -57,6 +57,7 @@
 - v7.0: Paper & Ink second edition shell with More hub and a hue per area; Today agenda with complete in place and move to tomorrow; rule-based quick capture with a visible preview; repeating tasks; Plan tabs; Reminders agenda; Money insights with a labelled estimate; goal task progress; weekly review progress slide; keyboard shortcuts; Personalize settings; Life Timeline grouping; period picker; performance fixes under 4x CPU throttling; full offline cache; `tests-v7.html`, `v7-browser.cjs`, `perf-stress.cjs`; real V6.0 and V6.1 backup fixtures
 - Service worker cache `my-assistant-v7.0`
 - v7.1: financial planning on Money, Health Progress, personal calendar events, Life Analytics, local backup history, service-worker notifications while the app can run, manifest shortcuts. Database version 4 unchanged. Cache `my-assistant-v7.1`
+- v7.2: password-protected download checked before save, restore from a chosen file after site data is cleared, service-worker notifications with a stable tag, missed-notice recovery when the app opens again, calendar-event reminders. No push server. Database version 4 unchanged. Cache `my-assistant-v7.2`. Not published, because the throttled 2 s check failed.
 
 ## Partial
 

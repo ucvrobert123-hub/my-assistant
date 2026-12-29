@@ -59,3 +59,5 @@ Status values: NOT STARTED, IN PROGRESS, IMPLEMENTED, TESTED, VERIFIED, BLOCKED.
 | Life Analytics (v7.1) | TESTED | 7-day, 30-day, and 6-month counts from stored records. No personal score |
 | Local backup history (v7.1) | TESTED | Separate encrypted store, history, download, restore with the existing review and safety copy. Automatic copies only while the app is open and this session knows the password |
 | Phone reminders (v7.1) | IMPLEMENTED | Service worker notification while the app can run, click opens the screen, manifest shortcuts, Today lists today's events. No push server and no Android widget |
+| Downloadable backup (v7.2) | TESTED | Password-protected file, integrity check, restore from a chosen file after site data is cleared. The browser chooses the download folder |
+| Phone notifications (v7.2) | IMPLEMENTED | Service worker notification, stable tag, Open action when Chrome accepts it, recovery when the app opens again. Closed-app delivery is not guaranteed |

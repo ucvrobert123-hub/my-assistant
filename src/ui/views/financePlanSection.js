@@ -38,8 +38,9 @@ export function financePlanSection(data, refresh) {
         stat("Recorded spending", money(picture.actual.expense), "From Money this month"),
         stat("Planned income", money(picture.plannedIncome), "Estimate, not yet received"),
         stat("Planned bills", money(picture.plannedBills), "Estimate, not yet paid"),
-        stat("Estimate at month end", money(picture.estimateEnd), "Recorded net plus plans still open")
+        stat("Estimate at month end", money(picture.estimateEnd), "Recorded net, plus planned income, minus planned bills")
       ),
+      h("p", { className: "kpi-sub", textContent: "This estimate adds the plans to what Money already recorded. If a planned amount is already recorded as real income or spending, the estimate counts it twice. Plans are never posted as transactions." }),
       h("div", { className: "inline" }, button("Add planned income", () => addItem("income")), button("Add planned bill", () => addItem("bill"))),
       ...picture.incomes.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh))),
       ...picture.bills.map((item) => row(`${item.title}: ${money(item.amountMinor)} ${item.cadence}`, () => archivePlanItem(item.id).then(refresh))),

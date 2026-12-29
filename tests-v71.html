@@ -2,10 +2,10 @@
 <html lang="en-GB">
 <head>
   <meta charset="UTF-8">
-  <title>My Assistant v7.1 tests</title>
+  <title>My Assistant v7.2 tests</title>
 </head>
 <body>
-  <h1>My Assistant v7.1 tests</h1>
+  <h1>My Assistant v7.2 tests</h1>
   <p>Financial planning, calendar events, measurements, life analytics and local backups. Every database used here is named <code>my-assistant-test-…</code> and is deleted at the end. Your own <code>my-assistant-db</code> is never opened.</p>
   <pre id="out">Running…</pre>
   <script type="module">
@@ -26,7 +26,7 @@
     const DB = `my-assistant-test-v71-${Date.now()}`;
 
     try {
-      check("version stays on database 4", APP_VERSION === "7.1" && DB_VERSION === 4 && DATA_VERSION === 1, `${APP_VERSION} ${DB_VERSION}`);
+      check("version stays on database 4", APP_VERSION === "7.2" && DB_VERSION === 4 && DATA_VERSION === 1, `${APP_VERSION} ${DB_VERSION}`);
       await useDatabase(DB);
       check("tests do not open the real database", databaseName() === DB && databaseName() !== DEFAULT_DB_NAME);
 
@@ -88,6 +88,11 @@
       }, "2026-03-15", 30);
       check("the report counts only stored records", report.counts.tasksDone === 1 && report.counts.workouts === 1 && report.sentences[0].includes("finished 1 task") && report.sentences[0].includes("recorded 1 workout"), report.sentences[0]);
       check("the report does not invent a personal score", !report.sentences.join(" ").toLowerCase().includes("score"));
+      const stamp = "2026-03-11T22:30:00.000Z";
+      const local = new Date(stamp);
+      const localDay = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
+      const late = lifeReport({ tasks: [{ completed: true, completedAt: stamp }], workout_sessions: [], habit_completions: [], journal_entries: [], milestones: [], operations: [], ledger_transactions: [], savings_allocations: [], meta: [] }, "2026-03-12", 1);
+      check("a finished task is counted on the local day, not the UTC day", late.counts.tasksDone === (localDay === "2026-03-12" ? 1 : 0), `${localDay} ${late.counts.tasksDone}`);
 
       const backup = await saveLocalBackup("local-backup-pass");
       check("a local backup is stored encrypted", backup.payload.format === 2 && backup.payload.encrypted === true && !JSON.stringify(backup.payload).includes("Expected pay"));

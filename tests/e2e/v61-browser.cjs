@@ -163,7 +163,7 @@ async function newerDatabase(browser, label, viewport, record) {
   await pause(page, RECORD ? 1500 : 200);
   check(`[${label}] a newer database shows the block screen`, await page.getByRole("heading", { name: "Your records belong to a newer version" }).isVisible());
   const text = await blocked.innerText();
-  check(`[${label}] the block screen names both versions and says nothing changed`, /database version 5/.test(text) && /v7\.1/.test(text) && /Nothing was changed/.test(text), text);
+  check(`[${label}] the block screen names both versions and says nothing changed`, /database version 5/.test(text) && /v7\.2/.test(text) && /Nothing was changed/.test(text), text);
   check(`[${label}] navigation, quick add and search are hidden`, await page.evaluate(() => [...document.querySelectorAll(".app-nav, .shell-actions, .search-fab")].every((n) => !n.offsetParent) && !document.getElementById("search-fab")));
   check(`[${label}] the block screen fits without sideways scrolling`, await noOverflow(page));
   await shot(page, `newer-database-${label}`);
@@ -264,7 +264,7 @@ async function restoreFlow(browser, record) {
   await review.waitFor();
   await pause(page, RECORD ? 1500 : 100);
   const reviewText = await review.innerText();
-  check("restore review names the backup's app and database version", /by My Assistant v7\.1, database version 4/.test(reviewText), reviewText);
+  check("restore review names the backup's app and database version", /by My Assistant v7\.2, database version 4/.test(reviewText), reviewText);
   check("restore review compares areas and flags losses", /Journal entries\s+3\s+2 \(1 fewer\)/.test(reviewText) && /Milestones\s+1\s+0 \(1 fewer\)/.test(reviewText) && /more records than the backup in: journal entries, milestones/.test(reviewText), reviewText);
   await shot(page, "restore-review");
   await axeScan(page, "restore review dialog", "dialog[open]");
@@ -287,7 +287,7 @@ async function restoreFlow(browser, record) {
   await click(page, safety.getByRole("button", { name: "Continue" }));
   const file = await download;
   const safetyJson = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
-  check("restore: the safety copy is a password-protected backup of this device", safetyJson.app === "my-assistant" && safetyJson.format === 2 && safetyJson.dbVersion === 4 && safetyJson.appVersion === "7.1" && !JSON.stringify(safetyJson).includes("Only on this device"));
+  check("restore: the safety copy is a password-protected backup of this device", safetyJson.app === "my-assistant" && safetyJson.format === 2 && safetyJson.dbVersion === 4 && safetyJson.appVersion === "7.2" && !JSON.stringify(safetyJson).includes("Only on this device"));
   const decrypted = await page.evaluate(async (f) => {
     const { decryptBackup, validate } = await import("/src/core/backup/backup.js");
     const data = await validate(await decryptBackup(f, "safety-copy-2026"));

@@ -44,20 +44,60 @@ export async function requestBrowserPermission() {
   return result;
 }
 
-export async function showBrowserNotification(title, body, href = "#/dashboard") {
+async function workerRegistration() {
+  if (!navigator.serviceWorker) return null;
+  const existing = await navigator.serviceWorker.getRegistration();
+  if (existing?.active) return existing;
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((resolve) => setTimeout(() => resolve(existing || null), 3000))
+  ]);
+}
+
+async function markBrowserShown(id) {
+  const current = (await all("notifications")).find((n) => n.id === id);
+  if (!current || current.browserShown) return;
+  await save("notifications", { ...current, browserShown: true });
+}
+
+export async function showBrowserNotification(title, body, href = "#/dashboard", tag = title) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "./icon-192.png", data: { href }, tag: title };
+  const options = {
+    body,
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    data: { href },
+    tag,
+    renotify: false
+  };
   try {
-    const registration = await navigator.serviceWorker?.getRegistration();
+    const registration = await workerRegistration();
     if (registration?.showNotification) {
-      await registration.showNotification(title, options);
+      try {
+        await registration.showNotification(title, { ...options, actions: [{ action: "open", title: "Open" }] });
+      } catch {
+        await registration.showNotification(title, options);
+      }
+      if (tag.startsWith("notif:")) await markBrowserShown(tag);
       return true;
     }
   } catch { /* Fall through to the page notification, which some browsers still allow. */ }
   try {
     new Notification(title, options);
+    if (tag.startsWith("notif:")) await markBrowserShown(tag);
     return true;
   } catch {
     return false;
   }
+}
+
+/** Shows unread notices that never reached the system tray, once each, when the app opens again. */
+export async function recoverBrowserNotifications(limit = 5) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return 0;
+  const pending = (await listNotifications()).filter((note) => !note.read && !note.browserShown).slice(0, limit);
+  let shown = 0;
+  for (const note of pending) {
+    if (await showBrowserNotification(note.title, note.body, note.href, note.id)) shown += 1;
+  }
+  return shown;
 }

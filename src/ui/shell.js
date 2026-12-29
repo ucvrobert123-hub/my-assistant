@@ -4,7 +4,7 @@ import { formSheet, input, select } from "./components/forms.js";
 import { svgIcon } from "./components/kit_signature.js";
 import { searchCommands, openProgressForm } from "../commands/registry.js";
 import { load, post, writableAccounts } from "../finance/service.js";
-import { unreadCount, listNotifications, markRead, markAllRead } from "../notifications/center.js";
+import { unreadCount, listNotifications, markRead, markAllRead, recoverBrowserNotifications } from "../notifications/center.js";
 import { evaluateRules } from "../rules/engine.js";
 import { on } from "../core/events.js";
 import { saveWeightRecord } from "./views/profileView.js";
@@ -292,17 +292,17 @@ export function mountShell() {
   let rulesTimer = 0;
   const checkSoon = () => {
     clearTimeout(rulesTimer);
-    rulesTimer = setTimeout(() => { evaluateRules().then(refreshBadge).catch(() => {}); }, 400);
+    rulesTimer = setTimeout(() => { evaluateRules().then(() => recoverBrowserNotifications()).then(refreshBadge).catch(() => {}); }, 400);
   };
   on("*", (payload) => {
     if (String(payload.type || "").startsWith("notification.")) { refreshBadge(); return; }
     checkSoon();
   });
   // The first check reads every store; letting the first screen load before it keeps start-up quick.
-  const firstCheck = () => { evaluateRules().then(refreshBadge).catch(() => {}); };
+  const firstCheck = () => { evaluateRules().then(() => recoverBrowserNotifications()).then(refreshBadge).catch(() => {}); };
   if (typeof requestIdleCallback === "function") requestIdleCallback(firstCheck, { timeout: 2000 });
   else setTimeout(firstCheck, 1000);
-  setInterval(() => { if (document.visibilityState === "visible") evaluateRules().then(refreshBadge).catch(() => {}); }, 30000);
+  setInterval(() => { if (document.visibilityState === "visible") evaluateRules().then(() => recoverBrowserNotifications()).then(refreshBadge).catch(() => {}); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkSoon(); });
 }
 

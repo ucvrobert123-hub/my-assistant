@@ -1,6 +1,6 @@
 import { between } from "../finance/service.js";
 import { BASE_CURRENCY, formatAmount } from "../finance/money.js";
-import { addDays } from "../progress/dates.js";
+import { addDays, isoDateOf } from "../progress/dates.js";
 
 /*
  * Life Analytics counts records that are already stored. It does not score the person
@@ -15,13 +15,13 @@ export function periodBounds(today, days) {
 
 export function lifeReport(data, today, days) {
   const { from, to } = periodBounds(today, days);
-  const tasksDone = (data.tasks || []).filter((t) => t.completed && inPeriod(String(t.completedAt || "").slice(0, 10), from, to));
+  const tasksDone = (data.tasks || []).filter((t) => t.completed && inPeriod(isoDateOf(t.completedAt) || String(t.completedAt || "").slice(0, 10), from, to));
   const workouts = (data.workout_sessions || []).filter((s) => s.status === "completed" && inPeriod(s.date, from, to));
   const habitMarks = (data.habit_completions || []).filter((c) => c.status === "done" && inPeriod(c.date, from, to));
   const journal = (data.journal_entries || []).filter((e) => inPeriod(e.eventDate, from, to));
   const milestones = (data.milestones || []).filter((m) => m.status === "completed" && inPeriod(m.completedDate, from, to));
   const money = between(data, from, to, BASE_CURRENCY);
-  const saved = (data.savings_allocations || []).filter((row) => row.currency === BASE_CURRENCY && inPeriod(String(row.createdAt || "").slice(0, 10), from, to))
+  const saved = (data.savings_allocations || []).filter((row) => row.currency === BASE_CURRENCY && inPeriod(isoDateOf(row.createdAt) || String(row.createdAt || "").slice(0, 10), from, to))
     .reduce((sum, row) => sum + BigInt(row.amountMinor), 0n);
   const weights = (data.meta || []).filter((row) => row.id.startsWith("weight:") && inPeriod(row.date, from, to)).sort((a, b) => a.date.localeCompare(b.date));
   const events = (data.meta || []).filter((row) => row.id.startsWith("event:") && !row.cancelled);

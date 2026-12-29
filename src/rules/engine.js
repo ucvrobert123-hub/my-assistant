@@ -1,6 +1,7 @@
 import { run } from "../core/db/client.js";
 import { spent } from "../finance/service.js";
 import { pushNotification, showBrowserNotification } from "../notifications/center.js";
+import { occurrences } from "../calendar/events.js";
 import { todayIso } from "../core/locale.js";
 import { countdownNotices } from "../planning/countdown.js";
 import { isActiveOn, isScheduled, isQuota, quotaPerWeek } from "../progress/consistency.js";
@@ -14,7 +15,8 @@ const DEFAULTS = {
   goalDeadline: true,
   taskDue: true,
   weeklyReview: true,
-  habitReminder: true
+  habitReminder: true,
+  eventDue: true
 };
 
 /** Habits with a reminder time that is scheduled today, has passed, and is not yet recorded. */
@@ -70,7 +72,7 @@ async function evaluateOnce() {
     known.add(spec.id);
     const note = await pushNotification(spec);
     created.push(note);
-    showBrowserNotification(note.title, note.body, note.href);
+    await showBrowserNotification(note.title, note.body, note.href, note.id);
   };
 
   if (rules.reminderDue !== false) {
@@ -135,6 +137,21 @@ async function evaluateOnce() {
           href: "#/habits"
         });
       }
+    }
+  }
+
+  if (rules.eventDue !== false) {
+    const time = new Date().toTimeString().slice(0, 5);
+    for (const event of meta.filter((row) => row.id.startsWith("event:") && !row.cancelled)) {
+      if (!occurrences(event, today, today).length) continue;
+      if (event.start && time < event.start) continue;
+      await announce({
+        id: `notif:event:${event.id}:${today}`,
+        type: "event",
+        title: event.title,
+        body: event.start ? `Today at ${event.start}` : "Today",
+        href: "#/calendar"
+      });
     }
   }
 

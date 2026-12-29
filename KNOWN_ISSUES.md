@@ -13,6 +13,15 @@
 - Native Android packaging has not been built or tested.
 - Historical assistant conversations, if present, remain in the unused `conversations` store until a backup restore or a later deliberate cleanup.
 
+## v7.2
+
+- The app asks the browser to download the backup file. Chrome on a phone usually places that download in Downloads. The app cannot choose the folder, and it cannot save a file while the phone is locked or the browser is closed.
+- A local IndexedDB backup disappears if the browser clears site data. The downloaded file does not.
+- Closed-app Android notifications are not guaranteed. They need Web Push and a server. GitHub Pages cannot send push messages, and no push server was added.
+- On the due date, the first task or reminder notice is created at 08:00 local time. Opening the app earlier does not create that day's due notice yet.
+- `THROTTLE=4 node tests/e2e/perf-stress.cjs` exceeded the unchanged 2 s limit on this VM for both v7.0 and v7.2. v7.2 was not published.
+- No Android phone was available. Chrome notification behaviour on a locked phone, an installed PWA, and after reboot was not tested on a device.
+
 ## v7.1
 
 - Database version stays 4. v7.0 can still open a database that already holds v7.1 plan, event, and measurement rows. Those rows are ignored by v7.0 screens.

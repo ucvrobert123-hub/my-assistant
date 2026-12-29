@@ -119,18 +119,34 @@ export async function decryptBackup(file, password) {
 }
 
 function download(payload, exportedAt) {
+  const name = `my-assistant-${exportedAt.replace(/[:.]/g, "-")}.json`;
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
-  Object.assign(document.createElement("a"), { href: url, download: `my-assistant-${exportedAt.replace(/[:.]/g, "-")}.json` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.rel = "noopener";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return name;
+}
+
+/** Decrypts and checks a backup without changing any record. */
+export async function verifyBackupPayload(payload, password) {
+  const backup = await decryptBackup(payload, password);
+  const data = await validate(backup);
+  return { backup, data, summary: summarizeData(data) };
 }
 
 export async function exportBackup(password) {
   if (!password) throw new Error("Choose a backup password.");
   const backup = await buildBackup();
   const payload = await encryptBackup(backup, password);
-  download(payload, backup.exportedAt);
-  try { await save("meta", { id: "backup:last", exportedAt: backup.exportedAt, encrypted: Boolean(password) }); } catch {}
-  return backup;
+  await verifyBackupPayload(payload, password);
+  const fileName = download(payload, backup.exportedAt);
+  try { await save("meta", { id: "backup:last", exportedAt: backup.exportedAt, encrypted: true, fileName }); } catch {}
+  return { ...backup, fileName };
 }
 
 /** Replaces every store in one transaction. Stores missing from older backups restore as empty. */
